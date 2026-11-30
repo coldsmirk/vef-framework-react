@@ -129,17 +129,22 @@ export function collectScopeKeys(schema: PresentationLayer, scope: ScopePath): S
       used.add(node.key);
     }
 
-    // Reserve a fixed-row subform's `itemKey` inside its row scope so newly
-    // inserted, cloned, or renamed template fields never collide with the
-    // read-only row-header cell.
+    // Reserve a fixed-row subform's `item.key` (and `group.key` in grouped
+    // mode) inside its row scope so newly inserted, cloned, or renamed
+    // template fields never collide with read-only snapshot cells.
     if (
       node.type === "subform"
       && isKeyedNode(node)
       && isFixedSubform(node)
-      && node.rows.itemKey.length > 0
       && scopeEquals([...nodeScope, node.key], scope)
     ) {
-      used.add(node.rows.itemKey);
+      if (node.rows.item.key.length > 0) {
+        used.add(node.rows.item.key);
+      }
+
+      if (node.rows.rowSource.kind === "grouped" && node.rows.rowSource.group.key.length > 0) {
+        used.add(node.rows.rowSource.group.key);
+      }
     }
   });
 

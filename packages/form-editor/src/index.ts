@@ -124,18 +124,31 @@ export {
   withPresentation
 } from "./engine/schema/presentation";
 export {
+  buildFixedRowGroupRuns,
   createDefaultFixedSubformRows,
   DEFAULT_DYNAMIC_ADD_LABEL,
-  DEFAULT_FIXED_HEADER_LABEL,
+  DEFAULT_FIXED_GROUP_DISPLAY,
+  DEFAULT_FIXED_GROUP_KEY,
+  DEFAULT_FIXED_GROUP_TITLE,
   DEFAULT_FIXED_ITEM_KEY,
+  DEFAULT_FIXED_ITEM_TITLE,
   dynamicAddRowLabel,
-  fixedRowHeaderTitle,
+  fixedRowGroupLabel,
+  fixedRowGroupTitle,
   fixedRowItemLabel,
+  fixedRowItemTitle,
   getDynamicSubformRows,
+  getFixedRowGroupKey,
+  getFixedRowSources,
   isFixedSubform,
+  isGroupedFixedRows,
   isValidFixedItemValue,
+  readFixedRowGroup,
   readFixedRowItem,
-  resolveStaticFixedRowItems
+  resolveStaticFixedRowEntries,
+  resolveStaticOptionSource,
+  type FixedRowGroupRun,
+  type FixedRowSeedEntry
 } from "./engine/schema/subform";
 export { validateSchema, type ValidateSchemaResult } from "./engine/schema/validate";
 export {

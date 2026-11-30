@@ -3,8 +3,7 @@ import type { ChangeEvent, ReactElement } from "react";
 import type { FormDataSource, RemoteDataSource, RemoteDataSourceRequest, RemoteOptionMapping } from "../../types";
 import type { DataEntrySession } from "./use-data-entry-editor";
 
-import { css } from "@emotion/react";
-import { globalCssVars, Input, Segmented } from "@vef-framework-react/components";
+import { Input, Segmented } from "@vef-framework-react/components";
 import { isDeepEqual, omit } from "@vef-framework-react/shared";
 import { useEffect, useId, useRef, useState } from "react";
 
@@ -29,6 +28,7 @@ import {
   dataListUsageActiveCss,
   dataListUsageCss,
   dataListWarningCss,
+  dataListWarningIconCss,
   dataListWrapperCss
 } from "./data-list";
 import {
@@ -57,17 +57,6 @@ const MODAL_WIDTH = 680;
 // Stable empty fallback: a fresh array each render would re-run the editor's
 // jump effect on every edit of a form without data sources.
 const NO_DATA_SOURCES: FormDataSource[] = [];
-
-const incompleteIconCss = css({
-  display: "inline-flex",
-  flexShrink: 0,
-  color: globalCssVars.colorWarningText,
-
-  "& > svg": {
-    width: 12,
-    height: 12
-  }
-});
 
 function isDataSourceKind(value: unknown): value is DataSourceKind {
   return value === "static" || value === "remote";
@@ -249,7 +238,7 @@ export function FormDataSourcesPanel(): ReactElement {
                       <span css={dataListSecondaryLineCss}>
                         {summary.incomplete
                           ? (
-                              <span aria-hidden css={incompleteIconCss}>
+                              <span aria-hidden css={dataListWarningIconCss}>
                                 <EditorIcon name="triangle-alert" />
                               </span>
                             )

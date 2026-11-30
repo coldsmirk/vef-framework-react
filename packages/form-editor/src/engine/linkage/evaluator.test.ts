@@ -149,18 +149,20 @@ describe("deriveDefaultValues", () => {
       ]);
     });
 
-    it("seeds static fixed rows with snapshotted header cells and blank template cells", () => {
+    it("seeds static single fixed rows with snapshotted item cells and blank template cells", () => {
       const node = subform([textfield("note")], {
         rows: {
           mode: "fixed",
-          itemKey: "item",
-          headerLabel: "自查内容",
-          source: {
-            kind: "static",
-            options: [
-              { label: "条款一", value: "c1" },
-              { label: "条款二", value: "c2" }
-            ]
+          item: { key: "item", title: "自查内容" },
+          rowSource: {
+            kind: "single",
+            dataSource: {
+              kind: "static",
+              options: [
+                { label: "条款一", value: "c1" },
+                { label: "条款二", value: "c2" }
+              ]
+            }
           }
         }
       });
@@ -173,12 +175,71 @@ describe("deriveDefaultValues", () => {
       ]);
     });
 
+    it("seeds grouped static/ref fixed rows with both group and item snapshots in group order", () => {
+      const node = subform([textfield("note")], {
+        rows: {
+          mode: "fixed",
+          item: { key: "item", title: "检查项" },
+          rowSource: {
+            kind: "grouped",
+            group: { key: "category", display: { kind: "column" } },
+            groups: [
+              {
+                value: "basic",
+                label: "基础项",
+                dataSource: { kind: "static", options: [{ label: "条款一", value: "c1" }] }
+              },
+              {
+                value: "empty",
+                label: "空组",
+                dataSource: { kind: "static", options: [] }
+              },
+              {
+                value: "safety",
+                label: "安全项",
+                dataSource: { kind: "ref", dataSourceId: "DS_safety" }
+              }
+            ]
+          }
+        }
+      });
+
+      const values = deriveDefaultValues({
+        id: "F",
+        children: [node],
+        dataSources: [
+          {
+            id: "DS_safety",
+            kind: "static",
+            name: "安全条款",
+            options: [{ label: "条款一", value: "c1" }]
+          }
+        ]
+      });
+
+      expect(values.lines).toEqual([
+        {
+          category: { value: "basic", label: "基础项" },
+          item: { value: "c1", label: "条款一" },
+          note: ""
+        },
+        {
+          category: { value: "safety", label: "安全项" },
+          item: { value: "c1", label: "条款一" },
+          note: ""
+        }
+      ]);
+    });
+
     it("seeds ref-to-static fixed rows from form dataSources and keeps stored initial rows intact", () => {
       const node = subform([textfield("note")], {
         rows: {
           mode: "fixed",
-          itemKey: "item",
-          source: { kind: "ref", dataSourceId: "DS_1" }
+          item: { key: "item" },
+          rowSource: {
+            kind: "single",
+            dataSource: { kind: "ref", dataSourceId: "DS_1" }
+          }
         }
       });
       const dataSources = [
@@ -208,17 +269,45 @@ describe("deriveDefaultValues", () => {
       expect(stored.lines).toEqual([{ item: { value: "old", label: "历史条款" }, note: "已整改" }]);
     });
 
-    it("seeds async fixed-row sources (codeSet / remote) to an empty array until resolved", () => {
-      const node = subform([textfield("note")], {
+    it("seeds async fixed-row sources (single or grouped containing codeSet / remote) to an empty array until resolved", () => {
+      const singleNode = subform([textfield("note")], {
         rows: {
           mode: "fixed",
-          itemKey: "item",
-          source: { kind: "codeSet", codeSet: "hosp.check" }
+          item: { key: "item" },
+          rowSource: {
+            kind: "single",
+            dataSource: { kind: "codeSet", codeSet: "hosp.check" }
+          }
+        }
+      });
+      const groupedNode = subform([textfield("note")], {
+        id: "Sub_2",
+        key: "groupedLines",
+        rows: {
+          mode: "fixed",
+          item: { key: "item" },
+          rowSource: {
+            kind: "grouped",
+            group: { key: "group", display: { kind: "column" } },
+            groups: [
+              {
+                value: "g1",
+                label: "静态组",
+                dataSource: { kind: "static", options: [{ label: "项1", value: "1" }] }
+              },
+              {
+                value: "g2",
+                label: "字典组",
+                dataSource: { kind: "codeSet", codeSet: "hosp.check" }
+              }
+            ]
+          }
         }
       });
 
-      const values = deriveDefaultValues({ id: "F", children: [node] });
+      const values = deriveDefaultValues({ id: "F", children: [singleNode, groupedNode] });
       expect(values.lines).toEqual([]);
+      expect(values.groupedLines).toEqual([]);
     });
   });
 

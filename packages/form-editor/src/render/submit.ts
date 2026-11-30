@@ -20,7 +20,7 @@ import {
   isWritableFieldPermission
 } from "../engine/linkage";
 import { containerBodies } from "../engine/schema/nodes";
-import { isFixedSubform } from "../engine/schema/subform";
+import { getFixedRowGroupKey, isFixedSubform } from "../engine/schema/subform";
 import { isContainerNode, walkNodes } from "../engine/schema/walk";
 import { resolveScopeValues } from "../runtime/resolve-scope-values";
 
@@ -133,13 +133,14 @@ export function filterSubmitValues(args: {
     if (node.type === "subform") {
       const raw = args.values[node.key];
       const rows: unknown[] = Array.isArray(raw) ? raw : [];
-      const fixedItemKey = isFixedSubform(node) ? node.rows.itemKey : undefined;
+      const fixedItemKey = isFixedSubform(node) ? node.rows.item.key : undefined;
+      const fixedGroupKey = isFixedSubform(node) ? getFixedRowGroupKey(node.rows) : undefined;
 
       // No `fieldPermissions` for the row scope: the clamp stops at the
       // subform node — top-level permissions never address template fields.
-      // For a fixed-row subform, carry the read-only `{ value, label }` header
-      // snapshot cell alongside the filtered template columns so it is never
-      // stripped on submit.
+      // For a fixed-row subform, carry the read-only `{ value, label }` group
+      // and item snapshot cells alongside the filtered template columns so they
+      // are never stripped on submit.
       submitValues[node.key] = rows.map(rowValue => {
         const record = asRecord(rowValue);
         const filtered = filterSubmitValues({
@@ -148,15 +149,17 @@ export function filterSubmitValues(args: {
           evaluationContext: args.evaluationContext,
           values: record
         });
+        const snapshots: RuntimeFormValues = {};
 
-        if (fixedItemKey !== undefined && Object.hasOwn(record, fixedItemKey)) {
-          return {
-            [fixedItemKey]: record[fixedItemKey],
-            ...filtered
-          };
+        if (fixedGroupKey !== undefined && Object.hasOwn(record, fixedGroupKey)) {
+          snapshots[fixedGroupKey] = record[fixedGroupKey];
         }
 
-        return filtered;
+        if (fixedItemKey !== undefined && Object.hasOwn(record, fixedItemKey)) {
+          snapshots[fixedItemKey] = record[fixedItemKey];
+        }
+
+        return Object.keys(snapshots).length > 0 ? { ...snapshots, ...filtered } : filtered;
       });
     } else {
       submitValues[node.key] = args.values[node.key];
@@ -455,7 +458,16 @@ export function buildRuntimeFormId(schema: RuntimeSchema): string {
     const tag = scope.length > 0 ? `${scope.join("/")}/${node.id}` : node.id;
 
     if (node.type === "subform") {
-      const modeTag = isFixedSubform(node) ? `fixed:${node.rows.itemKey}` : "dynamic";
+      let modeTag = "dynamic";
+
+      if (isFixedSubform(node)) {
+        const groupKey = getFixedRowGroupKey(node.rows);
+
+        modeTag = groupKey === undefined
+          ? `fixed:${node.rows.item.key}:single`
+          : `fixed:${node.rows.item.key}:grouped:${groupKey}`;
+      }
+
       signature.push(`${tag}:${node.key}:${modeTag}`);
     } else {
       signature.push(isKeyedNode(node) ? `${tag}:${node.key}` : tag);

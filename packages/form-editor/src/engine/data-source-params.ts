@@ -2,7 +2,7 @@ import type { DynamicValue, FieldLinkage, RemoteDataSourceRequest, ResolvedDataS
 
 import { getActionRequests } from "./linkage/action-descriptors";
 import { linkageRules, ruleActions } from "./linkage/shape";
-import { getNodeOptionSource } from "./options";
+import { getNodeOptionSources } from "./options";
 import { walkNodes } from "./schema/walk";
 import { isRecord } from "./validation";
 
@@ -64,12 +64,12 @@ export function schemaHasBoundParams(schema: RuntimeSchema): boolean {
       return;
     }
 
-    const source = getNodeOptionSource(node);
+    for (const source of getNodeOptionSources(node)) {
+      if (source.kind === "remote" && hasBoundParams(source.request)) {
+        bound = true;
 
-    if (source?.kind === "remote" && hasBoundParams(source.request)) {
-      bound = true;
-
-      return;
+        return;
+      }
     }
 
     if (linkageHasBoundParams(node.linkage)) {

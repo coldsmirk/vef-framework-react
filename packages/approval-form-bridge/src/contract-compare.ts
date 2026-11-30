@@ -4,6 +4,8 @@ import type {
   ApprovalFieldKind,
   ApprovalFieldOption,
   ApprovalFieldOptionSource,
+  ApprovalFixedRowGrouping,
+  ApprovalFixedRowItems,
   ApprovalFormField,
   ApprovalTableFixedRows
 } from "./contract";
@@ -27,7 +29,7 @@ export type ProjectedApprovalField = Omit<ApprovalFormField, "sortOrder">;
 /**
  * Compare two projected field definitions (PC vs mobile) for data-contract
  * equality, ignoring purely presentational attributes (`label`, `placeholder`,
- * `sortOrder`, `validation.message`, `fixedRows.headerLabel`, and detail-table
+ * `sortOrder`, `validation.message`, `fixedRows.itemTitle`, and detail-table
  * column order). Appends every detected contract conflict to `issues`.
  *
  * Mirrors `compareFieldContracts` in Go
@@ -167,10 +169,44 @@ function fixedRowsContractEqual(
     return a === b;
   }
 
-  // `headerLabel` is purely presentational and deliberately excluded.
+  // `itemTitle` is purely presentational and deliberately excluded.
   return a.itemKey === b.itemKey
-    && optionListEqual(a.items, b.items)
-    && optionSourceEqual(a.source, b.source);
+    && fixedRowItemsEqual(a.single, b.single)
+    && fixedRowGroupingEqual(a.grouped, b.grouped);
+}
+
+function fixedRowItemsEqual(
+  a: ApprovalFixedRowItems | undefined,
+  b: ApprovalFixedRowItems | undefined
+): boolean {
+  if (a === undefined || b === undefined) {
+    return a === b;
+  }
+
+  return optionListEqual(a.items, b.items) && optionSourceEqual(a.source, b.source);
+}
+
+function fixedRowGroupingEqual(
+  a: ApprovalFixedRowGrouping | undefined,
+  b: ApprovalFixedRowGrouping | undefined
+): boolean {
+  if (a === undefined || b === undefined) {
+    return a === b;
+  }
+
+  if (a.key !== b.key || a.groups.length !== b.groups.length) {
+    return false;
+  }
+
+  for (const [index, left] of a.groups.entries()) {
+    const right = b.groups[index]!;
+
+    if (left.value !== right.value || left.label !== right.label || !fixedRowItemsEqual(left, right)) {
+      return false;
+    }
+  }
+
+  return true;
 }
 
 function optionsContractEqual(a: ProjectedApprovalField, b: ProjectedApprovalField): boolean {

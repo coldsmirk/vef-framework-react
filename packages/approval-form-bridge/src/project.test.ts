@@ -1148,7 +1148,7 @@ describe("projectFormSchema", () => {
       expect(result.formFields[0]?.columns?.[0]?.options).toEqual([{ label: "个", value: "pcs" }]);
     });
 
-    it("projects fixed-row subforms (static, codeSet, remote) without exposing itemKey in columns", () => {
+    it("projects fixed-row subforms (single and grouped) without exposing item or group keys in columns", () => {
       const result = projectFormSchema(schemaOf([
         {
           id: "Sub1",
@@ -1158,15 +1158,17 @@ describe("projectFormSchema", () => {
           label: "资质自查",
           rows: {
             mode: "fixed",
-            itemKey: "item",
-            headerLabel: "自查内容",
+            item: { key: "item", title: "自查内容" },
             required: true,
-            source: {
-              kind: "static",
-              options: [
-                { label: "项1", value: "c1" },
-                { label: "项2", value: "c2" }
-              ]
+            rowSource: {
+              kind: "single",
+              dataSource: {
+                kind: "static",
+                options: [
+                  { label: "项1", value: "c1" },
+                  { label: "项2", value: "c2" }
+                ]
+              }
             }
           },
           template: [
@@ -1186,8 +1188,11 @@ describe("projectFormSchema", () => {
           label: "字典自查",
           rows: {
             mode: "fixed",
-            itemKey: "clause",
-            source: { kind: "codeSet", codeSet: "hosp.check" }
+            item: { key: "clause" },
+            rowSource: {
+              kind: "single",
+              dataSource: { kind: "codeSet", codeSet: "hosp.check" }
+            }
           },
           template: [
             {
@@ -1197,6 +1202,56 @@ describe("projectFormSchema", () => {
               label: "说明"
             }
           ]
+        },
+        {
+          id: "Sub3",
+          type: "subform",
+          variant: "table",
+          key: "groupedCheck",
+          label: "分组检查表",
+          rows: {
+            mode: "fixed",
+            item: {
+              key: "item",
+              title: "检查内容",
+              width: 220
+            },
+            required: true,
+            rowSource: {
+              kind: "grouped",
+              group: {
+                key: "category",
+                display: {
+                  kind: "column",
+                  title: "类别",
+                  width: 120
+                }
+              },
+              groups: [
+                {
+                  value: "basic",
+                  label: "基础项",
+                  dataSource: {
+                    kind: "static",
+                    options: [{ label: "项A", value: "a" }]
+                  }
+                },
+                {
+                  value: "safety",
+                  label: "安全项",
+                  dataSource: { kind: "codeSet", codeSet: "hosp.safety" }
+                }
+              ]
+            }
+          },
+          template: [
+            {
+              id: "C3",
+              type: "number",
+              key: "score",
+              label: "得分"
+            }
+          ]
         }
       ]));
 
@@ -1204,24 +1259,48 @@ describe("projectFormSchema", () => {
       expect(result.issues).toEqual([]);
       expect(result.fields[0]?.fixedRows).toEqual({
         itemKey: "item",
-        headerLabel: "自查内容",
-        items: [
-          { label: "项1", value: "c1" },
-          { label: "项2", value: "c2" }
-        ]
+        itemTitle: "自查内容",
+        single: {
+          items: [
+            { label: "项1", value: "c1" },
+            { label: "项2", value: "c2" }
+          ]
+        }
       });
       expect(result.fields[0]?.isRequired).toBe(true);
       expect(result.fields[0]?.validation).toBeUndefined();
-      // Header cell is never included in flowColumns (aggregate pickers only see template columns).
+      // Header cells are never included in flowColumns (aggregate pickers only see template columns).
       expect(result.formFields[0]?.columns?.map(column => column.key)).toEqual(["score"]);
       expect(result.fields[1]?.fixedRows).toEqual({
         itemKey: "clause",
-        source: { kind: "codeSet", codeSet: "hosp.check" }
+        single: {
+          source: { kind: "codeSet", codeSet: "hosp.check" }
+        }
       });
       expect(result.fields[1]?.isRequired).toBeUndefined();
+      expect(result.fields[2]?.fixedRows).toEqual({
+        itemKey: "item",
+        itemTitle: "检查内容",
+        grouped: {
+          key: "category",
+          groups: [
+            {
+              value: "basic",
+              label: "基础项",
+              items: [{ label: "项A", value: "a" }]
+            },
+            {
+              value: "safety",
+              label: "安全项",
+              source: { kind: "codeSet", codeSet: "hosp.safety" }
+            }
+          ]
+        }
+      });
+      expect(result.formFields[2]?.columns?.map(column => column.key)).toEqual(["score"]);
     });
 
-    it("rejects fixed-row subforms with empty itemKey, column collision, invalid mode, or invalid source", () => {
+    it("rejects fixed-row subforms with invalid mode, item key, rowSource kind, group rules, or sources", () => {
       const baseTemplate = [
         {
           id: "C1",
@@ -1254,8 +1333,11 @@ describe("projectFormSchema", () => {
           label: "表",
           rows: {
             mode: "fixed",
-            itemKey: " ",
-            source: { kind: "static", options: [{ label: "A", value: "a" }] }
+            item: { key: " " },
+            rowSource: {
+              kind: "single",
+              dataSource: { kind: "static", options: [{ label: "A", value: "a" }] }
+            }
           },
           template: baseTemplate
         }
@@ -1272,8 +1354,11 @@ describe("projectFormSchema", () => {
           label: "表",
           rows: {
             mode: "fixed",
-            itemKey: "note",
-            source: { kind: "static", options: [{ label: "A", value: "a" }] }
+            item: { key: "note" },
+            rowSource: {
+              kind: "single",
+              dataSource: { kind: "static", options: [{ label: "A", value: "a" }] }
+            }
           },
           template: baseTemplate
         }
@@ -1290,14 +1375,45 @@ describe("projectFormSchema", () => {
           label: "表",
           rows: {
             mode: "fixed",
-            itemKey: "item",
-            source: { kind: "ref", dataSourceId: "missing" }
+            item: { key: "item" },
+            rowSource: {
+              kind: "single",
+              dataSource: { kind: "ref", dataSourceId: "missing" }
+            }
           },
           template: baseTemplate
         }
       ]));
       expect(danglingRef.valid).toBe(false);
       expect(danglingRef.issues).toContainEqual(expect.objectContaining({ code: "table_fixed_rows_source_invalid", path: "t" }));
+
+      const groupKeyConflict = projectFormSchema(schemaOf([
+        {
+          id: "Sub",
+          type: "subform",
+          variant: "table",
+          key: "t",
+          label: "表",
+          rows: {
+            mode: "fixed",
+            item: { key: "item" },
+            rowSource: {
+              kind: "grouped",
+              group: { key: "item", display: { kind: "column" } },
+              groups: [
+                {
+                  value: "g1",
+                  label: "组 1",
+                  dataSource: { kind: "static", options: [{ label: "A", value: "a" }] }
+                }
+              ]
+            }
+          },
+          template: baseTemplate
+        }
+      ]));
+      expect(groupKeyConflict.valid).toBe(false);
+      expect(groupKeyConflict.issues).toContainEqual(expect.objectContaining({ code: "table_fixed_rows_group_key_conflict", path: "t" }));
     });
   });
 
@@ -1552,11 +1668,16 @@ describe("projectFormSchema", () => {
             label: "PC 自查",
             rows: {
               mode: "fixed",
-              itemKey: "item",
-              headerLabel: "PC 检查项",
-              headerWidth: 240,
+              item: {
+                key: "item",
+                title: "PC 检查项",
+                width: 240
+              },
               required: true,
-              source: { kind: "static", options: [{ label: "项1", value: "1" }] }
+              rowSource: {
+                kind: "single",
+                dataSource: { kind: "static", options: [{ label: "项1", value: "1" }] }
+              }
             },
             template: [
               {
@@ -1586,10 +1707,12 @@ describe("projectFormSchema", () => {
                 label: "手机自查",
                 rows: {
                   mode: "fixed",
-                  itemKey: "item",
-                  headerLabel: "手机检查项",
+                  item: { key: "item", title: "手机检查项" },
                   required: true,
-                  source: { kind: "static", options: [{ label: "项1", value: "1" }] }
+                  rowSource: {
+                    kind: "single",
+                    dataSource: { kind: "static", options: [{ label: "项1", value: "1" }] }
+                  }
                 },
                 template: [
                   {
@@ -1992,8 +2115,11 @@ describe("projectFormSchema", () => {
             ...deviceSubform("pc", [{ key: "note", type: "textfield" }]),
             rows: {
               mode: "fixed",
-              itemKey: "item",
-              source: { kind: "static", options: [{ label: "项1", value: "1" }] }
+              item: { key: "item" },
+              rowSource: {
+                kind: "single",
+                dataSource: { kind: "static", options: [{ label: "项1", value: "1" }] }
+              }
             }
           }
         ],
@@ -2004,8 +2130,11 @@ describe("projectFormSchema", () => {
                 ...deviceSubform("mobile", [{ key: "note", type: "textfield" }]),
                 rows: {
                   mode: "fixed",
-                  itemKey: "item",
-                  source: { kind: "codeSet", codeSet: "hosp.check" }
+                  item: { key: "item" },
+                  rowSource: {
+                    kind: "single",
+                    dataSource: { kind: "codeSet", codeSet: "hosp.check" }
+                  }
                 }
               }
             ]

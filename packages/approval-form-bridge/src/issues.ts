@@ -12,7 +12,15 @@ export type ProjectionIssueCode
     | "table_rows_mode_invalid"
     | "table_fixed_rows_item_key_empty"
     | "table_fixed_rows_item_key_conflict"
+    | "table_fixed_rows_source_kind_invalid"
     | "table_fixed_rows_source_invalid"
+    | "table_fixed_rows_group_key_empty"
+    | "table_fixed_rows_group_key_conflict"
+    | "table_fixed_rows_groups_empty"
+    | "table_fixed_rows_group_value_empty"
+    | "table_fixed_rows_group_value_duplicate"
+    | "table_fixed_rows_group_label_empty"
+    | "table_fixed_rows_group_source_invalid"
     | "pattern_unsupported"
     | "decimal_scale_missing"
     | "options_not_static"
@@ -90,7 +98,7 @@ export function issueTableFixedRowsItemKeyEmpty(path: string): ProjectionIssue {
     path,
     code: "table_fixed_rows_item_key_empty",
     severity: "error",
-    message: `固定行明细表 "${path}" 缺少行项目字段键(itemKey)`
+    message: `固定行明细表 "${path}" 缺少项目字段键`
   };
 }
 
@@ -99,7 +107,16 @@ export function issueTableFixedRowsItemKeyConflict(path: string, itemKey: string
     path,
     code: "table_fixed_rows_item_key_conflict",
     severity: "error",
-    message: `固定行明细表 "${path}" 的行项目字段键 "${itemKey}" 与模板列键冲突`
+    message: `固定行明细表 "${path}" 的项目字段键 "${itemKey}" 与模板列键冲突`
+  };
+}
+
+export function issueTableFixedRowsSourceKindInvalid(path: string, kind: string): ProjectionIssue {
+  return {
+    path,
+    code: "table_fixed_rows_source_kind_invalid",
+    severity: "error",
+    message: `固定行明细表 "${path}" 的行来源类型 "${kind}" 无效(仅支持单一数据源或分组)`
   };
 }
 
@@ -109,6 +126,69 @@ export function issueTableFixedRowsSourceInvalid(path: string): ProjectionIssue 
     code: "table_fixed_rows_source_invalid",
     severity: "error",
     message: `固定行明细表 "${path}" 的行项目来源无效(静态来源须非空且值唯一,或配置有效的字典/接口来源)`
+  };
+}
+
+export function issueTableFixedRowsGroupKeyEmpty(path: string): ProjectionIssue {
+  return {
+    path,
+    code: "table_fixed_rows_group_key_empty",
+    severity: "error",
+    message: `固定行明细表 "${path}" 缺少分组字段键`
+  };
+}
+
+export function issueTableFixedRowsGroupKeyConflict(path: string, groupKey: string): ProjectionIssue {
+  return {
+    path,
+    code: "table_fixed_rows_group_key_conflict",
+    severity: "error",
+    message: `固定行明细表 "${path}" 的分组字段键 "${groupKey}" 与项目字段键或模板列键冲突`
+  };
+}
+
+export function issueTableFixedRowsGroupsEmpty(path: string): ProjectionIssue {
+  return {
+    path,
+    code: "table_fixed_rows_groups_empty",
+    severity: "error",
+    message: `固定行明细表 "${path}" 至少需要配置一个分组`
+  };
+}
+
+export function issueTableFixedRowsGroupValueEmpty(path: string, index: number): ProjectionIssue {
+  return {
+    path,
+    code: "table_fixed_rows_group_value_empty",
+    severity: "error",
+    message: `固定行明细表 "${path}" 第 ${index} 个分组缺少编码`
+  };
+}
+
+export function issueTableFixedRowsGroupValueDuplicate(path: string, value: string): ProjectionIssue {
+  return {
+    path,
+    code: "table_fixed_rows_group_value_duplicate",
+    severity: "error",
+    message: `固定行明细表 "${path}" 存在重复的分组编码 "${value}"`
+  };
+}
+
+export function issueTableFixedRowsGroupLabelEmpty(path: string, index: number): ProjectionIssue {
+  return {
+    path,
+    code: "table_fixed_rows_group_label_empty",
+    severity: "error",
+    message: `固定行明细表 "${path}" 第 ${index} 个分组缺少名称`
+  };
+}
+
+export function issueTableFixedRowsGroupSourceInvalid(path: string, groupValue: string): ProjectionIssue {
+  return {
+    path,
+    code: "table_fixed_rows_group_source_invalid",
+    severity: "error",
+    message: `固定行明细表 "${path}" 的分组 "${groupValue}" 行项目来源无效(静态来源须非空且值唯一,或配置有效的字典/接口来源)`
   };
 }
 

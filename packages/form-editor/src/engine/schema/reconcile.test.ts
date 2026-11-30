@@ -757,30 +757,149 @@ describe("reconcile", () => {
       expect(pruneDataSourceReferences(schema, "ds1")).toBe(schema);
     });
 
-    it("clears a fixed-row subform's dangling ref source while preserving its fixed-row shape", () => {
-      const subform: SubformNode = {
+    it("clears a fixed-row subform's dangling ref source in single and grouped modes while preserving its shape", () => {
+      const singleSubform: SubformNode = {
         id: "sf1",
         type: "subform",
         variant: "table",
         key: "checks",
         rows: {
           mode: "fixed",
-          itemKey: "item",
-          headerLabel: "自查内容",
-          source: { kind: "ref", dataSourceId: "ds1" }
+          item: { key: "item", title: "自查内容" },
+          rowSource: {
+            kind: "single",
+            dataSource: { kind: "ref", dataSourceId: "ds1" }
+          }
         },
         template: [tf("c1", "note")]
       };
-      const schema = schemaOf(layerOf(subform));
+      const groupedSubform: SubformNode = {
+        id: "sf2",
+        type: "subform",
+        variant: "table",
+        key: "groupedChecks",
+        rows: {
+          mode: "fixed",
+          item: { key: "item", title: "检查项" },
+          rowSource: {
+            kind: "grouped",
+            group: { key: "group", display: { kind: "column" } },
+            groups: [
+              {
+                value: "g1",
+                label: "第一组",
+                dataSource: { kind: "ref", dataSourceId: "ds1" }
+              },
+              {
+                value: "g2",
+                label: "第二组",
+                dataSource: { kind: "ref", dataSourceId: "ds2" }
+              }
+            ]
+          }
+        },
+        template: [tf("c2", "note")]
+      };
+      const schema = schemaOf(layerOf(singleSubform, groupedSubform));
 
       const next = pruneDataSourceReferences(schema, "ds1");
-      const updated = findNode(next.presentations.pc, "sf1") as SubformNode | undefined;
+      const updatedSingle = findNode(next.presentations.pc, "sf1") as SubformNode | undefined;
+      const updatedGrouped = findNode(next.presentations.pc, "sf2") as SubformNode | undefined;
 
-      expect(updated?.rows).toEqual({
+      expect(updatedSingle?.rows).toEqual({
         mode: "fixed",
-        itemKey: "item",
-        headerLabel: "自查内容",
-        source: { kind: "ref", dataSourceId: "" }
+        item: { key: "item", title: "自查内容" },
+        rowSource: {
+          kind: "single",
+          dataSource: { kind: "ref", dataSourceId: "" }
+        }
+      });
+      expect(updatedGrouped?.rows).toEqual({
+        mode: "fixed",
+        item: { key: "item", title: "检查项" },
+        rowSource: {
+          kind: "grouped",
+          group: { key: "group", display: { kind: "column" } },
+          groups: [
+            {
+              value: "g1",
+              label: "第一组",
+              dataSource: { kind: "ref", dataSourceId: "" }
+            },
+            {
+              value: "g2",
+              label: "第二组",
+              dataSource: { kind: "ref", dataSourceId: "ds2" }
+            }
+          ]
+        }
+      });
+    });
+
+    it("renames and prunes key references inside grouped fixed-row remote params", () => {
+      const groupedSubform: SubformNode = {
+        id: "sf_remote",
+        type: "subform",
+        variant: "table",
+        key: "checks",
+        rows: {
+          mode: "fixed",
+          item: { key: "item" },
+          rowSource: {
+            kind: "grouped",
+            group: { key: "group", display: { kind: "column" } },
+            groups: [
+              {
+                value: "g1",
+                label: "动态组",
+                dataSource: {
+                  kind: "remote",
+                  request: {
+                    resource: "hosp/check",
+                    action: "list",
+                    params: { dept: { kind: "reference", path: "$form.deptId" } }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        template: [tf("c1", "note")]
+      };
+      const layer = layerOf(tf("f1", "deptId"), groupedSubform);
+
+      const renamed = renameKeyReferences(layer, [], "deptId", "orgId");
+      const renamedSub = findNode(renamed, "sf_remote") as SubformNode;
+      expect(renamedSub.rows).toMatchObject({
+        mode: "fixed",
+        rowSource: {
+          kind: "grouped",
+          groups: [
+            {
+              dataSource: {
+                kind: "remote",
+                request: { params: { dept: { kind: "reference", path: "$form.orgId" } } }
+              }
+            }
+          ]
+        }
+      });
+
+      const pruned = pruneKeyReferences(renamed, [], new Set(["orgId"]));
+      const prunedSub = findNode(pruned, "sf_remote") as SubformNode;
+      expect(prunedSub.rows).toMatchObject({
+        mode: "fixed",
+        rowSource: {
+          kind: "grouped",
+          groups: [
+            {
+              dataSource: {
+                kind: "remote",
+                request: { params: { dept: { kind: "reference", path: "" } } }
+              }
+            }
+          ]
+        }
       });
     });
   });

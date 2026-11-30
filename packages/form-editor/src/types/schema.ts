@@ -990,35 +990,79 @@ export interface DynamicSubformRows {
 }
 
 /**
- * Fixed row mode (matrix / checklist table): rows are seeded from `source`
- * (static list, form-global ref, remote API, or host data dictionary) in source
- * order, no rows can be added or removed, and each row stores a read-only
- * `{ value, label }` snapshot under `itemKey`.
+ * Configuration of the read-only item column on a {@link FixedSubformRows}
+ * table. `key` binds the snapshotted `{ value, label }` item cell inside each
+ * row (default `"item"`); `title` (default `"检查项"`) and `width` (PC table
+ * layout) are presentation settings.
+ */
+export interface FixedRowColumn {
+  key: string;
+  title?: string;
+  width?: number;
+}
+
+/**
+ * How a grouped fixed-row subform renders its group labels on PC `table`
+ * layouts: either as a leading merged column (`rowSpan`, default title `"分组"`)
+ * or as a full-width title row above each group's rows. Stack and mobile
+ * layouts always render group headings above each group's cards regardless of
+ * this setting.
+ */
+export type FixedRowGroupDisplay
+  = | { kind: "column"; title?: string; width?: number }
+    | { kind: "row" };
+
+/**
+ * Group column configuration of a grouped {@link FixedRowSource}. `key` binds
+ * the snapshotted `{ value, label }` group cell inside each row (default
+ * `"group"`) and is part of the cross-device data contract; `display` is
+ * device-local presentation.
+ */
+export interface FixedRowGroupColumn {
+  key: string;
+  display: FixedRowGroupDisplay;
+}
+
+/**
+ * One group inside a grouped {@link FixedRowSource}: `value` is its stable
+ * storage/report code (trimmed non-empty and unique across groups), `label` is
+ * its display name, and `dataSource` supplies this group's fixed row items.
+ */
+export interface FixedRowGroup {
+  value: string;
+  label: string;
+  dataSource: FieldOptionSource;
+}
+
+/**
+ * Where a fixed-row subform's rows come from: either a single option source
+ * (`single`) or an ordered single-level list of groups (`grouped`), each with
+ * its own option source.
+ */
+export type FixedRowSource
+  = | { kind: "single"; dataSource: FieldOptionSource }
+    | { kind: "grouped"; group: FixedRowGroupColumn; groups: FixedRowGroup[] };
+
+/**
+ * Fixed row mode (matrix / checklist table): rows are seeded from `rowSource`
+ * (single source or single-level groups) in declared order, no rows can be
+ * added or removed, and each row stores read-only `{ value, label }` snapshots
+ * under `item.key` (and `rowSource.group.key` in grouped mode).
  */
 export interface FixedSubformRows {
   mode: "fixed";
   /**
-   * Where the fixed row items come from — the same option-source model used by
-   * selection fields (`static`, `ref`, `remote`, `codeSet`).
+   * Read-only item column configuration (`key` default `"item"`, `title`
+   * default `"检查项"`).
    */
-  source: FieldOptionSource;
+  item: FixedRowColumn;
   /**
-   * Data key inside each row holding the snapshotted `{ value, label }` item
-   * cell (default `"item"`). Unique within the subform's value scope, kept out
-   * of the template columns, and read-only for the filler.
+   * Row source specification (`single` or `grouped`).
    */
-  itemKey: string;
+  rowSource: FixedRowSource;
   /**
-   * Display title for the read-only row-header column (default `"检查项"`).
-   */
-  headerLabel?: string;
-  /**
-   * Fixed pixel width for the read-only row-header column in `table` variant.
-   */
-  headerWidth?: number;
-  /**
-   * Require at least one row on submission — blocks submit when a remote or
-   * code-set source fails or resolves empty.
+   * Require at least one row across the whole table on submission — blocks
+   * submit when sources fail or resolve empty.
    */
   required?: boolean;
 }

@@ -227,8 +227,8 @@ describe("convertPresentation", () => {
       expect(converted.template[0]?.span).toBeUndefined();
     });
 
-    it("preserves fixed-row configuration cleanly when converting a table subform to mobile", () => {
-      const subform: SubformNode = {
+    it("preserves single and grouped fixed-row configuration cleanly when converting a table subform to mobile", () => {
+      const singleSubform: SubformNode = {
         id: "sf_fixed",
         type: "subform",
         variant: "table",
@@ -236,26 +236,71 @@ describe("convertPresentation", () => {
         label: "自查表",
         rows: {
           mode: "fixed",
-          itemKey: "item",
-          headerLabel: "自查内容",
-          headerWidth: 320,
+          item: {
+            key: "item",
+            title: "自查内容",
+            width: 320
+          },
           required: true,
-          source: {
-            kind: "static",
-            options: [{ label: "条款一", value: "c1" }]
+          rowSource: {
+            kind: "single",
+            dataSource: {
+              kind: "static",
+              options: [{ label: "条款一", value: "c1" }]
+            }
           }
         },
         template: [textfield("a", "issue", 12)]
       };
 
-      const { layer } = convertPresentation(layerOf([subform]), rules, createDefaultRegistry());
-      const converted = layer.children[0] as SubformNode;
+      const groupedSubform: SubformNode = {
+        id: "sf_grouped",
+        type: "subform",
+        variant: "table",
+        key: "groupedChecks",
+        label: "分组自查表",
+        rows: {
+          mode: "fixed",
+          item: {
+            key: "item",
+            title: "自查内容",
+            width: 280
+          },
+          required: true,
+          rowSource: {
+            kind: "grouped",
+            group: { key: "category", display: { kind: "row" } },
+            groups: [
+              {
+                value: "basic",
+                label: "基础项",
+                dataSource: { kind: "static", options: [{ label: "条款一", value: "c1" }] }
+              },
+              {
+                value: "safety",
+                label: "安全项",
+                dataSource: { kind: "codeSet", codeSet: "hosp.safety" }
+              }
+            ]
+          }
+        },
+        template: [textfield("b", "issue", 12)]
+      };
 
-      expect(converted.type).toBe("subform");
-      expect(converted.key).toBe("checks");
-      expect(converted.rows).toEqual(subform.rows);
+      const { layer } = convertPresentation(layerOf([singleSubform, groupedSubform]), rules, createDefaultRegistry());
+      const convertedSingle = layer.children[0] as SubformNode;
+      const convertedGrouped = layer.children[1] as SubformNode;
+
+      expect(convertedSingle.type).toBe("subform");
+      expect(convertedSingle.key).toBe("checks");
+      expect(convertedSingle.rows).toEqual(singleSubform.rows);
       // Cloned deeply so editing PC options does not mutate mobile options.
-      expect(converted.rows).not.toBe(subform.rows);
+      expect(convertedSingle.rows).not.toBe(singleSubform.rows);
+
+      expect(convertedGrouped.type).toBe("subform");
+      expect(convertedGrouped.key).toBe("groupedChecks");
+      expect(convertedGrouped.rows).toEqual(groupedSubform.rows);
+      expect(convertedGrouped.rows).not.toBe(groupedSubform.rows);
     });
   });
 

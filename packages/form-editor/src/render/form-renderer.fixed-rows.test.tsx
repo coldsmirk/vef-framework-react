@@ -82,15 +82,18 @@ function boundRemoteSubform(required = false): SubformNode {
     label: "科室检查项",
     rows: {
       mode: "fixed",
-      itemKey: "item",
+      item: { key: "item" },
       required,
-      source: {
-        kind: "remote",
-        request: {
-          resource: "hosp/checklist",
-          action: "find_items",
-          params: {
-            deptId: { kind: "expression", source: "deptId" }
+      rowSource: {
+        kind: "single",
+        dataSource: {
+          kind: "remote",
+          request: {
+            resource: "hosp/checklist",
+            action: "find_items",
+            params: {
+              deptId: { kind: "expression", source: "deptId" }
+            }
           }
         }
       }
@@ -112,16 +115,21 @@ describe("FormRenderer fixed-row subform", () => {
         label: "依法执业自查",
         rows: {
           mode: "fixed",
-          itemKey: "item",
-          headerLabel: "自查内容",
-          headerWidth: 280,
+          item: {
+            key: "item",
+            title: "自查内容",
+            width: 280
+          },
           required: true,
-          source: {
-            kind: "static",
-            options: [
-              { label: "虚构不存在手术加收患者费用的（8分）", value: "fee_fake" },
-              { label: "使用非卫生技术人员从事诊疗工作的（10分）", value: "non_licensed" }
-            ]
+          rowSource: {
+            kind: "single",
+            dataSource: {
+              kind: "static",
+              options: [
+                { label: "虚构不存在手术加收患者费用的（8分）", value: "fee_fake" },
+                { label: "使用非卫生技术人员从事诊疗工作的（10分）", value: "non_licensed" }
+              ]
+            }
           }
         },
         template: [makeField("owner", { label: "责任人" })]
@@ -172,8 +180,11 @@ describe("FormRenderer fixed-row subform", () => {
         label: "自查条款",
         rows: {
           mode: "fixed",
-          itemKey: "clause",
-          source: { kind: "ref", dataSourceId: "DS_items" }
+          item: { key: "clause" },
+          rowSource: {
+            kind: "single",
+            dataSource: { kind: "ref", dataSourceId: "DS_items" }
+          }
         },
         template: [makeField("note", { label: "问题描述" })]
       };
@@ -245,8 +256,11 @@ describe("FormRenderer fixed-row subform", () => {
         label: "字典检查表",
         rows: {
           mode: "fixed",
-          itemKey: "item",
-          source: { kind: "codeSet", codeSet: "hosp.self_check" }
+          item: { key: "item" },
+          rowSource: {
+            kind: "single",
+            dataSource: { kind: "codeSet", codeSet: "hosp.self_check" }
+          }
         },
         template: [makeField("note", { label: "说明" })]
       };
@@ -437,6 +451,431 @@ describe("FormRenderer fixed-row subform", () => {
 
       await waitFor(() => {
         expect(onOptionalSubmit).toHaveBeenCalledWith({ checks: [] });
+      });
+    });
+  });
+
+  describe("grouped fixed-row subform", () => {
+    it("merges mixed sources (static + codeSet + remote), omits empty groups, isolates duplicate item values across groups, and submits both group and item snapshots", async () => {
+      const user = userEvent.setup();
+      const onSubmit = vi.fn();
+      const apiClient = createApiClient({
+        // eslint-disable-next-line unicorn/prefer-https -- non-routable test host
+        http: { baseUrl: "http://vef-test.invalid" }
+      });
+      const loadCodeSets = vi.fn((codeSets: string[]): Record<string, DataOption[]> => Object.fromEntries(codeSets.map(codeSet => [
+        codeSet,
+        codeSet === "hosp.safety"
+          ? [{ label: "消防通道", value: "common" }]
+          : []
+      ])));
+      const queryFn: CodeSetQueryFn = apiClient.createQueryFn<Record<string, DataOption[]>, string[]>(
+        "test/grouped-code-set",
+        () => loadCodeSets
+      );
+      const request = vi.fn((req: { resource: string }): Promise<FieldOption[]> => {
+        if (req.resource === "hosp/empty") {
+          return Promise.resolve([]);
+        }
+
+        return Promise.resolve([{ label: "院感巡检", value: "inf" }]);
+      });
+
+      const subform: SubformNode = {
+        id: "Sub_grouped_mixed",
+        type: "subform",
+        variant: "stack",
+        key: "checks",
+        label: "分组巡检",
+        rows: {
+          mode: "fixed",
+          item: { key: "item", title: "检查项" },
+          required: true,
+          rowSource: {
+            kind: "grouped",
+            group: { key: "category", display: { kind: "column" } },
+            groups: [
+              {
+                value: "basic",
+                label: "基础项",
+                dataSource: {
+                  kind: "static",
+                  options: [{ label: "基础通用", value: "common" }]
+                }
+              },
+              {
+                value: "empty_group",
+                label: "空分组不应显示",
+                dataSource: {
+                  kind: "remote",
+                  request: { resource: "hosp/empty", action: "list" }
+                }
+              },
+              {
+                value: "safety",
+                label: "安全项",
+                dataSource: { kind: "codeSet", codeSet: "hosp.safety" }
+              },
+              {
+                value: "remote_grp",
+                label: "动态项",
+                dataSource: {
+                  kind: "remote",
+                  request: { resource: "hosp/infection", action: "list" }
+                }
+              }
+            ]
+          }
+        },
+        template: [makeField("note", { label: "记录" })]
+      };
+
+      renderRuntime(
+        <FormRenderer schema={schemaOf([subform, submitButton()])} services={{ request }} onSubmit={onSubmit} />,
+        { apiClient, appContext: { codeSetQueryFn: queryFn } }
+      );
+
+      expect(await screen.findByText("院感巡检")).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "基础项" })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "安全项" })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "动态项" })).toBeInTheDocument();
+      expect(screen.queryByText("空分组不应显示")).not.toBeInTheDocument();
+      expect(loadCodeSets.mock.calls[0]?.[0]).toEqual(["hosp.safety"]);
+
+      const inputs = screen.getAllByRole("textbox", { name: "记录" });
+      expect(inputs).toHaveLength(3);
+      await user.type(inputs[0] as HTMLElement, "基础已查");
+      await user.type(inputs[1] as HTMLElement, "消防已查");
+      await user.type(inputs[2] as HTMLElement, "院感已查");
+      await user.click(screen.getByRole("button", { name: "提交" }));
+
+      expect(onSubmit).toHaveBeenCalledWith({
+        checks: [
+          {
+            category: { value: "basic", label: "基础项" },
+            item: { value: "common", label: "基础通用" },
+            note: "基础已查"
+          },
+          {
+            category: { value: "safety", label: "安全项" },
+            item: { value: "common", label: "消防通道" },
+            note: "消防已查"
+          },
+          {
+            category: { value: "remote_grp", label: "动态项" },
+            item: { value: "inf", label: "院感巡检" },
+            note: "院感已查"
+          }
+        ]
+      });
+    });
+
+    it("clears the entire grouped table and blocks required submission when any group's source fails", async () => {
+      const user = userEvent.setup();
+      const onSubmit = vi.fn();
+      const warn = vi.spyOn(console, "warn").mockImplementation(silence);
+      const request = vi.fn().mockRejectedValue(new Error("remote failed"));
+
+      const subform: SubformNode = {
+        id: "Sub_grouped_err",
+        type: "subform",
+        variant: "table",
+        key: "checks",
+        label: "分组检查表",
+        rows: {
+          mode: "fixed",
+          item: { key: "item" },
+          required: true,
+          rowSource: {
+            kind: "grouped",
+            group: { key: "group", display: { kind: "column" } },
+            groups: [
+              {
+                value: "static_ok",
+                label: "静态正常组",
+                dataSource: { kind: "static", options: [{ label: "正常项", value: "ok" }] }
+              },
+              {
+                value: "remote_bad",
+                label: "接口失败组",
+                dataSource: {
+                  kind: "remote",
+                  request: { resource: "hosp/fail", action: "list" }
+                }
+              }
+            ]
+          }
+        },
+        template: [makeField("note", { label: "备注" })]
+      };
+
+      renderRuntime(<FormRenderer schema={schemaOf([subform, submitButton()])} services={{ request }} onSubmit={onSubmit} />);
+
+      expect(await screen.findByRole("alert")).toHaveTextContent("行项目加载失败");
+      // Even the static group's row is cleared so a partial table is never submitted.
+      expect(screen.queryByText("正常项")).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole("button", { name: "提交" }));
+      await waitFor(() => {
+        expect(screen.getByText("此项为必填")).toBeInTheDocument();
+      });
+      expect(onSubmit).not.toHaveBeenCalled();
+
+      warn.mockRestore();
+    });
+
+    it("preserves filled cells by (group, item) composite key across bound-parameter re-fetches", async () => {
+      const user = userEvent.setup();
+      const onSubmit = vi.fn();
+      const request = vi.fn((req: { params?: Record<string, unknown> }): Promise<FieldOption[]> => Promise.resolve(
+        req.params?.deptId === "B"
+          ? [
+              { label: "同值项（B版）", value: "shared" },
+              { label: "新增项", value: "extra" }
+            ]
+          : [{ label: "同值项（A版）", value: "shared" }]
+      ));
+
+      const subform: SubformNode = {
+        id: "Sub_grouped_refetch",
+        type: "subform",
+        variant: "stack",
+        key: "checks",
+        label: "分组联动表",
+        rows: {
+          mode: "fixed",
+          item: { key: "item" },
+          rowSource: {
+            kind: "grouped",
+            group: { key: "group", display: { kind: "column" } },
+            groups: [
+              {
+                value: "g_static",
+                label: "静态组",
+                dataSource: {
+                  kind: "static",
+                  options: [{ label: "静态同值项", value: "shared" }]
+                }
+              },
+              {
+                value: "g_remote",
+                label: "动态组",
+                dataSource: {
+                  kind: "remote",
+                  request: {
+                    resource: "hosp/items",
+                    action: "list",
+                    params: { deptId: { kind: "expression", source: "deptId" } }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        template: [makeField("note", { label: "说明" })]
+      };
+
+      renderRuntime(
+        <FormRenderer
+          defaultValues={{ deptId: "A" }}
+          evaluators={evaluators}
+          schema={schemaOf([makeField("deptId", { label: "科室" }), subform, submitButton()])}
+          services={{ request }}
+          onSubmit={onSubmit}
+        />
+      );
+
+      expect(await screen.findByText("同值项（A版）")).toBeInTheDocument();
+      const inputs = screen.getAllByRole("textbox", { name: "说明" });
+      await user.type(inputs[0] as HTMLElement, "静态组说明");
+      await user.type(inputs[1] as HTMLElement, "动态组说明");
+
+      const deptInput = screen.getByRole("textbox", { name: "科室" });
+      await user.clear(deptInput);
+      await user.type(deptInput, "B");
+
+      expect(await screen.findByText("同值项（B版）")).toBeInTheDocument();
+      expect(screen.getByText("新增项")).toBeInTheDocument();
+
+      await user.click(screen.getByRole("button", { name: "提交" }));
+
+      expect(onSubmit).toHaveBeenCalledWith({
+        deptId: "B",
+        checks: [
+          {
+            group: { value: "g_static", label: "静态组" },
+            item: { value: "shared", label: "静态同值项" },
+            note: "静态组说明"
+          },
+          {
+            group: { value: "g_remote", label: "动态组" },
+            item: { value: "shared", label: "同值项（B版）" },
+            note: "动态组说明"
+          },
+          {
+            group: { value: "g_remote", label: "动态组" },
+            item: { value: "extra", label: "新增项" },
+            note: ""
+          }
+        ]
+      });
+    });
+
+    it("locks stored non-empty grouped defaultValues without calling remote sources even when bound params change", async () => {
+      const user = userEvent.setup();
+      const onSubmit = vi.fn();
+      const request = vi.fn().mockResolvedValue([{ label: "线上项", value: "live" }]);
+
+      const subform: SubformNode = {
+        id: "Sub_grouped_locked",
+        type: "subform",
+        variant: "table",
+        key: "checks",
+        label: "历史分组表",
+        rows: {
+          mode: "fixed",
+          item: { key: "item" },
+          rowSource: {
+            kind: "grouped",
+            group: { key: "category", display: { kind: "column" } },
+            groups: [
+              {
+                value: "g_live",
+                label: "实时组",
+                dataSource: {
+                  kind: "remote",
+                  request: {
+                    resource: "hosp/items",
+                    action: "list",
+                    params: { deptId: { kind: "expression", source: "deptId" } }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        template: [makeField("note", { label: "备注" })]
+      };
+
+      renderRuntime(
+        <FormRenderer
+          evaluators={evaluators}
+          schema={schemaOf([makeField("deptId", { label: "科室" }), subform, submitButton()])}
+          services={{ request }}
+          defaultValues={{
+            deptId: "A",
+            checks: [
+              {
+                category: { value: "old_grp", label: "历史分组" },
+                item: { value: "old_item", label: "历史项" },
+                note: "历史记录"
+              }
+            ]
+          }}
+          onSubmit={onSubmit}
+        />
+      );
+
+      expect(screen.getByText("历史分组")).toBeInTheDocument();
+      expect(screen.getByText("历史项")).toBeInTheDocument();
+      expect(request).not.toHaveBeenCalled();
+
+      const deptInput = screen.getByRole("textbox", { name: "科室" });
+      await user.clear(deptInput);
+      await user.type(deptInput, "B");
+
+      expect(request).not.toHaveBeenCalled();
+
+      await user.click(screen.getByRole("button", { name: "提交" }));
+      expect(onSubmit).toHaveBeenCalledWith({
+        deptId: "B",
+        checks: [
+          {
+            category: { value: "old_grp", label: "历史分组" },
+            item: { value: "old_item", label: "历史项" },
+            note: "历史记录"
+          }
+        ]
+      });
+    });
+
+    it("evaluates row-scope linkage reading $form.<groupKey>.value on grouped rows", async () => {
+      const user = userEvent.setup();
+      const onSubmit = vi.fn();
+      const subform: SubformNode = {
+        id: "Sub_grouped_linkage",
+        type: "subform",
+        variant: "table",
+        key: "checks",
+        label: "分组联动",
+        rows: {
+          mode: "fixed",
+          item: { key: "item" },
+          rowSource: {
+            kind: "grouped",
+            group: { key: "category", display: { kind: "column" } },
+            groups: [
+              {
+                value: "basic",
+                label: "基础项",
+                dataSource: { kind: "static", options: [{ label: "项1", value: "1" }] }
+              },
+              {
+                value: "critical",
+                label: "关键项",
+                dataSource: { kind: "static", options: [{ label: "项2", value: "2" }] }
+              }
+            ]
+          }
+        },
+        template: [
+          makeField("note", {
+            label: "说明",
+            linkage: {
+              rules: [
+                {
+                  id: "R_critical_required",
+                  trigger: {
+                    kind: "condition",
+                    condition: {
+                      kind: "expression",
+                      source: "$form.category?.value === 'critical'"
+                    }
+                  },
+                  actions: [{ type: "require" }]
+                }
+              ]
+            }
+          })
+        ]
+      };
+
+      renderRuntime(<FormRenderer schema={schemaOf([subform, submitButton()])} onSubmit={onSubmit} />);
+
+      // Submit empty: only row 1 (category === "critical") fails required validation.
+      await user.click(screen.getByRole("button", { name: "提交" }));
+      expect(await screen.findAllByRole("alert")).toHaveLength(1);
+      expect(onSubmit).not.toHaveBeenCalled();
+
+      const inputs = screen.getAllByRole("textbox");
+      await user.type(inputs[1] as HTMLElement, "已核实");
+      await user.click(screen.getByRole("button", { name: "提交" }));
+
+      await waitFor(() => {
+        expect(onSubmit).toHaveBeenCalledWith({
+          checks: [
+            {
+              category: { value: "basic", label: "基础项" },
+              item: { value: "1", label: "项1" },
+              note: ""
+            },
+            {
+              category: { value: "critical", label: "关键项" },
+              item: { value: "2", label: "项2" },
+              note: "已核实"
+            }
+          ]
+        });
       });
     });
   });

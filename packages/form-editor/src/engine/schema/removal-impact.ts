@@ -4,7 +4,6 @@ import type {
   FieldLinkageRule,
   FieldOptionSource,
   FormDataSource,
-  FormField,
   PresentationLayer
 } from "../../types";
 import type { ScopeKeyBucket } from "../keys";
@@ -13,10 +12,11 @@ import { collectBlocksKeysByScope, collectSubtreeKeysByScope } from "../keys";
 import { getActionDynamicValues, getActionTargetKeys } from "../linkage/action-descriptors";
 import { leafSourceFormKey } from "../linkage/scope";
 import { hasConditionTriggeredShow } from "../linkage/shape";
+import { getNodeOptionSources } from "../options";
 import { isRecord } from "../validation";
 import { removeBlock, updateNode } from "./mutate";
 import { pruneDataSourcesKeyReferences, pruneFormLinkageForRootBucket, pruneScopedReferences } from "./reconcile";
-import { findNode, findScope, isLeafField, isRootScope, nodeLabel, walkNodes } from "./walk";
+import { findNode, findScope, isRootScope, nodeLabel, walkNodes } from "./walk";
 
 export interface RemovalImpactOwner {
   ownerId: string;
@@ -223,17 +223,13 @@ function countClearedOptionSourceReferences(
 }
 
 function countClearedNodeOptionSourceReferences(node: Block, removedKeys: ReadonlySet<string>): number {
-  if (isLeafField(node)) {
-    const field = node as FormField & { dataSource?: FieldOptionSource };
+  let cleared = 0;
 
-    return countClearedOptionSourceReferences(field.dataSource, removedKeys);
+  for (const source of getNodeOptionSources(node)) {
+    cleared += countClearedOptionSourceReferences(source, removedKeys);
   }
 
-  if (node.type === "subform" && node.rows?.mode === "fixed") {
-    return countClearedOptionSourceReferences(node.rows.source, removedKeys);
-  }
-
-  return 0;
+  return cleared;
 }
 
 /**

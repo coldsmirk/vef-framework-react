@@ -39,9 +39,10 @@ import type {
 import { css } from "@emotion/react";
 import { Flex, globalCssVars, Stack, useForm, useFormStore } from "@vef-framework-react/components";
 import { isDeepEqual } from "@vef-framework-react/shared";
-import { createContext, memo, use, useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { createContext, Fragment, memo, use, useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from "react";
 
 import { MobileScope } from "../components/mobile/scope";
+import { assertNever } from "../engine/assert-never";
 import { collectCodeSets } from "../engine/code-sets";
 import { schemaHasBoundParams } from "../engine/data-source-params";
 import { isKeyedField } from "../engine/keys";
@@ -57,6 +58,7 @@ import {
 } from "../engine/linkage";
 import { toRuntimeSchema } from "../engine/schema/presentation";
 import {
+  buildFixedRowGroupRuns,
   dynamicAddRowLabel,
   fixedRowItemLabel,
   getDynamicSubformRows,
@@ -79,14 +81,19 @@ import { gridCellStyle, gridColumnCount, gridContainerStyle } from "./grid-style
 import { FieldCellProvider } from "./parts/field-shell";
 import { DEFAULT_STACK_GAP, resolveStackGap, stackSlotStyle } from "./stack-style";
 import {
-  fixedHeaderColumnStyle,
+  fixedGroupColumnStyle,
+  fixedItemColumnStyle,
+  subformGroupHeadingCss,
   subformRowHeading,
   SubformTableFrame,
+  subformTableTotalColumns,
   tableCellExtraCss,
   tableColumnHeaderId,
   tableColumnStyle,
   tableDataCellCss,
-  tableFixedHeaderCellCss,
+  tableFixedGroupCellCss,
+  tableFixedItemCellCss,
+  tableGroupTitleCellCss,
   tableRemoveCellCss,
   tableRowHeadingCss
 } from "./subform-table";
@@ -1233,7 +1240,7 @@ function SubformFlow({ ctx, subform }: { ctx: RenderCtx; subform: SubformNode })
           let rowKeys: string[];
 
           if (fixed) {
-            rowKeys = deriveFixedRowKeys(rows, fixed.itemKey);
+            rowKeys = deriveFixedRowKeys(rows, fixed);
           } else {
             reconcileRowKeys(rowKeysRef.current, rows.length, rowKeySeedRef);
             rowKeys = rowKeysRef.current;
@@ -1245,6 +1252,150 @@ function SubformFlow({ ctx, subform }: { ctx: RenderCtx; subform: SubformNode })
 
           const canRemove = !fixed && !ctx.disabled && rows.length > minRows;
           const canAdd = !fixed && !ctx.disabled && (dynamic.max === undefined || rows.length < dynamic.max);
+          const groupedSource = fixed?.rowSource.kind === "grouped" ? fixed.rowSource : undefined;
+          const groupRuns = groupedSource ? buildFixedRowGroupRuns(rows, groupedSource.group.key) : undefined;
+
+          const renderTableBody = (): ReactNode => {
+            if (!tableSubform || !tableColumns) {
+              return null;
+            }
+
+            if (groupedSource && groupRuns) {
+              switch (groupedSource.group.display.kind) {
+                case "column": {
+                  const groupWidth = groupedSource.group.display.width;
+                  const startsByIndex = new Map(groupRuns.map(run => [run.startIndex, run]));
+
+                  return rows.map((row, index) => {
+                    const run = startsByIndex.get(index);
+
+                    return (
+                      // eslint-disable-next-line @typescript-eslint/no-use-before-define -- forward reference in recursive component rendering
+                      <SubformTableRow
+                        key={rowKeys[index]}
+                        canRemove={canRemove}
+                        columns={tableColumns}
+                        ctx={ctx}
+                        fixed={fixed}
+                        fixedGroupIsLast={run === undefined ? undefined : run.startIndex + run.count === rows.length}
+                        fixedGroupLabel={run?.group.label}
+                        fixedGroupRowSpan={run?.count}
+                        fixedGroupWidth={groupWidth}
+                        fixedItemLabel={fixed ? fixedRowItemLabel(row, fixed.item.key) : undefined}
+                        index={index}
+                        subform={tableSubform}
+                        onRemove={handleRemove}
+                      />
+                    );
+                  });
+                }
+
+                case "row": {
+                  const totalColumns = subformTableTotalColumns(tableColumns, fixed, canRemove);
+
+                  return groupRuns.map(run => (
+                    <Fragment key={`group-${run.startIndex}-${run.group.value}`}>
+                      {run.group.label.length > 0
+                        ? (
+                            <tr>
+                              <td colSpan={totalColumns} css={tableGroupTitleCellCss}>
+                                {run.group.label}
+                              </td>
+                            </tr>
+                          )
+                        : null}
+
+                      {Array.from({ length: run.count }, (_, offset) => {
+                        const index = run.startIndex + offset;
+                        const row = rows[index];
+
+                        return (
+                          // eslint-disable-next-line @typescript-eslint/no-use-before-define -- forward reference in recursive component rendering
+                          <SubformTableRow
+                            key={rowKeys[index]}
+                            canRemove={canRemove}
+                            columns={tableColumns}
+                            ctx={ctx}
+                            fixed={fixed}
+                            fixedItemLabel={fixed ? fixedRowItemLabel(row, fixed.item.key) : undefined}
+                            index={index}
+                            subform={tableSubform}
+                            onRemove={handleRemove}
+                          />
+                        );
+                      })}
+                    </Fragment>
+                  ));
+                }
+
+                default: {
+                  return assertNever(groupedSource.group.display);
+                }
+              }
+            }
+
+            return rows.map((row, index) => (
+              // eslint-disable-next-line @typescript-eslint/no-use-before-define -- forward reference in recursive component rendering
+              <SubformTableRow
+                key={rowKeys[index]}
+                canRemove={canRemove}
+                columns={tableColumns}
+                ctx={ctx}
+                fixed={fixed}
+                fixedItemLabel={fixed ? fixedRowItemLabel(row, fixed.item.key) : undefined}
+                index={index}
+                subform={tableSubform}
+                onRemove={handleRemove}
+              />
+            ));
+          };
+
+          const renderStackBody = (): ReactNode => {
+            if (groupedSource && groupRuns) {
+              return groupRuns.map(run => (
+                <Fragment key={`group-${run.startIndex}-${run.group.value}`}>
+                  {run.group.label.length > 0
+                    ? (
+                        <div aria-level={4} css={subformGroupHeadingCss} role="heading">
+                          {run.group.label}
+                        </div>
+                      )
+                    : null}
+
+                  {Array.from({ length: run.count }, (_, offset) => {
+                    const index = run.startIndex + offset;
+                    const row = rows[index];
+
+                    return (
+                      // eslint-disable-next-line @typescript-eslint/no-use-before-define -- forward reference in recursive component rendering
+                      <SubformRow
+                        key={rowKeys[index]}
+                        canRemove={canRemove}
+                        ctx={ctx}
+                        header={fixed ? fixedRowItemLabel(row, fixed.item.key) : undefined}
+                        index={index}
+                        subform={subform}
+                        onRemove={handleRemove}
+                      />
+                    );
+                  })}
+                </Fragment>
+              ));
+            }
+
+            return rows.map((row, index) => (
+              // eslint-disable-next-line @typescript-eslint/no-use-before-define -- forward reference in recursive component rendering
+              <SubformRow
+                key={rowKeys[index]}
+                canRemove={canRemove}
+                ctx={ctx}
+                header={fixed ? fixedRowItemLabel(row, fixed.item.key) : undefined}
+                index={index}
+                subform={subform}
+                onRemove={handleRemove}
+              />
+            ));
+          };
 
           return (
             <>
@@ -1260,34 +1411,10 @@ function SubformFlow({ ctx, subform }: { ctx: RenderCtx; subform: SubformNode })
                       renderFieldExtra={ctx.renderFieldExtra}
                       subform={tableSubform}
                     >
-                      {rows.map((row, index) => (
-                        // eslint-disable-next-line @typescript-eslint/no-use-before-define -- forward reference in recursive component rendering
-                        <SubformTableRow
-                          key={rowKeys[index]}
-                          canRemove={canRemove}
-                          columns={tableColumns}
-                          ctx={ctx}
-                          fixed={fixed}
-                          fixedHeaderLabel={fixed ? fixedRowItemLabel(row, fixed.itemKey) : undefined}
-                          index={index}
-                          subform={tableSubform}
-                          onRemove={handleRemove}
-                        />
-                      ))}
+                      {renderTableBody()}
                     </SubformTableFrame>
                   )
-                : rows.map((row, index) => (
-                    // eslint-disable-next-line @typescript-eslint/no-use-before-define -- forward reference in recursive component rendering
-                    <SubformRow
-                      key={rowKeys[index]}
-                      canRemove={canRemove}
-                      ctx={ctx}
-                      header={fixed ? fixedRowItemLabel(row, fixed.itemKey) : undefined}
-                      index={index}
-                      subform={subform}
-                      onRemove={handleRemove}
-                    />
-                  ))}
+                : renderStackBody()}
 
               {canAdd
                 ? (
@@ -1398,16 +1525,20 @@ const SubformRow = memo(SubformRowBase);
 /**
  * One directly-editable table subform row, sharing the exact same per-row
  * linkage controller, bound-parameter scope, memoization boundary, and field
- * slot renderer as {@link SubformRow}. Takes only primitive `fixedHeaderLabel`
- * (never the mutable row record) so typing inside one row keeps every row's
- * memo airtight.
+ * slot renderer as {@link SubformRow}. Takes only primitive `fixedItemLabel`
+ * and optional merged-group props (never the mutable row record) so typing
+ * inside one row keeps every row's memo airtight.
  */
 function SubformTableRowBase({
   canRemove,
   columns,
   ctx,
   fixed,
-  fixedHeaderLabel,
+  fixedGroupIsLast,
+  fixedGroupLabel,
+  fixedGroupRowSpan,
+  fixedGroupWidth,
+  fixedItemLabel,
   index,
   onRemove,
   subform
@@ -1416,7 +1547,11 @@ function SubformTableRowBase({
   columns: readonly KeyedFormField[];
   ctx: RenderCtx;
   fixed?: FixedSubformRows;
-  fixedHeaderLabel?: string;
+  fixedGroupIsLast?: boolean;
+  fixedGroupLabel?: string;
+  fixedGroupRowSpan?: number;
+  fixedGroupWidth?: number;
+  fixedItemLabel?: string;
   index: number;
   onRemove: (index: number) => void;
   subform: SubformNode;
@@ -1431,11 +1566,24 @@ function SubformTableRowBase({
 
   return (
     <tr>
+      {fixedGroupRowSpan === undefined
+        ? null
+        : (
+            <td
+              css={tableFixedGroupCellCss}
+              data-group-last={fixedGroupIsLast ? "" : undefined}
+              rowSpan={fixedGroupRowSpan}
+              style={fixedGroupColumnStyle(fixedGroupWidth)}
+            >
+              {fixedGroupLabel}
+            </td>
+          )}
+
       {fixed
         ? (
-            <td css={tableFixedHeaderCellCss} style={fixedHeaderColumnStyle(fixed.headerWidth)}>
+            <td css={tableFixedItemCellCss} style={fixedItemColumnStyle(fixed.item.width)}>
               {fixedHeading ? <div css={tableRowHeadingCss}>{fixedHeading}</div> : null}
-              <span>{fixedHeaderLabel}</span>
+              <span>{fixedItemLabel}</span>
             </td>
           )
         : null}

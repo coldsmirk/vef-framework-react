@@ -1,7 +1,25 @@
 import type { CSSProperties, ReactElement, ReactNode } from "react";
 
 import type { EditorViewMode } from "../../store/form-store";
-import type { Block, ChromeTabItem, CodeSetQueryFn, FlexNode, FormField, FormSchema, GapScale, GridNode, KeyedFormField, PresentationDevice, PresentationLayer, SectionNode, SubformNode, TableSubform, TabsNode } from "../../types";
+import type {
+  Block,
+  ChromeTabItem,
+  CodeSetQueryFn,
+  FieldOptionSource,
+  FlexNode,
+  FormDataSource,
+  FormField,
+  FormSchema,
+  GapScale,
+  GridNode,
+  KeyedFormField,
+  PresentationDevice,
+  PresentationLayer,
+  SectionNode,
+  SubformNode,
+  TableSubform,
+  TabsNode
+} from "../../types";
 import type { DropZoneData } from "../dnd";
 import type { PreviewRuntime } from "../preview-runtime-context";
 import type { DropZoneAccept, DropZoneDescriptor, ZoneOrientation } from "./drop-zones";
@@ -10,7 +28,7 @@ import { css } from "@emotion/react";
 import { Flex, globalCssVars, Stack } from "@vef-framework-react/components";
 import { CollisionPriority, useDroppable } from "@vef-framework-react/core";
 import { isShallowEqual } from "@vef-framework-react/shared";
-import { Activity, createContext, lazy, memo, Suspense, use, useMemo, useRef, useState } from "react";
+import { Activity, createContext, Fragment, lazy, memo, Suspense, use, useMemo, useRef, useState } from "react";
 
 import { MobileScope } from "../../components/mobile/scope";
 import { assertNever } from "../../engine/assert-never";
@@ -19,10 +37,11 @@ import { isValidatableField } from "../../engine/keys";
 import { resolvePresentation } from "../../engine/schema/presentation";
 import {
   dynamicAddRowLabel,
-  fixedRowHeaderTitle,
+  fixedRowGroupTitle,
+  fixedRowItemTitle,
   getDynamicSubformRows,
   isFixedSubform,
-  resolveStaticFixedRowItems
+  resolveStaticOptionSource
 } from "../../engine/schema/subform";
 import { isContainerNode } from "../../engine/schema/walk";
 import { EditorIcon } from "../../icons";
@@ -806,9 +825,59 @@ const fixedPreviewChipCss = css({
   fontSize: globalCssVars.fontSizeSm
 });
 
+const fixedPreviewGroupCss = css({
+  display: "flex",
+  flexDirection: "column",
+  gap: 4
+});
+
+const fixedPreviewGroupLabelCss = css({
+  fontSize: globalCssVars.fontSizeSm,
+  fontWeight: 600,
+  color: globalCssVars.colorText
+});
+
+const fixedPreviewMutedChipCss = css({
+  padding: "2px 8px",
+  borderRadius: globalCssVars.borderRadiusSm,
+  background: globalCssVars.colorBgContainer,
+  border: `1px dashed ${globalCssVars.colorBorderSecondary}`,
+  color: globalCssVars.colorTextTertiary,
+  fontSize: globalCssVars.fontSizeSm,
+  fontStyle: "italic"
+});
+
 const subformFixedRowCss = css({
   display: "flex",
   alignItems: "stretch",
+  borderTop: `1px solid ${globalCssVars.colorBorderSecondary}`
+});
+
+const subformFixedRowPlainCss = css({
+  display: "flex",
+  alignItems: "stretch"
+});
+
+const subformFixedCellTopBorderCss = css({
+  borderTop: `1px solid ${globalCssVars.colorBorderSecondary}`
+});
+
+const subformFixedGroupColCss = css({
+  padding: "8px 12px",
+  fontSize: globalCssVars.fontSizeSm,
+  fontWeight: 500,
+  color: globalCssVars.colorText,
+  background: globalCssVars.colorFillQuaternary,
+  lineHeight: 1.5,
+  wordBreak: "break-word"
+});
+
+const subformFixedGroupTitleRowCss = css({
+  padding: "6px 12px",
+  fontSize: globalCssVars.fontSizeSm,
+  fontWeight: 600,
+  color: globalCssVars.colorText,
+  background: globalCssVars.colorFillQuaternary,
   borderTop: `1px solid ${globalCssVars.colorBorderSecondary}`
 });
 
@@ -838,33 +907,58 @@ const subformFixedFooterCss = css({
 
 const MAX_CANVAS_FIXED_ROWS = 8;
 
+interface SourcePreview {
+  kind: "real" | "remote" | "loading";
+  sourceTag: string;
+  labels: string[];
+}
+
+interface CanvasFixedGroupPreview {
+  key: string;
+  label: string;
+  kind: "real" | "remote" | "loading";
+  labels: string[];
+}
+
 type CanvasFixedRowPreview
-  = | { kind: "real"; sourceTag: string; labels: string[] }
-    | { kind: "remote"; sourceTag: string; labels: string[] }
-    | { kind: "loading"; sourceTag: string };
-
-function useCanvasFixedRowPreview(subform: SubformNode): CanvasFixedRowPreview | null {
-  const dataSources = useFormEditorStore(state => state.schema.dataSources);
-  const codeSets = useCodeSetState();
-
-  if (!isFixedSubform(subform)) {
-    return null;
+  = | {
+    mode: "single";
+    kind: "real" | "remote" | "loading";
+    sourceTag: string;
+    labels: string[];
   }
+  | {
+    mode: "grouped";
+    sourceTag: string;
+    groups: CanvasFixedGroupPreview[];
+    totalRows: number;
+  };
 
-  const { source } = subform.rows;
-
-  if (source.kind === "static" || source.kind === "ref") {
-    const staticItems = resolveStaticFixedRowItems(subform.rows, dataSources);
-
-    if (staticItems !== undefined) {
+function previewOptionSource(
+  source: FieldOptionSource,
+  dataSources: readonly FormDataSource[] | undefined,
+  codeSets: ReturnType<typeof useCodeSetState>
+): SourcePreview {
+  switch (source.kind) {
+    case "static": {
       return {
         kind: "real",
-        sourceTag: `静态 ${staticItems.length} 项`,
-        labels: staticItems.map(item => item.label)
+        sourceTag: `静态 ${source.options.length} 项`,
+        labels: source.options.map(item => item.label)
       };
     }
 
-    if (source.kind === "ref") {
+    case "ref": {
+      const staticItems = resolveStaticOptionSource(source, dataSources);
+
+      if (staticItems !== undefined) {
+        return {
+          kind: "real",
+          sourceTag: `静态 ${staticItems.length} 项`,
+          labels: staticItems.map(item => item.label)
+        };
+      }
+
       const referenced = dataSources?.find(entry => entry.id === source.dataSourceId);
 
       if (referenced?.kind === "remote") {
@@ -874,42 +968,197 @@ function useCanvasFixedRowPreview(subform: SubformNode): CanvasFixedRowPreview |
           labels: ["运行时加载 · 示例行 1", "运行时加载 · 示例行 2"]
         };
       }
-    }
 
-    return {
-      kind: "real",
-      sourceTag: "未配置行项目",
-      labels: []
-    };
-  }
-
-  if (source.kind === "codeSet") {
-    if (source.codeSet.trim().length === 0) {
       return {
         kind: "real",
-        sourceTag: "数据字典（未选择）",
+        sourceTag: "未配置行项目",
         labels: []
       };
     }
 
-    if (codeSets.loading) {
-      return { kind: "loading", sourceTag: `数据字典 ${source.codeSet} 加载中…` };
+    case "codeSet": {
+      if (source.codeSet.trim().length === 0) {
+        return {
+          kind: "real",
+          sourceTag: "数据字典（未选择）",
+          labels: []
+        };
+      }
+
+      if (codeSets.loading) {
+        return {
+          kind: "loading",
+          sourceTag: `数据字典 ${source.codeSet} 加载中…`,
+          labels: []
+        };
+      }
+
+      const items = codeSets.options?.[source.codeSet] ?? [];
+
+      return {
+        kind: "real",
+        sourceTag: `数据字典 · ${source.codeSet}（${items.length} 项）`,
+        labels: items.map(item => item.label)
+      };
     }
 
-    const items = codeSets.options?.[source.codeSet] ?? [];
+    case "remote": {
+      return {
+        kind: "remote",
+        sourceTag: "远程接口（运行时加载）",
+        labels: ["运行时加载 · 示例行 1", "运行时加载 · 示例行 2"]
+      };
+    }
 
-    return {
-      kind: "real",
-      sourceTag: `数据字典 · ${source.codeSet}（${items.length} 项）`,
-      labels: items.map(item => item.label)
-    };
+    default: {
+      return assertNever(source);
+    }
+  }
+}
+
+function useCanvasFixedRowPreview(subform: SubformNode): CanvasFixedRowPreview | null {
+  const dataSources = useFormEditorStore(state => state.schema.dataSources);
+  const codeSets = useCodeSetState();
+
+  if (!isFixedSubform(subform)) {
+    return null;
   }
 
-  return {
-    kind: "remote",
-    sourceTag: "远程接口（运行时加载）",
-    labels: ["运行时加载 · 示例行 1", "运行时加载 · 示例行 2"]
-  };
+  switch (subform.rows.rowSource.kind) {
+    case "single": {
+      const single = previewOptionSource(subform.rows.rowSource.dataSource, dataSources, codeSets);
+
+      return {
+        mode: "single",
+        ...single
+      };
+    }
+
+    case "grouped": {
+      const groups: CanvasFixedGroupPreview[] = [];
+      let totalRealItems = 0;
+      let totalRows = 0;
+      let hasRemote = false;
+      let hasLoading = false;
+
+      for (const [index, group] of subform.rows.rowSource.groups.entries()) {
+        const preview = previewOptionSource(group.dataSource, dataSources, codeSets);
+        const label = group.label.trim().length > 0 ? group.label : `分组 ${index + 1}`;
+
+        if (preview.kind === "remote") {
+          hasRemote = true;
+        } else if (preview.kind === "loading") {
+          hasLoading = true;
+        } else {
+          totalRealItems += preview.labels.length;
+        }
+
+        totalRows += preview.labels.length > 0 ? preview.labels.length : 1;
+        groups.push({
+          key: `${index}-${group.value}`,
+          label,
+          kind: preview.kind,
+          labels: preview.labels
+        });
+      }
+
+      let sourceTag: string;
+
+      if (groups.length === 0) {
+        sourceTag = "未配置分组";
+      } else if (hasLoading) {
+        sourceTag = `${groups.length} 组（加载中…）`;
+      } else if (hasRemote) {
+        sourceTag = `${groups.length} 组（含运行时加载）`;
+      } else {
+        sourceTag = `${groups.length} 组 · 共 ${totalRealItems} 项`;
+      }
+
+      return {
+        mode: "grouped",
+        sourceTag,
+        groups,
+        totalRows
+      };
+    }
+
+    default: {
+      return assertNever(subform.rows.rowSource);
+    }
+  }
+}
+
+interface PreviewTableRow {
+  label: string;
+  placeholder: boolean;
+}
+
+interface VisiblePreviewGroup {
+  key: string;
+  label: string;
+  rows: PreviewTableRow[];
+}
+
+function sliceCanvasPreviewGroups(groups: readonly CanvasFixedGroupPreview[]): VisiblePreviewGroup[] {
+  const visible: VisiblePreviewGroup[] = [];
+  let shown = 0;
+
+  for (const group of groups) {
+    if (shown >= MAX_CANVAS_FIXED_ROWS) {
+      break;
+    }
+
+    let candidates: PreviewTableRow[];
+
+    if (group.kind === "loading") {
+      candidates = [{ label: "加载中…", placeholder: true }];
+    } else if (group.labels.length === 0) {
+      candidates = [{ label: "暂无行项目", placeholder: true }];
+    } else {
+      candidates = group.labels.map(label => {
+        return { label, placeholder: group.kind === "remote" };
+      });
+    }
+
+    const taken = candidates.slice(0, MAX_CANVAS_FIXED_ROWS - shown);
+
+    shown += taken.length;
+    visible.push({
+      key: group.key,
+      label: group.label,
+      rows: taken
+    });
+  }
+
+  return visible;
+}
+
+function canvasFixedPreviewOverflowCount(preview: CanvasFixedRowPreview): number {
+  switch (preview.mode) {
+    case "single": {
+      return preview.kind === "real" && preview.labels.length > MAX_CANVAS_FIXED_ROWS
+        ? preview.labels.length - MAX_CANVAS_FIXED_ROWS
+        : 0;
+    }
+
+    case "grouped": {
+      return preview.totalRows > MAX_CANVAS_FIXED_ROWS
+        ? preview.totalRows - MAX_CANVAS_FIXED_ROWS
+        : 0;
+    }
+
+    default: {
+      return assertNever(preview);
+    }
+  }
+}
+
+function formatCanvasFixedPreviewCaption(preview: CanvasFixedRowPreview): string {
+  const overflowCount = canvasFixedPreviewOverflowCount(preview);
+
+  return overflowCount > 0
+    ? `固定行 · ${preview.sourceTag}（画布仅预览前 ${MAX_CANVAS_FIXED_ROWS} 项，另有 ${overflowCount} 项）`
+    : `固定行 · ${preview.sourceTag}`;
 }
 
 function SubformStackPreview({ subform }: { subform: SubformNode }): ReactElement {
@@ -924,18 +1173,30 @@ function SubformStackPreview({ subform }: { subform: SubformNode }): ReactElemen
       {fixedPreview
         ? (
             <div css={fixedPreviewBannerCss}>
-              <span>{`固定行 · ${fixedPreview.sourceTag}`}</span>
+              <span>{formatCanvasFixedPreviewCaption(fixedPreview)}</span>
 
-              {fixedPreview.kind === "real" && fixedPreview.labels.length > 0
+              {fixedPreview.mode === "single" && fixedPreview.kind === "real" && fixedPreview.labels.length > 0
                 ? (
                     <div css={fixedPreviewItemsCss}>
                       {fixedPreview.labels.slice(0, MAX_CANVAS_FIXED_ROWS).map((label, index) => <span key={`${index}-${label}`} css={fixedPreviewChipCss}>{label}</span>)}
-
-                      {fixedPreview.labels.length > MAX_CANVAS_FIXED_ROWS
-                        ? <span css={fixedPreviewChipCss}>{`… 共 ${fixedPreview.labels.length} 项`}</span>
-                        : null}
                     </div>
                   )
+                : null}
+
+              {fixedPreview.mode === "grouped" && fixedPreview.groups.length > 0
+                ? sliceCanvasPreviewGroups(fixedPreview.groups).map(group => (
+                    <div key={group.key} css={fixedPreviewGroupCss}>
+                      <span css={fixedPreviewGroupLabelCss}>{group.label}</span>
+
+                      <div css={fixedPreviewItemsCss}>
+                        {group.rows.map((row, index) => (
+                          <span key={`${index}-${row.label}`} css={row.placeholder ? fixedPreviewMutedChipCss : fixedPreviewChipCss}>
+                            {row.label}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  ))
                 : null}
             </div>
           )
@@ -1016,6 +1277,15 @@ const subformColumnHeaderCss = css({
   color: globalCssVars.colorText,
   background: globalCssVars.colorFillQuaternary,
   borderBottom: `1px solid ${globalCssVars.colorBorderSecondary}`
+});
+
+const subformColumnHeaderOnlyCss = css({
+  flex: 1,
+  borderBottom: "none"
+});
+
+const subformAppendHeaderCss = css({
+  background: globalCssVars.colorFillQuaternary
 });
 
 const subformColumnTitleCss = css({
@@ -1118,35 +1388,137 @@ function SubformTablePreview({ subform }: { subform: TableSubform }): ReactEleme
   }
 
   const inline = inlineSlots(columns);
-  const headerTitle = fixed ? fixedRowHeaderTitle(fixed) : "";
-  const previewRows = fixedPreview && fixedPreview.kind !== "loading"
-    ? fixedPreview.labels.slice(0, MAX_CANVAS_FIXED_ROWS)
+  const itemTitle = fixed ? fixedRowItemTitle(fixed) : "";
+  const groupedSource = fixed?.rowSource.kind === "grouped" ? fixed.rowSource : undefined;
+  const singlePreview = fixedPreview?.mode === "single" ? fixedPreview : undefined;
+  const groupedPreview = fixedPreview?.mode === "grouped" ? fixedPreview : undefined;
+  const previewRows = singlePreview && singlePreview.kind !== "loading"
+    ? singlePreview.labels.slice(0, MAX_CANVAS_FIXED_ROWS)
     : [];
-  const firstRowLabel = fixedPreview?.kind === "loading"
+  const firstRowLabel = singlePreview?.kind === "loading"
     ? "加载中…"
     : (previewRows[0] ?? "暂无行项目");
   const extraRows = previewRows.slice(1);
-  const overflowCount = fixedPreview?.kind === "real" && fixedPreview.labels.length > MAX_CANVAS_FIXED_ROWS
-    ? fixedPreview.labels.length - MAX_CANVAS_FIXED_ROWS
-    : 0;
-  const isRemotePreview = fixedPreview?.kind === "remote";
+  const isRemotePreview = singlePreview?.kind === "remote";
+  const visibleGroups = groupedPreview ? sliceCanvasPreviewGroups(groupedPreview.groups) : [];
+
+  const renderGroupedBody = (): ReactNode => {
+    if (!fixed || !groupedSource) {
+      return null;
+    }
+
+    if (visibleGroups.length === 0) {
+      return (
+        <div aria-hidden css={subformFixedRowCss}>
+          <div css={subformFixedPlaceholderCss}>暂无分组</div>
+        </div>
+      );
+    }
+
+    const { display } = groupedSource.group;
+
+    switch (display.kind) {
+      case "column": {
+        return visibleGroups.flatMap(group => group.rows.map((row, rowIndex) => (
+          <div key={`${group.key}-${rowIndex}`} aria-hidden css={subformFixedRowPlainCss}>
+            <div
+              style={subformColumnWidthStyle(display.width)}
+              css={[
+                subformTableColCss,
+                subformFixedGroupColCss,
+                rowIndex === 0 && subformFixedCellTopBorderCss
+              ]}
+            >
+              {rowIndex === 0 ? group.label : null}
+            </div>
+
+            <div css={[subformTableColCss, subformFixedCellTopBorderCss]} style={subformColumnWidthStyle(fixed.item.width)}>
+              <div css={row.placeholder ? subformFixedPlaceholderCss : subformFixedHeaderCellCss}>
+                {row.label}
+              </div>
+            </div>
+
+            {columns.map(field => (
+              <div key={field.id} css={[subformTableColCss, subformFixedCellTopBorderCss]} style={subformColumnWidthStyle(field.columnWidth)}>
+                <div css={subformColumnCellCss}>
+                  <SampleCell field={field} />
+                </div>
+              </div>
+            ))}
+
+            <div css={[subformAppendColCss, subformFixedCellTopBorderCss]} />
+          </div>
+        )));
+      }
+
+      case "row": {
+        return visibleGroups.map(group => (
+          <Fragment key={group.key}>
+            <div aria-hidden css={subformFixedGroupTitleRowCss}>
+              {group.label}
+            </div>
+
+            {group.rows.map((row, rowIndex) => (
+              <div key={`${group.key}-${rowIndex}`} aria-hidden css={subformFixedRowCss}>
+                <div css={subformTableColCss} style={subformColumnWidthStyle(fixed.item.width)}>
+                  <div css={row.placeholder ? subformFixedPlaceholderCss : subformFixedHeaderCellCss}>
+                    {row.label}
+                  </div>
+                </div>
+
+                {columns.map(field => (
+                  <div key={field.id} css={subformTableColCss} style={subformColumnWidthStyle(field.columnWidth)}>
+                    <div css={subformColumnCellCss}>
+                      <SampleCell field={field} />
+                    </div>
+                  </div>
+                ))}
+
+                <div css={subformAppendColCss} />
+              </div>
+            ))}
+          </Fragment>
+        ));
+      }
+
+      default: {
+        return assertNever(display);
+      }
+    }
+  };
 
   return (
     <chrome.Subform title={subform.label ?? "子表单"}>
       <div css={subformTableScrollCss}>
         <div ref={ref} css={[subformTableCss, isDropTarget && subformTableActiveCss]}>
           <div css={subformTableRowCss}>
+            {groupedSource?.group.display.kind === "column"
+              ? (
+                  <div css={subformTableColCss} style={subformColumnWidthStyle(groupedSource.group.display.width)}>
+                    <div css={subformColumnCss}>
+                      <div css={[subformColumnHeaderCss, subformColumnHeaderOnlyCss]}>
+                        <span css={subformColumnTitleCss}>{fixedRowGroupTitle(groupedSource.group)}</span>
+                      </div>
+                    </div>
+                  </div>
+                )
+              : null}
+
             {fixed
               ? (
-                  <div css={subformTableColCss} style={subformColumnWidthStyle(fixed.headerWidth)}>
+                  <div css={subformTableColCss} style={subformColumnWidthStyle(fixed.item.width)}>
                     <div css={subformColumnCss}>
-                      <div css={subformColumnHeaderCss}>
-                        <span css={subformColumnTitleCss}>{headerTitle}</span>
+                      <div css={[subformColumnHeaderCss, Boolean(groupedSource) && subformColumnHeaderOnlyCss]}>
+                        <span css={subformColumnTitleCss}>{itemTitle}</span>
                       </div>
 
-                      <div css={isRemotePreview || previewRows.length === 0 ? subformFixedPlaceholderCss : subformFixedHeaderCellCss}>
-                        {firstRowLabel}
-                      </div>
+                      {groupedSource
+                        ? null
+                        : (
+                            <div css={isRemotePreview || previewRows.length === 0 ? subformFixedPlaceholderCss : subformFixedHeaderCellCss}>
+                              {firstRowLabel}
+                            </div>
+                          )}
                     </div>
                   </div>
                 )
@@ -1158,7 +1530,7 @@ function SubformTablePreview({ subform }: { subform: TableSubform }): ReactEleme
               return (
                 <div key={field.id} css={subformTableColCss} style={subformColumnWidthStyle(field.columnWidth)}>
                   <CanvasField block={field}>
-                    <SubformColumn field={field} />
+                    <SubformColumn field={field} headerOnly={Boolean(groupedSource)} />
                   </CanvasField>
 
                   {/* Layer the column-eligibility test over the zone's built-in
@@ -1168,42 +1540,42 @@ function SubformTablePreview({ subform }: { subform: TableSubform }): ReactEleme
               );
             })}
 
-            <div aria-hidden css={subformAppendColCss}>
+            <div aria-hidden css={[subformAppendColCss, Boolean(groupedSource) && subformAppendHeaderCss]}>
               <EditorIcon name="plus" />
               <span>拖入列</span>
             </div>
           </div>
 
-          {fixed
-            ? extraRows.map((label, rowIndex) => (
-                <div key={`${rowIndex}-${label}`} aria-hidden css={subformFixedRowCss}>
-                  <div css={subformTableColCss} style={subformColumnWidthStyle(fixed.headerWidth)}>
-                    <div css={isRemotePreview ? subformFixedPlaceholderCss : subformFixedHeaderCellCss}>
-                      {label}
-                    </div>
-                  </div>
-
-                  {columns.map(field => (
-                    <div key={field.id} css={subformTableColCss} style={subformColumnWidthStyle(field.columnWidth)}>
-                      <div css={subformColumnCellCss}>
-                        <SampleCell field={field} />
+          {groupedSource
+            ? renderGroupedBody()
+            : fixed
+              ? extraRows.map((label, rowIndex) => (
+                  <div key={`${rowIndex}-${label}`} aria-hidden css={subformFixedRowCss}>
+                    <div css={subformTableColCss} style={subformColumnWidthStyle(fixed.item.width)}>
+                      <div css={isRemotePreview ? subformFixedPlaceholderCss : subformFixedHeaderCellCss}>
+                        {label}
                       </div>
                     </div>
-                  ))}
 
-                  <div css={subformAppendColCss} />
-                </div>
-              ))
-            : null}
+                    {columns.map(field => (
+                      <div key={field.id} css={subformTableColCss} style={subformColumnWidthStyle(field.columnWidth)}>
+                        <div css={subformColumnCellCss}>
+                          <SampleCell field={field} />
+                        </div>
+                      </div>
+                    ))}
+
+                    <div css={subformAppendColCss} />
+                  </div>
+                ))
+              : null}
         </div>
       </div>
 
       {fixed && fixedPreview
         ? (
             <span aria-hidden css={subformFixedFooterCss}>
-              {overflowCount > 0
-                ? `固定行 · ${fixedPreview.sourceTag}（画布仅预览前 ${MAX_CANVAS_FIXED_ROWS} 项，另有 ${overflowCount} 项）`
-                : `固定行 · ${fixedPreview.sourceTag}`}
+              {formatCanvasFixedPreviewCaption(fixedPreview)}
             </span>
           )
         : (
@@ -1218,22 +1590,28 @@ function SubformTablePreview({ subform }: { subform: TableSubform }): ReactEleme
 
 /**
  * One table column: the field's label as a header (with the live required mark)
- * over a disabled {@link SampleCell} editor. Rendered inside a {@link CanvasField}
- * so the whole column selects, drags, duplicates, and deletes like any block.
+ * over a disabled {@link SampleCell} editor (or header-only in grouped fixed
+ * tables whose body rows render below group headers). Rendered inside a
+ * {@link CanvasField} so the whole column selects, drags, duplicates, and
+ * deletes like any block.
  */
-function SubformColumn({ field }: { field: KeyedFormField }): ReactElement {
+function SubformColumn({ field, headerOnly = false }: { field: KeyedFormField; headerOnly?: boolean }): ReactElement {
   const required = isValidatableField(field) && field.validate?.required === true;
 
   return (
     <div css={subformColumnCss}>
-      <div css={subformColumnHeaderCss}>
+      <div css={[subformColumnHeaderCss, headerOnly && subformColumnHeaderOnlyCss]}>
         <span css={subformColumnTitleCss}>{field.label ?? field.key}</span>
         {required ? <span aria-hidden="true" css={subformColumnRequiredCss}>*</span> : null}
       </div>
 
-      <div css={subformColumnCellCss}>
-        <SampleCell field={field} />
-      </div>
+      {headerOnly
+        ? null
+        : (
+            <div css={subformColumnCellCss}>
+              <SampleCell field={field} />
+            </div>
+          )}
     </div>
   );
 }

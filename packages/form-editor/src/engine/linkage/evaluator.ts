@@ -14,7 +14,7 @@ import type {
 
 import { exhaustive } from "../assert-never";
 import { isKeyedField, isKeyedNode, isValidatableField } from "../keys";
-import { getDynamicSubformRows, isFixedSubform, resolveStaticFixedRowItems } from "../schema/subform";
+import { getDynamicSubformRows, getFixedRowGroupKey, isFixedSubform, resolveStaticFixedRowEntries } from "../schema/subform";
 import { isLeafField, isRootScope, walkNodes } from "../schema/walk";
 import { isRecord } from "../validation";
 import { resolveLinkageEvaluators } from "./default-evaluator";
@@ -555,32 +555,41 @@ function seedFor(initialValues: Record<string, unknown>, key: string): unknown {
 
 /**
  * Build initial rows for a subform on a new fill: `rows.min` blank rows for a
- * dynamic subform, or one seeded row per static item (with its `{ value, label }`
- * snapshot under `itemKey`) for a fixed-row subform whose source resolves
- * synchronously; async fixed sources (`codeSet` / `remote`) start as `[]` and
- * are seeded by the runtime once resolved.
+ * dynamic subform, or one seeded row per static entry (with `{ value, label }`
+ * snapshots under `item.key` and, in grouped mode, `rowSource.group.key`) for
+ * a fixed-row subform whose sources resolve synchronously; async fixed sources
+ * (`codeSet` / `remote`) start as `[]` and are seeded by the runtime once
+ * resolved.
  */
 function seedSubformRows(
   subform: SubformNode,
   dataSources: readonly FormDataSource[] | undefined
 ): Array<Record<string, unknown>> {
   if (isFixedSubform(subform)) {
-    const items = resolveStaticFixedRowItems(subform.rows, dataSources);
+    const entries = resolveStaticFixedRowEntries(subform.rows, dataSources);
 
-    if (!items || items.length === 0) {
+    if (!entries || entries.length === 0) {
       return [];
     }
 
-    return items.map(option => {
+    const groupKey = getFixedRowGroupKey(subform.rows);
+
+    return entries.map(entry => {
       return {
         ...deriveDefaultValues({
           id: subform.id,
           children: subform.template,
           dataSources
         }),
-        [subform.rows.itemKey]: {
-          value: option.value,
-          label: option.label
+        ...groupKey !== undefined && entry.group !== undefined && {
+          [groupKey]: {
+            value: entry.group.value,
+            label: entry.group.label
+          }
+        },
+        [subform.rows.item.key]: {
+          value: entry.item.value,
+          label: entry.item.label
         }
       };
     });

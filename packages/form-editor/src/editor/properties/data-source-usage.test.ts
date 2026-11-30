@@ -83,8 +83,11 @@ describe("collectDataSourceUsages", () => {
               label: "评分明细",
               rows: {
                 mode: "fixed",
-                itemKey: "item",
-                source: { kind: "ref", dataSourceId: "ds1" }
+                item: { key: "item" },
+                rowSource: {
+                  kind: "single",
+                  dataSource: { kind: "ref", dataSourceId: "ds1" }
+                }
               },
               template: [
                 {
@@ -228,6 +231,78 @@ describe("collectDataSourceUsages", () => {
     const usage = collectDataSourceUsages(schema, REGISTRIES).get("ds1")!;
 
     expect(usage.linkages.map(ref => ref.ownerLabel)).toEqual(["弹性布局", "移动端 · 卡片"]);
+  });
+
+  it("counts ref data sources across every group of a grouped fixed-row subform", () => {
+    const schema: FormSchema = {
+      id: "Form_grouped",
+      version: 2,
+      dataSources: [
+        {
+          id: "ds1",
+          name: "条款库",
+          kind: "static",
+          options: [{ label: "A", value: "a" }]
+        }
+      ],
+      presentations: {
+        pc: {
+          children: [
+            {
+              id: "sub-grouped",
+              type: "subform",
+              variant: "table",
+              key: "checks",
+              label: "巡检表",
+              rows: {
+                mode: "fixed",
+                item: { key: "item" },
+                rowSource: {
+                  kind: "grouped",
+                  group: { key: "group", display: { kind: "column" } },
+                  groups: [
+                    {
+                      value: "basic",
+                      label: "基础项",
+                      dataSource: { kind: "ref", dataSourceId: "ds1" }
+                    },
+                    {
+                      value: "safety",
+                      label: "安全项",
+                      dataSource: { kind: "static", options: [{ label: "B", value: "b" }] }
+                    },
+                    {
+                      value: "extra",
+                      label: "",
+                      dataSource: { kind: "ref", dataSourceId: "ds1" }
+                    }
+                  ]
+                }
+              },
+              template: []
+            }
+          ]
+        }
+      }
+    };
+
+    const usage = collectDataSourceUsages(schema, REGISTRIES).get("ds1")!;
+
+    expect(usage.total).toBe(2);
+    expect(usage.fixedSubforms).toEqual([
+      {
+        device: "pc",
+        nodeId: "sub-grouped",
+        label: "巡检表 · 基础项",
+        kind: "fixed-subform"
+      },
+      {
+        device: "pc",
+        nodeId: "sub-grouped",
+        label: "巡检表 · 分组 #3",
+        kind: "fixed-subform"
+      }
+    ]);
   });
 
   it("caps long reference lists cleanly in confirmation lines", () => {

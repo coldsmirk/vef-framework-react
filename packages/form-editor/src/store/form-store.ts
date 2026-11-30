@@ -33,6 +33,7 @@ import {
   scrubLinkageDateLiterals
 } from "../engine/schema/reconcile";
 import { removeTabBody } from "../engine/schema/removal-impact";
+import { getFixedRowGroupKey, isFixedSubform } from "../engine/schema/subform";
 import { isValidVariableName } from "../engine/schema/validate";
 import { countFields, findField, findKeyedNodeByKeyInScope, findNode, findScope, isLeafField, scopeEquals, walkNodes } from "../engine/schema/walk";
 
@@ -331,9 +332,12 @@ export interface FormEditorStoreState {
   /**
    * Apply a pure updater to any node (field or container) by id. For keyed
    * nodes (keyed leaf fields and subforms), data-contract edits (such as
-   * subform `rows` mode / `itemKey` / `source` / `required` / `min` / `max`)
-   * propagate to the same-scope, same-key twin on the other device presentation
-   * within the same undo step; presentational properties stay device-local.
+   * subform `rows` mode / `item.key` / `rowSource` / `required` / `min` /
+   * `max`) propagate to the same-scope, same-key twin on the other device
+   * presentation within the same undo step; presentational properties stay
+   * device-local. Renaming a fixed-row subform's `item.key` or `group.key`
+   * rewrites row-scope references in its template (and its synced twin's
+   * template) in the same undo step.
    */
   updateBlock: (args: { nodeId: string; updater: (node: Block) => Block }, options?: EditCoalesceOptions) => void;
 
@@ -1177,8 +1181,11 @@ const result: ReturnedComponentStoreResult<FormEditorStoreState, { schema?: Form
           return;
         }
 
-        let nextSchema = withPresentation(schema, device, next);
         const after = findNode(next, nodeId);
+        const scope = findScope(layer, nodeId) ?? [];
+        const fixedKeyRenames = collectFixedRowKeyRenames(before, after);
+        const reconciledLayer = applyFixedRowKeyRenames(next, before, scope, fixedKeyRenames);
+        let nextSchema = withPresentation(schema, device, reconciledLayer);
 
         if (after !== undefined) {
           nextSchema = syncEditedNodeToTwin({
@@ -1187,7 +1194,8 @@ const result: ReturnedComponentStoreResult<FormEditorStoreState, { schema?: Form
             beforeLayer: layer,
             nodeId,
             before,
-            after
+            after,
+            fixedKeyRenames
           });
         }
 
@@ -1411,6 +1419,64 @@ function collectScopeKeysAcrossDevices(schema: FormSchema, scope: ScopePath): Se
   return keys;
 }
 
+interface KeyRename {
+  from: string;
+  to: string;
+}
+
+function collectFixedRowKeyRenames(before: Block, after: Block | undefined): KeyRename[] {
+  if (
+    after === undefined
+    || before.type !== "subform"
+    || after.type !== "subform"
+    || !isFixedSubform(before)
+    || !isFixedSubform(after)
+  ) {
+    return [];
+  }
+
+  const renames: KeyRename[] = [];
+
+  if (before.rows.item.key.length > 0 && after.rows.item.key.length > 0 && before.rows.item.key !== after.rows.item.key) {
+    renames.push({ from: before.rows.item.key, to: after.rows.item.key });
+  }
+
+  const beforeGroupKey = getFixedRowGroupKey(before.rows);
+  const afterGroupKey = getFixedRowGroupKey(after.rows);
+
+  if (
+    beforeGroupKey !== undefined
+    && afterGroupKey !== undefined
+    && beforeGroupKey.length > 0
+    && afterGroupKey.length > 0
+    && beforeGroupKey !== afterGroupKey
+  ) {
+    renames.push({ from: beforeGroupKey, to: afterGroupKey });
+  }
+
+  return renames;
+}
+
+function applyFixedRowKeyRenames(
+  layer: PresentationLayer,
+  subform: Block,
+  scope: ScopePath,
+  renames: readonly KeyRename[]
+): PresentationLayer {
+  if (renames.length === 0 || subform.type !== "subform" || !isKeyedNode(subform)) {
+    return layer;
+  }
+
+  const innerScope: ScopePath = [...scope, subform.key];
+  let nextLayer = layer;
+
+  for (const rename of renames) {
+    nextLayer = renameKeyReferences(nextLayer, innerScope, rename.from, rename.to);
+  }
+
+  return nextLayer;
+}
+
 /**
  * Propagate data-contract changes from an edited node on `device` onto its
  * same-scope, same-key twin on the opposite presentation (when one exists).
@@ -1423,6 +1489,7 @@ function syncEditedNodeToTwin({
   before,
   beforeLayer,
   device,
+  fixedKeyRenames = [],
   nodeId,
   schema
 }: {
@@ -1432,6 +1499,7 @@ function syncEditedNodeToTwin({
   nodeId: string;
   before: Block;
   after: Block;
+  fixedKeyRenames?: readonly KeyRename[];
 }): FormSchema {
   if (!hasNodeContractChange(before, after) || !isKeyedNode(before)) {
     return schema;
@@ -1451,7 +1519,11 @@ function syncEditedNodeToTwin({
     return schema;
   }
 
-  const nextOtherLayer = updateNodeOp(otherLayer, twin.id, current => syncNodeContractToTwin(before, after, current));
+  let nextOtherLayer = updateNodeOp(otherLayer, twin.id, current => syncNodeContractToTwin(before, after, current));
+
+  if (nextOtherLayer !== otherLayer) {
+    nextOtherLayer = applyFixedRowKeyRenames(nextOtherLayer, twin, scope, fixedKeyRenames);
+  }
 
   return nextOtherLayer === otherLayer ? schema : withPresentation(schema, otherDevice, nextOtherLayer);
 }

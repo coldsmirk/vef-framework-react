@@ -1,15 +1,16 @@
 import type { CSSProperties, ReactElement, ReactNode } from "react";
 
-import type { FixedSubformRows, KeyedFormField, SubformNode, TableSubform } from "../types";
+import type { FixedRowGroupColumn, FixedSubformRows, KeyedFormField, SubformNode, TableSubform } from "../types";
 import type { FormRendererProps } from "./form-renderer";
 
 import { css } from "@emotion/react";
 import { Flex, globalCssVars, Text } from "@vef-framework-react/components";
 
 import { isValidatableField } from "../engine/keys";
-import { fixedRowHeaderTitle } from "../engine/schema/subform";
+import { fixedRowGroupTitle, fixedRowItemTitle } from "../engine/schema/subform";
 
-const DEFAULT_FIXED_HEADER_MIN_WIDTH = 180;
+const DEFAULT_FIXED_ITEM_MIN_WIDTH = 180;
+const DEFAULT_FIXED_GROUP_MIN_WIDTH = 120;
 const REMOVE_COLUMN_WIDTH = 44;
 
 const tableScrollCss = css({
@@ -25,7 +26,7 @@ const tableCss = css({
   borderCollapse: "collapse",
   tableLayout: "auto",
 
-  "& tbody tr:not(:last-child) > td": {
+  "& tbody tr:not(:last-child) > td:not([data-group-last])": {
     borderBottom: `1px solid ${globalCssVars.colorBorderSecondary}`
   }
 });
@@ -85,7 +86,7 @@ export const tableDataCellCss = css({
   }
 });
 
-export const tableFixedHeaderCellCss = css({
+export const tableFixedItemCellCss = css({
   verticalAlign: "top",
   padding: "calc(var(--fe-td-top) + 5px) var(--fe-td-px) 18px",
   fontSize: globalCssVars.fontSize,
@@ -96,6 +97,38 @@ export const tableFixedHeaderCellCss = css({
   "&:not(:last-child)": {
     borderRight: `1px solid ${globalCssVars.colorBorderSecondary}`
   }
+});
+
+export const tableFixedGroupCellCss = css({
+  verticalAlign: "middle",
+  padding: "var(--fe-td-top) var(--fe-td-px)",
+  background: globalCssVars.colorFillQuaternary,
+  fontSize: globalCssVars.fontSize,
+  fontWeight: 600,
+  color: globalCssVars.colorTextHeading,
+  lineHeight: 1.5,
+  wordBreak: "break-word",
+  borderRight: `1px solid ${globalCssVars.colorBorderSecondary}`
+});
+
+export const tableGroupTitleCellCss = css({
+  padding: "var(--fe-th-pad)",
+  background: globalCssVars.colorFillQuaternary,
+  fontSize: globalCssVars.fontSizeSm,
+  fontWeight: 600,
+  color: globalCssVars.colorTextHeading,
+  lineHeight: 1.5,
+  wordBreak: "break-word"
+});
+
+export const subformGroupHeadingCss = css({
+  margin: "4px 0 -4px",
+  paddingBottom: 4,
+  borderBottom: `1px solid ${globalCssVars.colorBorderSecondary}`,
+  fontSize: globalCssVars.fontSize,
+  fontWeight: 600,
+  color: globalCssVars.colorTextHeading,
+  lineHeight: 1.5
 });
 
 export const tableRemoveCellCss = css({
@@ -169,15 +202,47 @@ export function tableColumnStyle(field: KeyedFormField): CSSProperties {
   return { minWidth: defaultColumnMinWidth(field) };
 }
 
-export function fixedHeaderColumnStyle(headerWidth: number | undefined): CSSProperties {
-  if (typeof headerWidth === "number") {
+function fixedColumnStyle(width: number | undefined, defaultMinWidth: number): CSSProperties {
+  if (typeof width === "number") {
     return {
-      width: headerWidth,
-      minWidth: headerWidth
+      width,
+      minWidth: width
     };
   }
 
-  return { minWidth: DEFAULT_FIXED_HEADER_MIN_WIDTH };
+  return { minWidth: defaultMinWidth };
+}
+
+export function fixedItemColumnStyle(width: number | undefined): CSSProperties {
+  return fixedColumnStyle(width, DEFAULT_FIXED_ITEM_MIN_WIDTH);
+}
+
+export function fixedGroupColumnStyle(width: number | undefined): CSSProperties {
+  return fixedColumnStyle(width, DEFAULT_FIXED_GROUP_MIN_WIDTH);
+}
+
+/**
+ * Return the merged group column descriptor when `fixed` uses grouped column
+ * display, or `undefined` for single-source and title-row display modes.
+ */
+export function fixedTableGroupColumn(fixed: FixedSubformRows | undefined): FixedRowGroupColumn | undefined {
+  return fixed?.rowSource.kind === "grouped" && fixed.rowSource.group.display.kind === "column"
+    ? fixed.rowSource.group
+    : undefined;
+}
+
+/**
+ * Total `<td>` column count of a rendered desktop subform table (used by the
+ * empty row and full-width group title rows).
+ */
+export function subformTableTotalColumns(
+  columns: readonly KeyedFormField[],
+  fixed: FixedSubformRows | undefined,
+  canRemove: boolean
+): number {
+  const hasGroupColumn = fixedTableGroupColumn(fixed) !== undefined;
+
+  return columns.length + (fixed ? 1 : 0) + (hasGroupColumn ? 1 : 0) + (canRemove ? 1 : 0);
 }
 
 /**
@@ -208,10 +273,10 @@ export interface SubformTableFrameProps {
 
 /**
  * Semantic desktop table shell for `variant: "table"` subforms: horizontal
- * scroll wrapper, explicit column sizing (`headerWidth` / `columnWidth`),
- * header row with required markers and `renderFieldExtra` column-header slots,
- * optional trailing delete column (only when dynamic rows can be removed), and
- * an empty-state row when a dynamic table has zero rows.
+ * scroll wrapper, explicit column sizing (`group.display.width` / `item.width`
+ * / `columnWidth`), header row with required markers and `renderFieldExtra`
+ * column-header slots, optional trailing delete column (only when dynamic rows
+ * can be removed), and an empty-state row when a dynamic table has zero rows.
  */
 export function SubformTableFrame({
   canRemove,
@@ -225,23 +290,34 @@ export function SubformTableFrame({
   subform
 }: SubformTableFrameProps): ReactElement {
   const size = subform.size ?? "middle";
-  const totalColumns = columns.length + (fixed ? 1 : 0) + (canRemove ? 1 : 0);
+  const groupColumn = fixedTableGroupColumn(fixed);
+  const groupWidth = groupColumn?.display.kind === "column" ? groupColumn.display.width : undefined;
+  const totalColumns = subformTableTotalColumns(columns, fixed, canRemove);
 
   return (
     <div css={tableScrollCss}>
       <table css={[tableCss, DENSITY_CSS[size]]}>
         <colgroup>
-          {fixed ? <col style={fixedHeaderColumnStyle(fixed.headerWidth)} /> : null}
+          {groupColumn ? <col style={fixedGroupColumnStyle(groupWidth)} /> : null}
+          {fixed ? <col style={fixedItemColumnStyle(fixed.item.width)} /> : null}
           {columns.map(field => <col key={field.id} style={tableColumnStyle(field)} />)}
           {canRemove ? <col style={removeColStyle} /> : null}
         </colgroup>
 
         <thead>
           <tr>
+            {groupColumn
+              ? (
+                  <th css={headerCellCss} scope="col" style={fixedGroupColumnStyle(groupWidth)}>
+                    {fixedRowGroupTitle(groupColumn)}
+                  </th>
+                )
+              : null}
+
             {fixed
               ? (
-                  <th css={headerCellCss} scope="col" style={fixedHeaderColumnStyle(fixed.headerWidth)}>
-                    {fixedRowHeaderTitle(fixed)}
+                  <th css={headerCellCss} scope="col" style={fixedItemColumnStyle(fixed.item.width)}>
+                    {fixedRowItemTitle(fixed)}
                   </th>
                 )
               : null}

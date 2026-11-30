@@ -812,8 +812,9 @@ function validateSubform(raw: Record<string, unknown>, where: string, scope: str
   validateGapScale(raw.gap, where, ctx);
 
   // The template opens a new value scope under the subform's key. Validate
-  // `rows` BEFORE `template` so a fixed-row `itemKey` claims its slot in the
-  // inner scope and any colliding template field raises `duplicate_key`.
+  // `rows` BEFORE `template` so fixed-row `item.key` (and `group.key`) claim
+  // their slots in the inner scope and any colliding template field raises
+  // `duplicate_key`.
   const inner = hasKey ? [...scope, raw.key as string] : scope;
 
   validateSubformRows(raw.rows, `${where}.rows`, scope, inner, ctx);
@@ -871,31 +872,154 @@ function validateSubformRows(rows: unknown, where: string, outerScope: string[],
     return;
   }
 
-  if (typeof rows.itemKey === "string" && rows.itemKey.length > 0) {
-    registerKeyAtPath(rows.itemKey, innerScope, `${where}.itemKey`, ctx);
-  } else {
-    ctx.issues.push(createIssue(`${where}.itemKey`, "key_required", { type: "subform" }));
-  }
-
-  if (rows.headerLabel !== undefined && typeof rows.headerLabel !== "string") {
-    ctx.issues.push(createIssue(`${where}.headerLabel`, "display_text_invalid", { prop: "headerLabel" }));
-  }
-
-  if (rows.headerWidth !== undefined && (typeof rows.headerWidth !== "number" || !Number.isFinite(rows.headerWidth) || rows.headerWidth <= 0)) {
-    ctx.issues.push(createIssue(`${where}.headerWidth`, "column_width_invalid"));
-  }
+  validateFixedRowItemColumn(rows.item, `${where}.item`, innerScope, ctx);
 
   if (rows.required !== undefined && typeof rows.required !== "boolean") {
     ctx.issues.push(createIssue(`${where}.required`, "subform_rows_invalid"));
   }
 
-  if (rows.source === undefined) {
-    ctx.issues.push(createIssue(`${where}.source`, "subform_fixed_source_required"));
+  validateFixedRowSource(rows.rowSource, `${where}.rowSource`, outerScope, innerScope, ctx);
+}
+
+function validatePositiveWidth(value: unknown, where: string, ctx: Ctx): void {
+  if (value !== undefined && (typeof value !== "number" || !Number.isFinite(value) || value <= 0)) {
+    ctx.issues.push(createIssue(where, "column_width_invalid"));
+  }
+}
+
+function validateFixedRowItemColumn(item: unknown, where: string, innerScope: string[], ctx: Ctx): void {
+  if (!isRecord(item)) {
+    ctx.issues.push(createIssue(where, "subform_rows_invalid"));
     return;
   }
 
-  validateFieldOptionSource(rows.source, `${where}.source`, outerScope, ctx);
-  validateFixedRowStaticItems(rows.source, `${where}.source`, ctx);
+  if (typeof item.key === "string" && item.key.length > 0) {
+    registerKeyAtPath(item.key, innerScope, `${where}.key`, ctx);
+  } else {
+    ctx.issues.push(createIssue(`${where}.key`, "key_required", { type: "subform" }));
+  }
+
+  if (item.title !== undefined && typeof item.title !== "string") {
+    ctx.issues.push(createIssue(`${where}.title`, "display_text_invalid", { prop: "title" }));
+  }
+
+  validatePositiveWidth(item.width, `${where}.width`, ctx);
+}
+
+function validateFixedRowGroupColumn(group: unknown, where: string, innerScope: string[], ctx: Ctx): void {
+  if (!isRecord(group)) {
+    ctx.issues.push(createIssue(where, "subform_rows_invalid"));
+    return;
+  }
+
+  if (typeof group.key === "string" && group.key.length > 0) {
+    registerKeyAtPath(group.key, innerScope, `${where}.key`, ctx);
+  } else {
+    ctx.issues.push(createIssue(`${where}.key`, "key_required", { type: "subform" }));
+  }
+
+  if (!isRecord(group.display)) {
+    ctx.issues.push(createIssue(`${where}.display`, "subform_fixed_group_display_invalid"));
+    return;
+  }
+
+  if (group.display.kind === "row") {
+    return;
+  }
+
+  if (group.display.kind !== "column") {
+    ctx.issues.push(createIssue(`${where}.display`, "subform_fixed_group_display_invalid"));
+    return;
+  }
+
+  if (group.display.title !== undefined && typeof group.display.title !== "string") {
+    ctx.issues.push(createIssue(`${where}.display.title`, "display_text_invalid", { prop: "title" }));
+  }
+
+  validatePositiveWidth(group.display.width, `${where}.display.width`, ctx);
+}
+
+function validateFixedRowSource(
+  rowSource: unknown,
+  where: string,
+  outerScope: string[],
+  innerScope: string[],
+  ctx: Ctx
+): void {
+  if (!isRecord(rowSource)) {
+    ctx.issues.push(createIssue(where, "subform_fixed_source_required"));
+    return;
+  }
+
+  switch (rowSource.kind) {
+    case "single": {
+      if (rowSource.dataSource === undefined) {
+        ctx.issues.push(createIssue(`${where}.dataSource`, "subform_fixed_source_required"));
+        return;
+      }
+
+      validateFieldOptionSource(rowSource.dataSource, `${where}.dataSource`, outerScope, ctx);
+      validateFixedRowStaticItems(rowSource.dataSource, `${where}.dataSource`, ctx);
+      return;
+    }
+
+    case "grouped": {
+      validateFixedRowGroupColumn(rowSource.group, `${where}.group`, innerScope, ctx);
+      validateFixedRowGroups(rowSource.groups, `${where}.groups`, outerScope, ctx);
+      return;
+    }
+
+    default: {
+      ctx.issues.push(createIssue(`${where}.kind`, "subform_fixed_source_kind_invalid"));
+    }
+  }
+}
+
+function validateFixedRowGroups(groups: unknown, where: string, outerScope: string[], ctx: Ctx): void {
+  if (!Array.isArray(groups)) {
+    ctx.issues.push(createIssue(where, "subform_rows_invalid"));
+    return;
+  }
+
+  if (groups.length === 0) {
+    ctx.issues.push(createIssue(where, "subform_fixed_groups_empty"));
+    return;
+  }
+
+  const seenValues = new Set<string>();
+
+  for (const [index, group] of groups.entries()) {
+    const groupWhere = `${where}[${index}]`;
+
+    if (!isRecord(group)) {
+      ctx.issues.push(createIssue(groupWhere, "subform_rows_invalid"));
+      continue;
+    }
+
+    if (typeof group.value !== "string" || group.value.trim().length === 0) {
+      ctx.issues.push(createIssue(`${groupWhere}.value`, "subform_fixed_group_value_empty"));
+    } else {
+      const trimmedValue = group.value.trim();
+
+      if (seenValues.has(trimmedValue)) {
+        ctx.issues.push(createIssue(`${groupWhere}.value`, "subform_fixed_group_value_duplicate", { value: trimmedValue }));
+      } else {
+        seenValues.add(trimmedValue);
+      }
+    }
+
+    if (typeof group.label !== "string" || group.label.trim().length === 0) {
+      ctx.issues.push(createIssue(`${groupWhere}.label`, "subform_fixed_group_label_empty"));
+    }
+
+    if (group.dataSource === undefined) {
+      ctx.issues.push(createIssue(`${groupWhere}.dataSource`, "subform_fixed_source_required"));
+      continue;
+    }
+
+    validateFieldOptionSource(group.dataSource, `${groupWhere}.dataSource`, outerScope, ctx);
+    validateFixedRowStaticItems(group.dataSource, `${groupWhere}.dataSource`, ctx);
+  }
 }
 
 /**

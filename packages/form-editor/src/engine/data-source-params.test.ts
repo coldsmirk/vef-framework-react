@@ -141,7 +141,7 @@ describe("schemaHasBoundParams", () => {
     expect(schemaHasBoundParams(schemaWith([field as never]))).toBe(true);
   });
 
-  it("固定行子表单内联远程来源绑定参数时为 true", () => {
+  it("固定行子表单单一内联远程来源绑定参数时为 true", () => {
     const bound = request({ deptId: expression("$form.deptId") });
     const schema = schemaWith([
       {
@@ -151,8 +151,46 @@ describe("schemaHasBoundParams", () => {
         key: "checks",
         rows: {
           mode: "fixed",
-          itemKey: "item",
-          source: { kind: "remote", request: bound }
+          item: { key: "item" },
+          rowSource: {
+            kind: "single",
+            dataSource: { kind: "remote", request: bound }
+          }
+        },
+        template: []
+      }
+    ]);
+
+    expect(schemaHasBoundParams(schema)).toBe(true);
+  });
+
+  it("分组固定行子表单任一分组的远程来源绑定参数时为 true", () => {
+    const bound = request({ deptId: expression("$form.deptId") });
+    const schema = schemaWith([
+      {
+        id: "Sub_1",
+        type: "subform",
+        variant: "table",
+        key: "checks",
+        rows: {
+          mode: "fixed",
+          item: { key: "item" },
+          rowSource: {
+            kind: "grouped",
+            group: { key: "group", display: { kind: "column" } },
+            groups: [
+              {
+                value: "g1",
+                label: "静态组",
+                dataSource: { kind: "static", options: [{ label: "A", value: "a" }] }
+              },
+              {
+                value: "g2",
+                label: "动态组",
+                dataSource: { kind: "remote", request: bound }
+              }
+            ]
+          }
         },
         template: []
       }

@@ -73,8 +73,11 @@ describe("ContainerDragChip", () => {
       key: "",
       rows: {
         mode: "fixed",
-        itemKey: "item",
-        source: { kind: "static", options: [] }
+        item: { key: "item" },
+        rowSource: {
+          kind: "single",
+          dataSource: { kind: "static", options: [] }
+        }
       },
       template: []
     };

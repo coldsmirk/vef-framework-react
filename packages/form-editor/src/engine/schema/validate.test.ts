@@ -1156,7 +1156,7 @@ describe("validateSchema", () => {
       }));
     });
 
-    it("accepts a valid fixed-row subform with static items", () => {
+    it("accepts a valid single fixed-row subform with static items", () => {
       const candidate = schema([
         {
           id: "Sub_1",
@@ -1165,16 +1165,21 @@ describe("validateSchema", () => {
           key: "checks",
           rows: {
             mode: "fixed",
-            itemKey: "item",
-            headerLabel: "自查内容",
-            headerWidth: 280,
+            item: {
+              key: "item",
+              title: "自查内容",
+              width: 280
+            },
             required: true,
-            source: {
-              kind: "static",
-              options: [
-                { label: "条款1", value: "c1" },
-                { label: "条款2", value: "c2" }
-              ]
+            rowSource: {
+              kind: "single",
+              dataSource: {
+                kind: "static",
+                options: [
+                  { label: "条款1", value: "c1" },
+                  { label: "条款2", value: "c2" }
+                ]
+              }
             }
           },
           template: [field("a", "issue")]
@@ -1187,20 +1192,39 @@ describe("validateSchema", () => {
       expect(result.issues).toEqual([]);
     });
 
-    it("rejects fixed rows missing source, empty static items, blank values, and duplicate values", () => {
-      const missingSource = validate(schema([
+    it("rejects single fixed rows missing rowSource/dataSource, invalid rowSource.kind, empty static items, blank values, and duplicate values", () => {
+      const missingRowSource = validate(schema([
         {
           id: "Sub_1",
           type: "subform",
           variant: "table",
           key: "checks",
-          rows: { mode: "fixed", itemKey: "item" },
+          rows: { mode: "fixed", item: { key: "item" } },
           template: [field("a", "issue")]
         }
       ]));
-      expect(missingSource.issues).toContainEqual(expect.objectContaining({
+      expect(missingRowSource.issues).toContainEqual(expect.objectContaining({
         code: "subform_fixed_source_required",
-        path: "presentations.pc.children[0].rows.source"
+        path: "presentations.pc.children[0].rows.rowSource"
+      }));
+
+      const badKind = validate(schema([
+        {
+          id: "Sub_1",
+          type: "subform",
+          variant: "table",
+          key: "checks",
+          rows: {
+            mode: "fixed",
+            item: { key: "item" },
+            rowSource: { kind: "matrix" }
+          },
+          template: [field("a", "issue")]
+        }
+      ]));
+      expect(badKind.issues).toContainEqual(expect.objectContaining({
+        code: "subform_fixed_source_kind_invalid",
+        path: "presentations.pc.children[0].rows.rowSource.kind"
       }));
 
       const emptyStatic = validate(schema([
@@ -1211,15 +1235,18 @@ describe("validateSchema", () => {
           key: "checks",
           rows: {
             mode: "fixed",
-            itemKey: "item",
-            source: { kind: "static", options: [] }
+            item: { key: "item" },
+            rowSource: {
+              kind: "single",
+              dataSource: { kind: "static", options: [] }
+            }
           },
           template: [field("a", "issue")]
         }
       ]));
       expect(emptyStatic.issues).toContainEqual(expect.objectContaining({
         code: "subform_fixed_static_empty",
-        path: "presentations.pc.children[0].rows.source.options"
+        path: "presentations.pc.children[0].rows.rowSource.dataSource.options"
       }));
 
       const blankValue = validate(schema([
@@ -1230,15 +1257,18 @@ describe("validateSchema", () => {
           key: "checks",
           rows: {
             mode: "fixed",
-            itemKey: "item",
-            source: { kind: "static", options: [{ label: "项", value: " " }] }
+            item: { key: "item" },
+            rowSource: {
+              kind: "single",
+              dataSource: { kind: "static", options: [{ label: "项", value: " " }] }
+            }
           },
           template: [field("a", "issue")]
         }
       ]));
       expect(blankValue.issues).toContainEqual(expect.objectContaining({
         code: "subform_fixed_item_value_empty",
-        path: "presentations.pc.children[0].rows.source.options[0]"
+        path: "presentations.pc.children[0].rows.rowSource.dataSource.options[0]"
       }));
 
       const duplicateValues = validate(schema([
@@ -1249,13 +1279,16 @@ describe("validateSchema", () => {
           key: "checks",
           rows: {
             mode: "fixed",
-            itemKey: "item",
-            source: {
-              kind: "static",
-              options: [
-                { label: "项1", value: "dup" },
-                { label: "项2", value: "dup" }
-              ]
+            item: { key: "item" },
+            rowSource: {
+              kind: "single",
+              dataSource: {
+                kind: "static",
+                options: [
+                  { label: "项1", value: "dup" },
+                  { label: "项2", value: "dup" }
+                ]
+              }
             }
           },
           template: [field("a", "issue")]
@@ -1263,7 +1296,7 @@ describe("validateSchema", () => {
       ]));
       expect(duplicateValues.issues).toContainEqual(expect.objectContaining({
         code: "subform_fixed_duplicate_value",
-        path: "presentations.pc.children[0].rows.source.options"
+        path: "presentations.pc.children[0].rows.rowSource.dataSource.options"
       }));
     });
 
@@ -1277,8 +1310,11 @@ describe("validateSchema", () => {
             key: "checks",
             rows: {
               mode: "fixed",
-              itemKey: "item",
-              source: { kind: "ref", dataSourceId: "DS_empty" }
+              item: { key: "item" },
+              rowSource: {
+                kind: "single",
+                dataSource: { kind: "ref", dataSourceId: "DS_empty" }
+              }
             },
             template: [field("a", "issue")]
           }
@@ -1299,11 +1335,11 @@ describe("validateSchema", () => {
       expect(result.valid).toBe(false);
       expect(result.issues).toContainEqual(expect.objectContaining({
         code: "subform_fixed_static_empty",
-        path: "presentations.pc.children[0].rows.source.dataSourceId"
+        path: "presentations.pc.children[0].rows.rowSource.dataSource.dataSourceId"
       }));
     });
 
-    it("rejects fixed rows whose itemKey is missing, invalid, or collides with a template column", () => {
+    it("rejects fixed rows whose item.key is missing, invalid, or collides with a template column", () => {
       const missingKey = validate(schema([
         {
           id: "Sub_1",
@@ -1312,15 +1348,18 @@ describe("validateSchema", () => {
           key: "checks",
           rows: {
             mode: "fixed",
-            itemKey: "",
-            source: { kind: "static", options: [{ label: "项1", value: "1" }] }
+            item: { key: "" },
+            rowSource: {
+              kind: "single",
+              dataSource: { kind: "static", options: [{ label: "项1", value: "1" }] }
+            }
           },
           template: [field("a", "issue")]
         }
       ]));
       expect(missingKey.issues).toContainEqual(expect.objectContaining({
         code: "key_required",
-        path: "presentations.pc.children[0].rows.itemKey"
+        path: "presentations.pc.children[0].rows.item.key"
       }));
 
       const invalidKey = validate(schema([
@@ -1331,15 +1370,18 @@ describe("validateSchema", () => {
           key: "checks",
           rows: {
             mode: "fixed",
-            itemKey: "bad-key",
-            source: { kind: "static", options: [{ label: "项1", value: "1" }] }
+            item: { key: "bad-key" },
+            rowSource: {
+              kind: "single",
+              dataSource: { kind: "static", options: [{ label: "项1", value: "1" }] }
+            }
           },
           template: [field("a", "issue")]
         }
       ]));
       expect(invalidKey.issues).toContainEqual(expect.objectContaining({
         code: "key_invalid_charset",
-        path: "presentations.pc.children[0].rows.itemKey"
+        path: "presentations.pc.children[0].rows.item.key"
       }));
 
       const collidingKey = validate(schema([
@@ -1350,8 +1392,11 @@ describe("validateSchema", () => {
           key: "checks",
           rows: {
             mode: "fixed",
-            itemKey: "issue",
-            source: { kind: "static", options: [{ label: "项1", value: "1" }] }
+            item: { key: "issue" },
+            rowSource: {
+              kind: "single",
+              dataSource: { kind: "static", options: [{ label: "项1", value: "1" }] }
+            }
           },
           template: [field("a", "issue")]
         }
@@ -1360,6 +1405,327 @@ describe("validateSchema", () => {
       expect(collidingKey.issues).toContainEqual(expect.objectContaining({
         code: "duplicate_key",
         path: "presentations.pc.children[0].template[0].key"
+      }));
+    });
+
+    it("accepts a valid grouped fixed-row subform even when distinct groups share an item value", () => {
+      const candidate = schema([
+        {
+          id: "Sub_1",
+          type: "subform",
+          variant: "table",
+          key: "checks",
+          rows: {
+            mode: "fixed",
+            item: {
+              key: "item",
+              title: "检查项",
+              width: 200
+            },
+            required: true,
+            rowSource: {
+              kind: "grouped",
+              group: {
+                key: "category",
+                display: {
+                  kind: "column",
+                  title: "分类",
+                  width: 120
+                }
+              },
+              groups: [
+                {
+                  value: "basic",
+                  label: "基础项",
+                  dataSource: { kind: "static", options: [{ label: "通用项", value: "common" }] }
+                },
+                {
+                  value: "safety",
+                  label: "安全项",
+                  dataSource: { kind: "static", options: [{ label: "安全通用项", value: "common" }] }
+                }
+              ]
+            }
+          },
+          template: [field("a", "issue")]
+        }
+      ]);
+
+      const result = validate(candidate);
+      expect(result.valid).toBe(true);
+      expect(result.issues).toEqual([]);
+    });
+
+    it("rejects grouped fixed rows with invalid display, bad or colliding group.key, empty groups, blank/duplicate group codes, blank labels, or invalid group sources", () => {
+      const badDisplay = validate(schema([
+        {
+          id: "Sub_1",
+          type: "subform",
+          variant: "table",
+          key: "checks",
+          rows: {
+            mode: "fixed",
+            item: { key: "item" },
+            rowSource: {
+              kind: "grouped",
+              group: { key: "group", display: { kind: "tabs" } },
+              groups: [
+                {
+                  value: "g1",
+                  label: "组 1",
+                  dataSource: { kind: "static", options: [{ label: "A", value: "a" }] }
+                }
+              ]
+            }
+          },
+          template: [field("a", "issue")]
+        }
+      ]));
+      expect(badDisplay.issues).toContainEqual(expect.objectContaining({
+        code: "subform_fixed_group_display_invalid",
+        path: "presentations.pc.children[0].rows.rowSource.group.display"
+      }));
+
+      const groupKeyEqualsItemKey = validate(schema([
+        {
+          id: "Sub_1",
+          type: "subform",
+          variant: "table",
+          key: "checks",
+          rows: {
+            mode: "fixed",
+            item: { key: "item" },
+            rowSource: {
+              kind: "grouped",
+              group: { key: "item", display: { kind: "row" } },
+              groups: [
+                {
+                  value: "g1",
+                  label: "组 1",
+                  dataSource: { kind: "static", options: [{ label: "A", value: "a" }] }
+                }
+              ]
+            }
+          },
+          template: [field("a", "issue")]
+        }
+      ]));
+      expect(groupKeyEqualsItemKey.issues).toContainEqual(expect.objectContaining({
+        code: "duplicate_key",
+        path: "presentations.pc.children[0].rows.rowSource.group.key"
+      }));
+
+      const groupKeyCollidesColumn = validate(schema([
+        {
+          id: "Sub_1",
+          type: "subform",
+          variant: "table",
+          key: "checks",
+          rows: {
+            mode: "fixed",
+            item: { key: "item" },
+            rowSource: {
+              kind: "grouped",
+              group: { key: "issue", display: { kind: "row" } },
+              groups: [
+                {
+                  value: "g1",
+                  label: "组 1",
+                  dataSource: { kind: "static", options: [{ label: "A", value: "a" }] }
+                }
+              ]
+            }
+          },
+          template: [field("a", "issue")]
+        }
+      ]));
+      expect(groupKeyCollidesColumn.issues).toContainEqual(expect.objectContaining({
+        code: "duplicate_key",
+        path: "presentations.pc.children[0].template[0].key"
+      }));
+
+      const emptyGroups = validate(schema([
+        {
+          id: "Sub_1",
+          type: "subform",
+          variant: "table",
+          key: "checks",
+          rows: {
+            mode: "fixed",
+            item: { key: "item" },
+            rowSource: {
+              kind: "grouped",
+              group: { key: "group", display: { kind: "column" } },
+              groups: []
+            }
+          },
+          template: [field("a", "issue")]
+        }
+      ]));
+      expect(emptyGroups.issues).toContainEqual(expect.objectContaining({
+        code: "subform_fixed_groups_empty",
+        path: "presentations.pc.children[0].rows.rowSource.groups"
+      }));
+
+      const groupFieldFaults = validate(schema([
+        {
+          id: "Sub_1",
+          type: "subform",
+          variant: "table",
+          key: "checks",
+          rows: {
+            mode: "fixed",
+            item: { key: "item" },
+            rowSource: {
+              kind: "grouped",
+              group: { key: "group", display: { kind: "column" } },
+              groups: [
+                {
+                  value: "  ",
+                  label: " ",
+                  dataSource: { kind: "static", options: [] }
+                },
+                {
+                  value: "g1",
+                  label: "第一组",
+                  dataSource: { kind: "static", options: [{ label: "A", value: "a" }] }
+                },
+                {
+                  value: " g1 ",
+                  label: "重复组",
+                  dataSource: {
+                    kind: "static",
+                    options: [
+                      { label: "A", value: "dup" },
+                      { label: "B", value: "dup" }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          template: [field("a", "issue")]
+        }
+      ]));
+      expect(groupFieldFaults.valid).toBe(false);
+      expect(groupFieldFaults.issues).toContainEqual(expect.objectContaining({
+        code: "subform_fixed_group_value_empty",
+        path: "presentations.pc.children[0].rows.rowSource.groups[0].value"
+      }));
+      expect(groupFieldFaults.issues).toContainEqual(expect.objectContaining({
+        code: "subform_fixed_group_label_empty",
+        path: "presentations.pc.children[0].rows.rowSource.groups[0].label"
+      }));
+      expect(groupFieldFaults.issues).toContainEqual(expect.objectContaining({
+        code: "subform_fixed_static_empty",
+        path: "presentations.pc.children[0].rows.rowSource.groups[0].dataSource.options"
+      }));
+      expect(groupFieldFaults.issues).toContainEqual(expect.objectContaining({
+        code: "subform_fixed_group_value_duplicate",
+        path: "presentations.pc.children[0].rows.rowSource.groups[2].value"
+      }));
+      expect(groupFieldFaults.issues).toContainEqual(expect.objectContaining({
+        code: "subform_fixed_duplicate_value",
+        path: "presentations.pc.children[0].rows.rowSource.groups[2].dataSource.options"
+      }));
+    });
+
+    it("allows row-scope linkage to read fixed-row item and group keys while rejecting writes to them", () => {
+      const readable = validate(schema([
+        {
+          id: "Sub_1",
+          type: "subform",
+          variant: "table",
+          key: "checks",
+          rows: {
+            mode: "fixed",
+            item: { key: "item" },
+            rowSource: {
+              kind: "grouped",
+              group: { key: "category", display: { kind: "column" } },
+              groups: [
+                {
+                  value: "safety",
+                  label: "安全项",
+                  dataSource: { kind: "static", options: [{ label: "A", value: "a" }] }
+                }
+              ]
+            }
+          },
+          template: [
+            {
+              id: "Col_note",
+              type: "textfield",
+              key: "note",
+              linkage: {
+                rules: [
+                  {
+                    id: "Rule_read",
+                    trigger: {
+                      kind: "condition",
+                      condition: {
+                        kind: "leaf",
+                        sourceKey: "category",
+                        operator: "notEmpty"
+                      }
+                    },
+                    actions: [{ type: "require" }]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ]));
+      expect(readable.valid).toBe(true);
+      expect(readable.issues).toEqual([]);
+
+      const writableRejected = validate(schema([
+        {
+          id: "Sub_1",
+          type: "subform",
+          variant: "table",
+          key: "checks",
+          rows: {
+            mode: "fixed",
+            item: { key: "item" },
+            rowSource: {
+              kind: "grouped",
+              group: { key: "category", display: { kind: "column" } },
+              groups: [
+                {
+                  value: "safety",
+                  label: "安全项",
+                  dataSource: { kind: "static", options: [{ label: "A", value: "a" }] }
+                }
+              ]
+            }
+          },
+          template: [
+            {
+              id: "Col_note",
+              type: "textfield",
+              key: "note",
+              linkage: {
+                rules: [
+                  {
+                    id: "Rule_write",
+                    trigger: { kind: "change" },
+                    actions: [
+                      {
+                        type: "set_fields",
+                        assignments: [{ targetKey: "category", value: { kind: "literal", value: "x" } }]
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ]));
+      expect(writableRejected.issues).toContainEqual(expect.objectContaining({
+        code: "target_not_writable"
       }));
     });
   });

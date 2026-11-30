@@ -18,6 +18,9 @@ import type {
   ApprovalFieldKind,
   ApprovalFieldOption,
   ApprovalFieldOptionSource,
+  ApprovalFixedRowGroup,
+  ApprovalFixedRowGrouping,
+  ApprovalFixedRowItems,
   ApprovalFormField,
   ApprovalTableFixedRows,
   ApprovalValidationRule
@@ -47,9 +50,17 @@ import {
   issueOptionsNotStatic,
   issuePatternUnsupported,
   issueTableColumnsEmpty,
+  issueTableFixedRowsGroupKeyConflict,
+  issueTableFixedRowsGroupKeyEmpty,
+  issueTableFixedRowsGroupLabelEmpty,
+  issueTableFixedRowsGroupsEmpty,
+  issueTableFixedRowsGroupSourceInvalid,
+  issueTableFixedRowsGroupValueDuplicate,
+  issueTableFixedRowsGroupValueEmpty,
   issueTableFixedRowsItemKeyConflict,
   issueTableFixedRowsItemKeyEmpty,
   issueTableFixedRowsSourceInvalid,
+  issueTableFixedRowsSourceKindInvalid,
   issueTableRowsModeInvalid,
   issueUnknownFieldType,
   issueUnmappableFieldType
@@ -497,32 +508,81 @@ function projectSubform(
   }
 
   const fixed = subform.rows;
+  const itemKey = typeof fixed.item?.key === "string" ? fixed.item.key : "";
 
-  if (typeof fixed.itemKey !== "string" || fixed.itemKey.trim().length === 0) {
+  if (itemKey.trim().length === 0) {
     issues.push(issueTableFixedRowsItemKeyEmpty(subform.key));
 
     return undefined;
   }
 
-  if (seenColumns.has(fixed.itemKey)) {
-    issues.push(issueTableFixedRowsItemKeyConflict(subform.key, fixed.itemKey));
+  if (seenColumns.has(itemKey)) {
+    issues.push(issueTableFixedRowsItemKeyConflict(subform.key, itemKey));
 
     return undefined;
   }
 
-  const { options, optionSource } = resolveOptionSourceValue(fixed.source, dataSources);
+  const itemTitle = typeof fixed.item?.title === "string" ? fixed.item.title : "";
 
-  if (optionSource === undefined && !isValidStaticFixedRowItems(options)) {
-    issues.push(issueTableFixedRowsSourceInvalid(subform.key));
+  // Widen untrusted wire JSON so malformed or unknown `rowSource.kind` reaches
+  // the same diagnostic branches as Go's `applyFixedSubformRows`.
+  const rowSource = fixed.rowSource as {
+    kind?: unknown;
+    dataSource?: FieldOptionSource;
+    group?: { key?: unknown };
+    groups?: Array<{ value?: unknown; label?: unknown; dataSource?: FieldOptionSource }>;
+  } | undefined;
+  const sourceKind = typeof rowSource?.kind === "string" ? rowSource.kind : "";
+  let fixedRows: ApprovalTableFixedRows;
 
-    return undefined;
+  switch (sourceKind) {
+    case "single": {
+      const rowItems = resolveFixedRowItems(rowSource?.dataSource, dataSources);
+
+      if (rowItems === undefined) {
+        issues.push(issueTableFixedRowsSourceInvalid(subform.key));
+
+        return undefined;
+      }
+
+      fixedRows = {
+        itemKey,
+        ...itemTitle.length > 0 && { itemTitle },
+        single: rowItems
+      };
+
+      break;
+    }
+
+    case "grouped": {
+      const grouping = projectFixedRowGrouping({
+        tableKey: subform.key,
+        itemKey,
+        rowSource: rowSource ?? {},
+        columnKeys: seenColumns,
+        dataSources,
+        issues
+      });
+
+      if (grouping === undefined) {
+        return undefined;
+      }
+
+      fixedRows = {
+        itemKey,
+        ...itemTitle.length > 0 && { itemTitle },
+        grouped: grouping
+      };
+
+      break;
+    }
+
+    default: {
+      issues.push(issueTableFixedRowsSourceKindInvalid(subform.key, sourceKind));
+
+      return undefined;
+    }
   }
-
-  const fixedRows: ApprovalTableFixedRows = {
-    itemKey: fixed.itemKey,
-    ...fixed.headerLabel !== undefined && fixed.headerLabel.length > 0 && { headerLabel: fixed.headerLabel },
-    ...optionSource === undefined ? { items: options } : { source: optionSource }
-  };
 
   const approval: Omit<ApprovalFormField, "sortOrder"> = {
     key: subform.key,
@@ -533,9 +593,9 @@ function projectSubform(
     fixedRows
   };
 
-  // `itemKey` is a read-only row header, never a numeric template column, so
-  // `flowColumns` omits it — the flow condition editor's aggregate picker only
-  // ever sees template columns.
+  // `itemKey` and `grouped.key` are read-only snapshot cells, never numeric
+  // template columns, so `flowColumns` omits them — the flow condition editor's
+  // aggregate picker only ever sees template columns.
   const flow: FlowFormFieldDefinition = {
     key: subform.key,
     kind: "table",
@@ -544,6 +604,136 @@ function projectSubform(
   };
 
   return { approval, flow };
+}
+
+function projectFixedRowGrouping(args: {
+  tableKey: string;
+  itemKey: string;
+  rowSource: {
+    group?: { key?: unknown };
+    groups?: Array<{ value?: unknown; label?: unknown; dataSource?: FieldOptionSource }>;
+  };
+  columnKeys: ReadonlySet<string>;
+  dataSources: Map<string, FormDataSource>;
+  issues: ProjectionIssue[];
+}): ApprovalFixedRowGrouping | undefined {
+  const {
+    columnKeys,
+    dataSources,
+    issues,
+    itemKey,
+    rowSource,
+    tableKey
+  } = args;
+  const groupKey = typeof rowSource.group?.key === "string" ? rowSource.group.key : "";
+
+  if (groupKey.trim().length === 0) {
+    issues.push(issueTableFixedRowsGroupKeyEmpty(tableKey));
+
+    return undefined;
+  }
+
+  if (groupKey === itemKey || columnKeys.has(groupKey)) {
+    issues.push(issueTableFixedRowsGroupKeyConflict(tableKey, groupKey));
+
+    return undefined;
+  }
+
+  if (!Array.isArray(rowSource.groups) || rowSource.groups.length === 0) {
+    issues.push(issueTableFixedRowsGroupsEmpty(tableKey));
+
+    return undefined;
+  }
+
+  const seenValues = new Set<string>();
+  const groups: ApprovalFixedRowGroup[] = [];
+
+  for (const [index, group] of rowSource.groups.entries()) {
+    const rawValue = typeof group?.value === "string" ? group.value : "";
+    const trimmedValue = rawValue.trim();
+
+    if (trimmedValue.length === 0) {
+      issues.push(issueTableFixedRowsGroupValueEmpty(tableKey, index + 1));
+
+      return undefined;
+    }
+
+    if (seenValues.has(trimmedValue)) {
+      issues.push(issueTableFixedRowsGroupValueDuplicate(tableKey, trimmedValue));
+
+      return undefined;
+    }
+
+    seenValues.add(trimmedValue);
+
+    const rawLabel = typeof group?.label === "string" ? group.label : "";
+
+    if (rawLabel.trim().length === 0) {
+      issues.push(issueTableFixedRowsGroupLabelEmpty(tableKey, index + 1));
+
+      return undefined;
+    }
+
+    const rowItems = resolveFixedRowItems(group?.dataSource, dataSources);
+
+    if (rowItems === undefined) {
+      issues.push(issueTableFixedRowsGroupSourceInvalid(tableKey, trimmedValue));
+
+      return undefined;
+    }
+
+    groups.push({
+      value: rawValue,
+      label: rawLabel,
+      ...rowItems
+    });
+  }
+
+  return {
+    key: groupKey,
+    groups
+  };
+}
+
+function resolveFixedRowItems(
+  source: FieldOptionSource | undefined,
+  dataSources: Map<string, FormDataSource>
+): ApprovalFixedRowItems | undefined {
+  const { options, optionSource } = resolveOptionSourceValue(source, dataSources);
+
+  if (optionSource !== undefined) {
+    if (!isValidFixedRowOptionSource(optionSource)) {
+      return undefined;
+    }
+
+    return { source: optionSource };
+  }
+
+  if (!isValidStaticFixedRowItems(options)) {
+    return undefined;
+  }
+
+  return { items: options };
+}
+
+function isValidFixedRowOptionSource(source: ApprovalFieldOptionSource): boolean {
+  switch (source.kind) {
+    case "codeSet": {
+      return typeof source.codeSet === "string" && source.codeSet.trim().length > 0;
+    }
+
+    case "remote": {
+      return source.request !== undefined
+        && typeof source.request.resource === "string"
+        && source.request.resource.trim().length > 0
+        && typeof source.request.action === "string"
+        && source.request.action.trim().length > 0;
+    }
+
+    default: {
+      return false;
+    }
+  }
 }
 
 function isValidStaticFixedRowItems(items: ApprovalFieldOption[] | undefined): items is ApprovalFieldOption[] {

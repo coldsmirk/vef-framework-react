@@ -116,7 +116,10 @@ export interface SortableRows<T> {
    * One id per row, in row order.
    */
   ids: readonly string[];
-  append: (added: readonly T[]) => void;
+  /**
+   * Append rows and return the ephemeral ids minted for them.
+   */
+  append: (added: readonly T[]) => string[];
   remove: (index: number) => void;
   replaceAll: (next: T[]) => void;
   update: (index: number, next: T) => void;
@@ -143,7 +146,13 @@ export function useSortableRows<T>(rows: readonly T[], onChange: (next: T[]) => 
 
   return {
     ids: idsRef.current,
-    append: added => commit([...idsRef.current, ...added.map(() => nextRowId())], [...rows, ...added]),
+    append: added => {
+      const addedIds = added.map(() => nextRowId());
+
+      commit([...idsRef.current, ...addedIds], [...rows, ...added]);
+
+      return addedIds;
+    },
     remove: index => commit(idsRef.current.toSpliced(index, 1), rows.toSpliced(index, 1)),
     replaceAll: next => commit(next.map(() => nextRowId()), next),
     update: (index, next) => onChange(rows.with(index, next)),

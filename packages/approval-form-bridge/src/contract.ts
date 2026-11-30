@@ -80,19 +80,52 @@ export interface ApprovalFieldOptionSource {
 }
 
 /**
- * Fixed-row (matrix/checklist) specification of a detail-table field
- * (`kind === "table"`), mirroring Go `approval.TableFixedRows`.
+ * Item source of a fixed-row table (single mode) or one group (grouped mode),
+ * mirroring Go `approval.FixedRowItems`.
  *
  * Exactly one of `items` (frozen static row items, inline or dereferenced from
  * a form-global static data source) or `source` (`codeSet` or `remote`,
- * post-dereference) is populated. The row-header cell lives on each row under
- * `itemKey` as `{ value, label }` and is never part of `columns`.
+ * post-dereference) is populated.
+ */
+export interface ApprovalFixedRowItems {
+  items?: ApprovalFieldOption[];
+  source?: ApprovalFieldOptionSource;
+}
+
+/**
+ * One declared group of a grouped fixed-row table, mirroring Go
+ * `approval.FixedRowGroup`. `items` / `source` sit flat beside `value` and
+ * `label` on the JSON wire, matching Go's embedded `FixedRowItems`.
+ */
+export interface ApprovalFixedRowGroup extends ApprovalFixedRowItems {
+  value: string;
+  label: string;
+}
+
+/**
+ * Single-level grouping specification of a grouped fixed-row table, mirroring
+ * Go `approval.FixedRowGrouping`.
+ */
+export interface ApprovalFixedRowGrouping {
+  key: string;
+  groups: ApprovalFixedRowGroup[];
+}
+
+/**
+ * Fixed-row (matrix/checklist) specification of a detail-table field
+ * (`kind === "table"`), mirroring Go `approval.TableFixedRows`.
+ *
+ * Exactly one of `single` or `grouped` is populated. The item snapshot cell
+ * lives on each row under `itemKey` as `{ value, label }` (and in grouped mode
+ * the group snapshot cell lives under `grouped.key`), and neither is part of
+ * `columns`. `itemTitle` is display-only and excluded from cross-device
+ * contract comparison.
  */
 export interface ApprovalTableFixedRows {
   itemKey: string;
-  headerLabel?: string;
-  items?: ApprovalFieldOption[];
-  source?: ApprovalFieldOptionSource;
+  itemTitle?: string;
+  single?: ApprovalFixedRowItems;
+  grouped?: ApprovalFixedRowGrouping;
 }
 
 /**

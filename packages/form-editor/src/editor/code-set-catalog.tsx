@@ -41,3 +41,13 @@ export function CodeSetCatalogProvider({
 export function useCodeSetCatalog(): CodeSetDescriptor[] {
   return use(CodeSetCatalogContext);
 }
+
+/**
+ * Display name for a stored code set key from the host's catalog, or
+ * `undefined` when the catalog does not list that key (or names it blankly).
+ */
+export function findCodeSetName(catalog: readonly CodeSetDescriptor[], codeSet: string): string | undefined {
+  const name = catalog.find(entry => entry.codeSet === codeSet)?.name.trim();
+
+  return name !== undefined && name.length > 0 ? name : undefined;
+}

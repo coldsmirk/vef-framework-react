@@ -8,6 +8,7 @@ import { useCallback } from "react";
 
 import { assertNever } from "../engine/assert-never";
 import { isKeyedNode } from "../engine/keys";
+import { isFixedSubform } from "../engine/schema/subform";
 import { findNode, nodeDisplayName, scopeEquals, walkNodes } from "../engine/schema/walk";
 import { useDeviceRegistries } from "../store/engine-provider";
 import { useFormEditorStoreApi } from "../store/form-store";
@@ -40,6 +41,8 @@ const NODE_SEGMENT = /^node\[(?<id>[^\]]+)\]$/;
 const DATA_SOURCES_HEAD = /^dataSources(?:\[\d+\])?$/;
 
 const VARIABLES_HEAD = /^variables(?:\[\d+\])?$/;
+
+const FIXED_ROW_GROUP_SEGMENT = /\.rows\.rowSource\.groups\[(?<index>\d+)\](?:\.|$)/;
 
 /**
  * Top-level paths that name the schema envelope rather than a field, so a
@@ -286,16 +289,38 @@ function nodeAt(schema: FormSchema, device: PresentationDevice, nodeId: string):
   return layer === undefined ? undefined : findNode(layer, nodeId);
 }
 
+function describeFixedRowGroupSuffix(node: Block | undefined, path: string): string | undefined {
+  const indexText = FIXED_ROW_GROUP_SEGMENT.exec(path)?.groups?.index;
+
+  if (
+    indexText === undefined
+    || node?.type !== "subform"
+    || !isFixedSubform(node)
+    || node.rows.rowSource.kind !== "grouped"
+  ) {
+    return undefined;
+  }
+
+  return describeListEntry(
+    "分组",
+    node.rows.rowSource.groups.map(group => group.label.trim()),
+    Number(indexText)
+  );
+}
+
 function describeNode(
   schema: FormSchema,
   device: PresentationDevice,
   nodeId: string,
-  registry: NodeDefinitionLookup
+  registry: NodeDefinitionLookup,
+  path?: string
 ): string {
   const node = nodeAt(schema, device, nodeId);
   const name = node === undefined ? nodeId : nodeDisplayName(node, registry);
+  const base = device === "mobile" ? `移动端 · ${name}` : name;
+  const groupSuffix = path === undefined ? undefined : describeFixedRowGroupSuffix(node, path);
 
-  return device === "mobile" ? `移动端 · ${name}` : name;
+  return groupSuffix === undefined ? base : `${base} · ${groupSuffix}`;
 }
 
 function describeRule(linkage: FieldLinkage | undefined, trail: LinkageIssuePath): string {
@@ -336,7 +361,7 @@ export function describeIssueLocation(
 
   switch (target.kind) {
     case "node": {
-      return describeNode(schema, target.device, target.nodeId, registries[target.device]);
+      return describeNode(schema, target.device, target.nodeId, registries[target.device], path);
     }
 
     case "linkage": {

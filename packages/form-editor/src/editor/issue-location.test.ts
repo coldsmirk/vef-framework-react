@@ -287,6 +287,57 @@ describe("describeIssueLocation", () => {
     it("marks a field of the mobile layout", () => {
       expect(describeIssueLocation("presentations.mobile.children[0].key", makeSchema(), "pc", REGISTRIES)).toBe("移动端 · remark");
     });
+
+    it("names a grouped fixed-row subform's offending group by label or 1-based number", () => {
+      const schema: FormSchema = {
+        id: "Form_grouped",
+        version: 2,
+        presentations: {
+          pc: {
+            children: [
+              {
+                id: "Sub_checks",
+                type: "subform",
+                variant: "table",
+                key: "checks",
+                label: "自查表",
+                rows: {
+                  mode: "fixed",
+                  item: { key: "item" },
+                  rowSource: {
+                    kind: "grouped",
+                    group: { key: "group", display: { kind: "column" } },
+                    groups: [
+                      {
+                        value: "basic",
+                        label: "基础项",
+                        dataSource: { kind: "static", options: [] }
+                      },
+                      {
+                        value: "g2",
+                        label: "",
+                        dataSource: { kind: "static", options: [] }
+                      }
+                    ]
+                  }
+                },
+                template: []
+              }
+            ]
+          }
+        }
+      };
+
+      expect(locateIssue("presentations.pc.children[0].rows.rowSource.groups[0].dataSource.options", schema, "pc")).toEqual({
+        kind: "node",
+        device: "pc",
+        nodeId: "Sub_checks"
+      });
+      expect(describeIssueLocation("presentations.pc.children[0].rows.rowSource.groups[0].dataSource.options", schema, "pc", REGISTRIES))
+        .toBe("自查表 · 分组「基础项」");
+      expect(describeIssueLocation("presentations.pc.children[0].rows.rowSource.groups[1].label", schema, "pc", REGISTRIES))
+        .toBe("自查表 · 分组 #2");
+    });
   });
 
   describe("when the issue is about form-level configuration", () => {

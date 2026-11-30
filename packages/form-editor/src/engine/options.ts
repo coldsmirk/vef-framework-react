@@ -2,7 +2,7 @@ import type { Block, FieldOption, FieldOptionSource, TreeMultiSelectField, TreeS
 
 import { omit } from "@vef-framework-react/shared";
 
-import { isFixedSubform } from "./schema/subform";
+import { getFixedRowSources, isFixedSubform } from "./schema/subform";
 
 interface OptionValueNode {
   value: unknown;
@@ -281,13 +281,14 @@ export function filterOptionTree(
 }
 
 /**
- * Read the option source bound to a block, if any: a fixed-row subform exposes
- * `rows.source`, while a selection leaf exposes `dataSource`.
+ * Read every option source bound to a block: a fixed-row subform exposes its
+ * single source or every group's source, while a selection leaf exposes its
+ * `dataSource`.
  */
-export function getNodeOptionSource(node: Block): FieldOptionSource | undefined {
+export function getNodeOptionSources(node: Block): FieldOptionSource[] {
   if (node.type === "subform") {
-    return isFixedSubform(node) ? node.rows.source : undefined;
+    return isFixedSubform(node) ? getFixedRowSources(node.rows) : [];
   }
 
-  return "dataSource" in node ? node.dataSource : undefined;
+  return "dataSource" in node && node.dataSource !== undefined ? [node.dataSource] : [];
 }

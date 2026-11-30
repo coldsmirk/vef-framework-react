@@ -304,7 +304,7 @@ describe("contract-sync", () => {
   });
 
   describe("subform rows", () => {
-    it("syncs fixed-row contract properties while preserving twin headerLabel, headerWidth, label, and variant", () => {
+    it("syncs single fixed-row contract properties while preserving twin item.title, item.width, label, and variant", () => {
       const before: SubformNode = {
         id: "P-Sub",
         type: "subform",
@@ -313,11 +313,16 @@ describe("contract-sync", () => {
         label: "PC 自查表",
         rows: {
           mode: "fixed",
-          itemKey: "item",
-          headerLabel: "PC 行头",
-          headerWidth: 240,
+          item: {
+            key: "item",
+            title: "PC 行头",
+            width: 240
+          },
           required: true,
-          source: { kind: "static", options: [{ label: "项1", value: "1" }] }
+          rowSource: {
+            kind: "single",
+            dataSource: { kind: "static", options: [{ label: "项1", value: "1" }] }
+          }
         },
         template: []
       };
@@ -325,16 +330,21 @@ describe("contract-sync", () => {
         ...before,
         rows: {
           mode: "fixed",
-          itemKey: "clause",
-          headerLabel: "PC 行头",
-          headerWidth: 240,
+          item: {
+            key: "clause",
+            title: "PC 行头",
+            width: 240
+          },
           required: false,
-          source: {
-            kind: "static",
-            options: [
-              { label: "项1-更新", value: "1" },
-              { label: "项2", value: "2" }
-            ]
+          rowSource: {
+            kind: "single",
+            dataSource: {
+              kind: "static",
+              options: [
+                { label: "项1-更新", value: "1" },
+                { label: "项2", value: "2" }
+              ]
+            }
           }
         }
       };
@@ -346,11 +356,16 @@ describe("contract-sync", () => {
         label: "移动端自查",
         rows: {
           mode: "fixed",
-          itemKey: "item",
-          headerLabel: "移动端行头",
-          headerWidth: 160,
+          item: {
+            key: "item",
+            title: "移动端行头",
+            width: 160
+          },
           required: true,
-          source: { kind: "static", options: [{ label: "项1", value: "1" }] }
+          rowSource: {
+            kind: "single",
+            dataSource: { kind: "static", options: [{ label: "项1", value: "1" }] }
+          }
         },
         template: []
       };
@@ -361,21 +376,205 @@ describe("contract-sync", () => {
       expect(synced.variant).toBe("stack");
       expect(synced.rows).toEqual({
         mode: "fixed",
-        itemKey: "clause",
-        headerLabel: "移动端行头",
-        headerWidth: 160,
+        item: {
+          key: "clause",
+          title: "移动端行头",
+          width: 160
+        },
         required: false,
-        source: {
-          kind: "static",
-          options: [
-            { label: "项1-更新", value: "1" },
-            { label: "项2", value: "2" }
-          ]
+        rowSource: {
+          kind: "single",
+          dataSource: {
+            kind: "static",
+            options: [
+              { label: "项1-更新", value: "1" },
+              { label: "项2", value: "2" }
+            ]
+          }
         }
       });
     });
 
-    it("ignores presentation-only subform edits (headerLabel, headerWidth, addLabel, label, variant)", () => {
+    it("syncs grouped fixed-row contract fields and single <-> grouped switches while keeping item display and group.display device-local", () => {
+      const pcSingle: SubformNode = {
+        id: "P-Sub",
+        type: "subform",
+        variant: "table",
+        key: "checks",
+        rows: {
+          mode: "fixed",
+          item: {
+            key: "item",
+            title: "PC 检查项",
+            width: 220
+          },
+          required: true,
+          rowSource: {
+            kind: "single",
+            dataSource: { kind: "static", options: [{ label: "项1", value: "1" }] }
+          }
+        },
+        template: []
+      };
+      const pcGrouped: SubformNode = {
+        ...pcSingle,
+        rows: {
+          mode: "fixed",
+          item: {
+            key: "item",
+            title: "PC 检查项",
+            width: 220
+          },
+          required: true,
+          rowSource: {
+            kind: "grouped",
+            group: {
+              key: "category",
+              display: { kind: "row" }
+            },
+            groups: [
+              {
+                value: "g1",
+                label: "基础项",
+                dataSource: { kind: "static", options: [{ label: "项1", value: "1" }] }
+              },
+              {
+                value: "g2",
+                label: "安全项",
+                dataSource: { kind: "codeSet", codeSet: "hosp.safety" }
+              }
+            ]
+          }
+        }
+      };
+      const mobileTwin: SubformNode = {
+        id: "M-Sub",
+        type: "subform",
+        variant: "stack",
+        key: "checks",
+        rows: {
+          mode: "fixed",
+          item: { key: "item", title: "手机检查项" },
+          required: true,
+          rowSource: {
+            kind: "single",
+            dataSource: { kind: "static", options: [{ label: "项1", value: "1" }] }
+          }
+        },
+        template: []
+      };
+
+      // single -> grouped propagates groups & group.key, defaulting twin's display to column (never leaking PC's row display).
+      const syncedGrouped = syncNodeContractToTwin(pcSingle, pcGrouped, mobileTwin) as SubformNode;
+      expect(syncedGrouped.rows).toEqual({
+        mode: "fixed",
+        item: { key: "item", title: "手机检查项" },
+        required: true,
+        rowSource: {
+          kind: "grouped",
+          group: {
+            key: "category",
+            display: { kind: "column" }
+          },
+          groups: [
+            {
+              value: "g1",
+              label: "基础项",
+              dataSource: { kind: "static", options: [{ label: "项1", value: "1" }] }
+            },
+            {
+              value: "g2",
+              label: "安全项",
+              dataSource: { kind: "codeSet", codeSet: "hosp.safety" }
+            }
+          ]
+        }
+      });
+
+      // Twin has custom group.display; editing PC group.key and group label preserves twin's display.
+      const mobileWithCustomDisplay: SubformNode = {
+        ...syncedGrouped,
+        rows: {
+          ...syncedGrouped.rows as Extract<SubformNode["rows"], { mode: "fixed" }>,
+          rowSource: {
+            ...(syncedGrouped.rows as Extract<SubformNode["rows"], { mode: "fixed" }>).rowSource as Extract<Extract<SubformNode["rows"], { mode: "fixed" }>["rowSource"], { kind: "grouped" }>,
+            group: {
+              key: "category",
+              display: {
+                kind: "column",
+                title: "手机分组",
+                width: 100
+              }
+            }
+          }
+        }
+      };
+      const pcGroupedEdited: SubformNode = {
+        ...pcGrouped,
+        rows: {
+          mode: "fixed",
+          item: {
+            key: "item",
+            title: "PC 检查项",
+            width: 220
+          },
+          required: true,
+          rowSource: {
+            kind: "grouped",
+            group: {
+              key: "section",
+              display: { kind: "row" }
+            },
+            groups: [
+              {
+                value: "g1",
+                label: "基本项",
+                dataSource: { kind: "static", options: [{ label: "项1", value: "1" }] }
+              }
+            ]
+          }
+        }
+      };
+
+      const syncedEdited = syncNodeContractToTwin(pcGrouped, pcGroupedEdited, mobileWithCustomDisplay) as SubformNode;
+      expect(syncedEdited.rows).toEqual({
+        mode: "fixed",
+        item: { key: "item", title: "手机检查项" },
+        required: true,
+        rowSource: {
+          kind: "grouped",
+          group: {
+            key: "section",
+            display: {
+              kind: "column",
+              title: "手机分组",
+              width: 100
+            }
+          },
+          groups: [
+            {
+              value: "g1",
+              label: "基本项",
+              dataSource: { kind: "static", options: [{ label: "项1", value: "1" }] }
+            }
+          ]
+        }
+      });
+
+      // grouped -> single reaches twin while keeping twin item.title.
+      const syncedBackToSingle = syncNodeContractToTwin(pcGroupedEdited, pcSingle, syncedEdited) as SubformNode;
+      expect(syncedBackToSingle.rows).toEqual({
+        mode: "fixed",
+        item: { key: "item", title: "手机检查项" },
+        required: true,
+        rowSource: {
+          kind: "single",
+          dataSource: { kind: "static", options: [{ label: "项1", value: "1" }] }
+        }
+      });
+    });
+
+    it("ignores presentation-only subform edits (item.title, item.width, group.display, addLabel, label, variant)", () => {
       const beforeFixed: SubformNode = {
         id: "P-Sub",
         type: "subform",
@@ -383,9 +582,25 @@ describe("contract-sync", () => {
         key: "checks",
         rows: {
           mode: "fixed",
-          itemKey: "item",
-          headerLabel: "旧行头",
-          source: { kind: "static", options: [{ label: "项1", value: "1" }] }
+          item: { key: "item", title: "旧行头" },
+          rowSource: {
+            kind: "grouped",
+            group: {
+              key: "group",
+              display: {
+                kind: "column",
+                title: "旧分组",
+                width: 120
+              }
+            },
+            groups: [
+              {
+                value: "g1",
+                label: "组 1",
+                dataSource: { kind: "static", options: [{ label: "项1", value: "1" }] }
+              }
+            ]
+          }
         },
         template: []
       };
@@ -393,12 +608,26 @@ describe("contract-sync", () => {
         ...beforeFixed,
         label: "新标题",
         rows: {
-          ...beforeFixed.rows!,
           mode: "fixed",
-          itemKey: "item",
-          headerLabel: "新行头",
-          headerWidth: 300,
-          source: { kind: "static", options: [{ label: "项1", value: "1" }] }
+          item: {
+            key: "item",
+            title: "新行头",
+            width: 300
+          },
+          rowSource: {
+            kind: "grouped",
+            group: {
+              key: "group",
+              display: { kind: "row" }
+            },
+            groups: [
+              {
+                value: "g1",
+                label: "组 1",
+                dataSource: { kind: "static", options: [{ label: "项1", value: "1" }] }
+              }
+            ]
+          }
         }
       };
       const twinFixed: SubformNode = {
@@ -484,11 +713,16 @@ describe("contract-sync", () => {
         ...before,
         rows: {
           mode: "fixed",
-          itemKey: "item",
-          headerLabel: "PC专属行头",
-          headerWidth: 200,
+          item: {
+            key: "item",
+            title: "PC专属行头",
+            width: 200
+          },
           required: true,
-          source: { kind: "codeSet", codeSet: "hosp.check" }
+          rowSource: {
+            kind: "single",
+            dataSource: { kind: "codeSet", codeSet: "hosp.check" }
+          }
         }
       };
 
@@ -496,9 +730,12 @@ describe("contract-sync", () => {
 
       expect(syncedFixed.rows).toEqual({
         mode: "fixed",
-        itemKey: "item",
+        item: { key: "item" },
         required: true,
-        source: { kind: "codeSet", codeSet: "hosp.check" }
+        rowSource: {
+          kind: "single",
+          dataSource: { kind: "codeSet", codeSet: "hosp.check" }
+        }
       });
 
       const afterBackToDynamic: SubformNode = {

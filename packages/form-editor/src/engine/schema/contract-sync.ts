@@ -3,6 +3,8 @@ import type {
   ColumnDataType,
   DynamicSubformRows,
   FieldOptionSource,
+  FixedRowColumn,
+  FixedRowSource,
   FixedSubformRows,
   FormField,
   SubformNode,
@@ -11,9 +13,10 @@ import type {
 
 import { isDeepEqual } from "@vef-framework-react/shared";
 
+import { assertNever } from "../assert-never";
 import { isKeyedNode } from "../keys";
 import { isTreeSelectField } from "../options";
-import { getDynamicSubformRows, isFixedSubform } from "./subform";
+import { DEFAULT_FIXED_GROUP_DISPLAY, getDynamicSubformRows, isFixedSubform } from "./subform";
 import { isLeafField } from "./walk";
 
 /**
@@ -24,9 +27,9 @@ import { isLeafField } from "./walk";
  * DATA layer is shared: a keyed node binds one value on both devices, so
  * editing a data-contract property on one device propagates to its twin on the
  * other device within the same undo step. Purely presentational properties
- * (`label`, `placeholder`, `helperText`, `size`, `headerLabel`, `headerWidth`,
- * `addLabel`, `variant`, layout sizing, `template` columns, etc.) stay
- * device-local.
+ * (`label`, `placeholder`, `helperText`, `size`, `item.title`, `item.width`,
+ * `group.display`, `addLabel`, `variant`, layout sizing, `template` columns,
+ * etc.) stay device-local.
  *
  * Date granularity is a data-contract property too, but it is deliberately not
  * handled here: switching it also invalidates date literals in linkage, so the
@@ -128,6 +131,32 @@ function readLeafOnly(field: FormField): boolean | undefined {
     : undefined;
 }
 
+function fixedRowSourceContractChanged(before: FixedRowSource, after: FixedRowSource): boolean {
+  if (before === after) {
+    return false;
+  }
+
+  if (before.kind !== after.kind) {
+    return true;
+  }
+
+  switch (before.kind) {
+    case "single": {
+      return !isDeepEqual(before.dataSource, (after as Extract<FixedRowSource, { kind: "single" }>).dataSource);
+    }
+
+    case "grouped": {
+      const next = after as Extract<FixedRowSource, { kind: "grouped" }>;
+
+      return before.group.key !== next.group.key || !isDeepEqual(before.groups, next.groups);
+    }
+
+    default: {
+      return assertNever(before);
+    }
+  }
+}
+
 function subformRowsContractChanged(before: SubformNode, after: SubformNode): boolean {
   if (before.rows === after.rows) {
     return false;
@@ -141,9 +170,9 @@ function subformRowsContractChanged(before: SubformNode, after: SubformNode): bo
   }
 
   if (beforeFixed && afterFixed) {
-    return before.rows.itemKey !== after.rows.itemKey
+    return before.rows.item.key !== after.rows.item.key
       || (before.rows.required === true) !== (after.rows.required === true)
-      || !isDeepEqual(before.rows.source, after.rows.source);
+      || fixedRowSourceContractChanged(before.rows.rowSource, after.rows.rowSource);
   }
 
   const beforeDynamic = getDynamicSubformRows(before);
@@ -190,7 +219,8 @@ function leafContractChanged(before: FormField, after: FormField): boolean {
  * Fast-path check reporting whether an edit from `before` to `after` changed
  * any data-contract property that must propagate to a cross-device twin.
  * Lets the store skip scope/twin lookups on purely presentational edits
- * (e.g. keystrokes in `label`, `placeholder`, `headerLabel`, `addLabel`).
+ * (e.g. keystrokes in `label`, `placeholder`, `item.title`, `group.display`,
+ * `addLabel`).
  */
 export function hasNodeContractChange(before: Block, after: Block): boolean {
   if (!isKeyedNode(before) || !isKeyedNode(after) || before.key !== after.key) {
@@ -208,30 +238,55 @@ export function hasNodeContractChange(before: Block, after: Block): boolean {
   return false;
 }
 
+function syncFixedRowSourceToTwin(after: FixedRowSource, twin: SubformNode): FixedRowSource {
+  switch (after.kind) {
+    case "single": {
+      return {
+        kind: "single",
+        dataSource: after.dataSource
+      };
+    }
+
+    case "grouped": {
+      // Preserve the twin's own `group.display` when it is already grouped;
+      // default to `{ kind: "column" }` when switching from single or dynamic.
+      const display = isFixedSubform(twin) && twin.rows.rowSource.kind === "grouped"
+        ? twin.rows.rowSource.group.display
+        : { ...DEFAULT_FIXED_GROUP_DISPLAY };
+
+      return {
+        kind: "grouped",
+        group: {
+          key: after.group.key,
+          display
+        },
+        groups: after.groups
+      };
+    }
+
+    default: {
+      return assertNever(after);
+    }
+  }
+}
+
 function syncSubformRowsToTwin(after: SubformNode, twin: SubformNode): SubformNode {
   if (isFixedSubform(after)) {
-    const nextRows: FixedSubformRows = {
-      mode: "fixed",
-      itemKey: after.rows.itemKey,
-      source: after.rows.source
-    };
-
-    if (after.rows.required !== undefined) {
-      nextRows.required = after.rows.required;
-    }
-
-    // Preserve the twin's own presentation settings (headerLabel / headerWidth)
+    // Preserve the twin's own presentation settings (`item.title` / `item.width`)
     // when it is already fixed; omit them on a dynamic → fixed switch so the
     // twin keeps device defaults instead of inheriting the other device's copy.
-    if (isFixedSubform(twin)) {
-      if (twin.rows.headerLabel !== undefined) {
-        nextRows.headerLabel = twin.rows.headerLabel;
-      }
+    const nextItem: FixedRowColumn = {
+      key: after.rows.item.key,
+      ...isFixedSubform(twin) && twin.rows.item.title !== undefined && { title: twin.rows.item.title },
+      ...isFixedSubform(twin) && twin.rows.item.width !== undefined && { width: twin.rows.item.width }
+    };
 
-      if (twin.rows.headerWidth !== undefined) {
-        nextRows.headerWidth = twin.rows.headerWidth;
-      }
-    }
+    const nextRows: FixedSubformRows = {
+      mode: "fixed",
+      item: nextItem,
+      rowSource: syncFixedRowSourceToTwin(after.rows.rowSource, twin),
+      ...after.rows.required !== undefined && { required: after.rows.required }
+    };
 
     if (isFixedSubform(twin) && isDeepEqual(twin.rows, nextRows)) {
       return twin;

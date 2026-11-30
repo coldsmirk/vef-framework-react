@@ -831,14 +831,16 @@ describe("Canvas", () => {
                   label: "资质自查",
                   rows: {
                     mode: "fixed",
-                    itemKey: "item",
-                    headerLabel: "自查内容",
-                    source: {
-                      kind: "static",
-                      options: [
-                        { label: "执业许可证在有效期内（5分）", value: "lic" },
-                        { label: "诊疗科目与核准登记一致（5分）", value: "scope" }
-                      ]
+                    item: { key: "item", title: "自查内容" },
+                    rowSource: {
+                      kind: "single",
+                      dataSource: {
+                        kind: "static",
+                        options: [
+                          { label: "执业许可证在有效期内（5分）", value: "lic" },
+                          { label: "诊疗科目与核准登记一致（5分）", value: "scope" }
+                        ]
+                      }
                     }
                   },
                   template: [
@@ -878,11 +880,13 @@ describe("Canvas", () => {
                   label: "接口检查表",
                   rows: {
                     mode: "fixed",
-                    itemKey: "item",
-                    headerLabel: "自查内容",
-                    source: {
-                      kind: "remote",
-                      request: { resource: "hosp/check", action: "list" }
+                    item: { key: "item", title: "自查内容" },
+                    rowSource: {
+                      kind: "single",
+                      dataSource: {
+                        kind: "remote",
+                        request: { resource: "hosp/check", action: "list" }
+                      }
                     }
                   },
                   template: [
@@ -904,8 +908,312 @@ describe("Canvas", () => {
       expect(screen.getByText("运行时加载 · 示例行 2")).toBeInTheDocument();
       expect(screen.queryByText(/新增一行/)).not.toBeInTheDocument();
     });
+
+    it("renders grouped fixed-row tables in merged-column display mode with group header and group labels", () => {
+      setupCanvas({
+        schema: {
+          id: "Form_grouped_col",
+          version: 2,
+          presentations: {
+            pc: {
+              children: [
+                {
+                  id: "Sub_grouped_col",
+                  type: "subform",
+                  variant: "table",
+                  key: "checks",
+                  label: "分组检查表",
+                  rows: {
+                    mode: "fixed",
+                    item: { key: "item", title: "检查内容" },
+                    rowSource: {
+                      kind: "grouped",
+                      group: {
+                        key: "category",
+                        display: {
+                          kind: "column",
+                          title: "分类",
+                          width: 120
+                        }
+                      },
+                      groups: [
+                        {
+                          value: "basic",
+                          label: "基础项",
+                          dataSource: {
+                            kind: "static",
+                            options: [
+                              { label: "证照齐全", value: "lic" },
+                              { label: "人员在岗", value: "staff" }
+                            ]
+                          }
+                        },
+                        {
+                          value: "safety",
+                          label: "安全项",
+                          dataSource: {
+                            kind: "static",
+                            options: [{ label: "消防通畅", value: "fire" }]
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  template: [
+                    {
+                      id: "Col_1",
+                      type: "textfield",
+                      key: "owner",
+                      label: "责任人"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      });
+
+      expect(screen.getByText("分类")).toBeInTheDocument();
+      expect(screen.getByText("检查内容")).toBeInTheDocument();
+      expect(screen.getByText("基础项")).toBeInTheDocument();
+      expect(screen.getByText("安全项")).toBeInTheDocument();
+      expect(screen.getByText("证照齐全")).toBeInTheDocument();
+      expect(screen.getByText("人员在岗")).toBeInTheDocument();
+      expect(screen.getByText("消防通畅")).toBeInTheDocument();
+      expect(screen.queryByText(/新增一行/)).not.toBeInTheDocument();
+    });
+
+    it("renders grouped fixed-row tables in title-row display mode without a group column header", () => {
+      setupCanvas({
+        schema: {
+          id: "Form_grouped_row",
+          version: 2,
+          presentations: {
+            pc: {
+              children: [
+                {
+                  id: "Sub_grouped_row",
+                  type: "subform",
+                  variant: "table",
+                  key: "checks",
+                  label: "分组检查表",
+                  rows: {
+                    mode: "fixed",
+                    item: { key: "item", title: "检查内容" },
+                    rowSource: {
+                      kind: "grouped",
+                      group: {
+                        key: "category",
+                        display: { kind: "row" }
+                      },
+                      groups: [
+                        {
+                          value: "basic",
+                          label: "基础项",
+                          dataSource: {
+                            kind: "static",
+                            options: [{ label: "证照齐全", value: "lic" }]
+                          }
+                        },
+                        {
+                          value: "safety",
+                          label: "安全项",
+                          dataSource: {
+                            kind: "static",
+                            options: [{ label: "消防通畅", value: "fire" }]
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  template: [
+                    {
+                      id: "Col_1",
+                      type: "textfield",
+                      key: "owner",
+                      label: "责任人"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      });
+
+      expect(screen.queryByText("分组")).not.toBeInTheDocument();
+      expect(screen.getByText("检查内容")).toBeInTheDocument();
+      expect(screen.getByText("基础项")).toBeInTheDocument();
+      expect(screen.getByText("安全项")).toBeInTheDocument();
+      expect(screen.getByText("证照齐全")).toBeInTheDocument();
+      expect(screen.getByText("消防通畅")).toBeInTheDocument();
+    });
+
+    it("renders grouped headings and item chips in stack preview mode", () => {
+      setupCanvas({
+        schema: {
+          id: "Form_grouped_stack",
+          version: 2,
+          presentations: {
+            pc: {
+              children: [
+                {
+                  id: "Sub_grouped_stack",
+                  type: "subform",
+                  variant: "stack",
+                  key: "checks",
+                  label: "分组检查卡",
+                  rows: {
+                    mode: "fixed",
+                    item: { key: "item" },
+                    rowSource: {
+                      kind: "grouped",
+                      group: { key: "group", display: { kind: "column" } },
+                      groups: [
+                        {
+                          value: "basic",
+                          label: "基础项",
+                          dataSource: {
+                            kind: "static",
+                            options: [{ label: "证照齐全", value: "lic" }]
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  template: []
+                }
+              ]
+            }
+          }
+        }
+      });
+
+      expect(screen.getByText("基础项")).toBeInTheDocument();
+      expect(screen.getByText("证照齐全")).toBeInTheDocument();
+      expect(screen.queryByText(/画布仅预览前/)).not.toBeInTheDocument();
+    });
+
+    it("shows the shared truncation note in PC table, PC stack, and mobile canvases when grouped rows exceed the preview cap", () => {
+      const expectedNote = "固定行 · 3 组 · 共 10 项（画布仅预览前 8 项，另有 2 项）";
+
+      // PC stack (自由布局)
+      const stackView = render(
+        <FormEditorStoreProvider
+          initialState={{
+            schema: {
+              id: "Form_overflow_stack",
+              version: 2,
+              presentations: { pc: { children: [makeOverflowGroupedSubform("stack")] } }
+            }
+          }}
+        >
+          <RegistryProvider registries={{ pc: createDefaultRegistry(), mobile: createDefaultMobileRegistry() }}>
+            <DragDropProvider>
+              <Canvas />
+            </DragDropProvider>
+          </RegistryProvider>
+        </FormEditorStoreProvider>
+      );
+
+      expect(screen.getByText(expectedNote)).toBeInTheDocument();
+      expect(screen.getByText("基础项")).toBeInTheDocument();
+      expect(screen.getByText("安全项")).toBeInTheDocument();
+      expect(screen.queryByText("附加项")).not.toBeInTheDocument();
+      stackView.unmount();
+
+      // PC table and Mobile (table degrades to stacked layout on mobile)
+      const storeApi = setupCanvas({
+        schema: {
+          id: "Form_overflow_table_mobile",
+          version: 2,
+          presentations: {
+            pc: { children: [makeOverflowGroupedSubform("table")] },
+            mobile: { children: [makeOverflowGroupedSubform("table")] }
+          }
+        }
+      });
+
+      expect(screen.getByText(expectedNote)).toBeInTheDocument();
+      expect(screen.queryByText("附加项")).not.toBeInTheDocument();
+
+      act(() => {
+        storeApi.getState().setDevice("mobile");
+      });
+
+      expect(screen.getByText(expectedNote)).toBeInTheDocument();
+      expect(screen.getByText("基础项")).toBeInTheDocument();
+      expect(screen.getByText("安全项")).toBeInTheDocument();
+      expect(screen.queryByText("附加项")).not.toBeInTheDocument();
+    });
   });
 });
+
+function makeOverflowGroupedSubform(variant: "stack" | "table"): Block {
+  return {
+    id: `Sub_grouped_overflow_${variant}`,
+    type: "subform",
+    variant,
+    key: "checks",
+    label: "超长分组检查表",
+    rows: {
+      mode: "fixed",
+      item: { key: "item", title: "检查项" },
+      rowSource: {
+        kind: "grouped",
+        group: { key: "group", display: { kind: "column" } },
+        groups: [
+          {
+            value: "basic",
+            label: "基础项",
+            dataSource: {
+              kind: "static",
+              options: [
+                { label: "基础 1", value: "b1" },
+                { label: "基础 2", value: "b2" },
+                { label: "基础 3", value: "b3" },
+                { label: "基础 4", value: "b4" }
+              ]
+            }
+          },
+          {
+            value: "safety",
+            label: "安全项",
+            dataSource: {
+              kind: "static",
+              options: [
+                { label: "安全 1", value: "s1" },
+                { label: "安全 2", value: "s2" },
+                { label: "安全 3", value: "s3" },
+                { label: "安全 4", value: "s4" }
+              ]
+            }
+          },
+          {
+            value: "extra",
+            label: "附加项",
+            dataSource: {
+              kind: "static",
+              options: [
+                { label: "附加 1", value: "e1" },
+                { label: "附加 2", value: "e2" }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    template: [
+      {
+        id: `Col_${variant}`,
+        type: "textfield",
+        key: "result",
+        label: "检查结果"
+      }
+    ]
+  };
+}
 
 function getSurface(): HTMLElement {
   return screen.getByTestId("canvas-surface");

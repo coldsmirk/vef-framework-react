@@ -2218,11 +2218,16 @@ describe("form store", () => {
                 label: "PC 自查表",
                 rows: {
                   mode: "fixed",
-                  itemKey: "item",
-                  headerLabel: "PC 检查项",
-                  headerWidth: 240,
+                  item: {
+                    key: "item",
+                    title: "PC 检查项",
+                    width: 240
+                  },
                   required: true,
-                  source: { kind: "static", options: [{ label: "项1", value: "1" }] }
+                  rowSource: {
+                    kind: "single",
+                    dataSource: { kind: "static", options: [{ label: "项1", value: "1" }] }
+                  }
                 },
                 template: [
                   {
@@ -2246,11 +2251,16 @@ describe("form store", () => {
                 label: "移动端自查",
                 rows: {
                   mode: "fixed",
-                  itemKey: "item",
-                  headerLabel: "移动端检查项",
-                  headerWidth: 150,
+                  item: {
+                    key: "item",
+                    title: "移动端检查项",
+                    width: 150
+                  },
                   required: true,
-                  source: { kind: "static", options: [{ label: "项1", value: "1" }] }
+                  rowSource: {
+                    kind: "single",
+                    dataSource: { kind: "static", options: [{ label: "项1", value: "1" }] }
+                  }
                 },
                 template: [
                   {
@@ -2279,15 +2289,18 @@ describe("form store", () => {
               label: "PC 新标题",
               rows: {
                 ...node.rows,
-                headerLabel: "PC 新行头",
-                headerWidth: 300
+                item: {
+                  ...node.rows.item,
+                  title: "PC 新行头",
+                  width: 300
+                }
               }
             }
           : node
       }));
       expect(api.getState().schema.presentations.mobile).toBe(mobileBeforeDisplayEdit);
 
-      // Editing fixed-row source + itemKey + required syncs to mobile twin while preserving mobile's headerLabel/headerWidth.
+      // Editing fixed-row source + item.key + required syncs to mobile twin while preserving mobile's item.title/item.width.
       const updatedSource = {
         kind: "static" as const,
         options: [
@@ -2303,9 +2316,9 @@ describe("form store", () => {
               ...node,
               rows: {
                 ...node.rows,
-                itemKey: "clause",
+                item: { ...node.rows.item, key: "clause" },
                 required: false,
-                source: updatedSource
+                rowSource: { kind: "single", dataSource: updatedSource }
               }
             }
           : node
@@ -2317,11 +2330,13 @@ describe("form store", () => {
       expect(mobileSub.variant).toBe("stack");
       expect(mobileSub.rows).toEqual({
         mode: "fixed",
-        itemKey: "clause",
-        headerLabel: "移动端检查项",
-        headerWidth: 150,
+        item: {
+          key: "clause",
+          title: "移动端检查项",
+          width: 150
+        },
         required: false,
-        source: updatedSource
+        rowSource: { kind: "single", dataSource: updatedSource }
       });
 
       // Editing a column inside the subform syncs only the same-scope twin column on mobile.
@@ -2347,6 +2362,64 @@ describe("form store", () => {
       const revertedMobileCol = findField(api.getState().schema.presentations.mobile!, "M-Col") as SelectField;
       expect(revertedMobileCol.dataSource).toEqual({ kind: "static", options: [{ label: "合格", value: "ok" }] });
       expect(revertedMobileCol.validate).toBeUndefined();
+    });
+
+    it("rewrites row-scope linkage references on both devices when renaming fixed-row item.key or group.key", () => {
+      const api = setup();
+
+      act(() => api.getState().setSchema({
+        id: "Form_rename_fixed",
+        version: 2,
+        presentations: {
+          pc: { children: [makeGroupedRenameSubform("P-Sub", "P-Col")] },
+          mobile: { children: [makeGroupedRenameSubform("M-Sub", "M-Col")] }
+        }
+      }));
+
+      act(() => api.getState().updateBlock({
+        nodeId: "P-Sub",
+        updater: node => node.type === "subform" && node.rows?.mode === "fixed" && node.rows.rowSource.kind === "grouped"
+          ? {
+              ...node,
+              rows: {
+                ...node.rows,
+                item: { ...node.rows.item, key: "clause" },
+                rowSource: {
+                  ...node.rows.rowSource,
+                  group: { ...node.rows.rowSource.group, key: "category" }
+                }
+              }
+            }
+          : node
+      }));
+
+      const pcCol = findField(api.getState().schema.presentations.pc, "P-Col");
+      const mobileCol = findField(api.getState().schema.presentations.mobile!, "M-Col");
+
+      expect(pcCol?.linkage?.rules?.[0]).toMatchObject({
+        trigger: {
+          kind: "condition",
+          condition: { kind: "leaf", sourceKey: "category" }
+        },
+        actions: [
+          {
+            type: "assign",
+            value: { kind: "reference", path: "$form.clause.value" }
+          }
+        ]
+      });
+      expect(mobileCol?.linkage?.rules?.[0]).toMatchObject({
+        trigger: {
+          kind: "condition",
+          condition: { kind: "leaf", sourceKey: "category" }
+        },
+        actions: [
+          {
+            type: "assign",
+            value: { kind: "reference", path: "$form.clause.value" }
+          }
+        ]
+      });
     });
 
     it("leaves the other device untouched for presentation-only leaf edits and device-only fields", () => {
@@ -2391,3 +2464,55 @@ describe("form store", () => {
     });
   });
 });
+
+function makeGroupedRenameSubform(id: string, colId: string): SubformNode {
+  return {
+    id,
+    type: "subform",
+    variant: "table",
+    key: "checks",
+    rows: {
+      mode: "fixed",
+      item: { key: "item" },
+      rowSource: {
+        kind: "grouped",
+        group: { key: "group", display: { kind: "column" } },
+        groups: [
+          {
+            value: "safety",
+            label: "安全项",
+            dataSource: { kind: "static", options: [{ label: "项1", value: "1" }] }
+          }
+        ]
+      }
+    },
+    template: [
+      {
+        id: colId,
+        type: "textfield",
+        key: "note",
+        linkage: {
+          rules: [
+            {
+              id: `R_${id}`,
+              trigger: {
+                kind: "condition",
+                condition: {
+                  kind: "leaf",
+                  sourceKey: "group",
+                  operator: "notEmpty"
+                }
+              },
+              actions: [
+                {
+                  type: "assign",
+                  value: { kind: "reference", path: "$form.item.value" }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  };
+}

@@ -5,6 +5,9 @@ import type {
   Block,
   ContainerNode,
   DynamicSubformRows,
+  FixedRowColumn,
+  FixedRowGroupDisplay,
+  FixedRowSource,
   FixedSubformRows,
   FlexAlign,
   FlexJustify,
@@ -23,13 +26,16 @@ import { css } from "@emotion/react";
 import { Button, globalCssVars, Input, InputNumber, ScrollArea, Segmented, Select, Switch } from "@vef-framework-react/components";
 import { useState } from "react";
 
+import { assertNever } from "../../engine/assert-never";
 import { createId } from "../../engine/ids";
 import { isKeyedNode, nextUniqueKey, sanitizeKey } from "../../engine/keys";
 import {
   createDefaultFixedSubformRows,
   DEFAULT_DYNAMIC_ADD_LABEL,
-  DEFAULT_FIXED_HEADER_LABEL,
+  DEFAULT_FIXED_GROUP_KEY,
+  DEFAULT_FIXED_GROUP_TITLE,
   DEFAULT_FIXED_ITEM_KEY,
+  DEFAULT_FIXED_ITEM_TITLE,
   getDynamicSubformRows,
   isFixedSubform
 } from "../../engine/schema/subform";
@@ -44,6 +50,7 @@ import { BlockLayoutSection } from "./block-layout-section";
 import { ContainerLinkageSection } from "./entries/linkage/container-linkage-section";
 import { OptionSourceEditor } from "./entries/options-source";
 import { optionSourceHasPayload } from "./entries/options-source/source-mutators";
+import { FixedRowGroupsEditor } from "./fixed-row-groups-editor";
 import { PanelHeader } from "./panel-header";
 import { NodeReferenceScopeProvider } from "./reference-scope";
 import { SwitchConfirm } from "./switch-confirm";
@@ -172,7 +179,7 @@ export function ContainerProperties({
           <BlockLayoutSection node={node} parent={parent} />
           {node.type === "section" ? <SectionEditor section={node} update={update} /> : null}
           {node.type === "tabs" ? <TabsEditor tabs={node} update={update} /> : null}
-          {node.type === "subform" ? <SubformEditor subform={node} update={update} /> : null}
+          {node.type === "subform" ? <SubformEditor key={node.id} subform={node} update={update} /> : null}
           {node.type === "flex" ? <FlexEditor flex={node} update={update} /> : null}
           {node.type === "grid" ? <GridEditor grid={node} update={update} /> : null}
 
@@ -301,6 +308,16 @@ const SUBFORM_ROW_MODE_OPTIONS: Array<{ label: string; value: SubformRows["mode"
   { label: "固定行", value: "fixed" }
 ];
 
+const FIXED_ROW_SOURCE_OPTIONS: Array<{ label: string; value: FixedRowSource["kind"] }> = [
+  { label: "单一数据源", value: "single" },
+  { label: "分组", value: "grouped" }
+];
+
+const FIXED_GROUP_DISPLAY_OPTIONS: Array<{ label: string; value: FixedRowGroupDisplay["kind"] }> = [
+  { label: "合并分组列", value: "column" },
+  { label: "分组标题行", value: "row" }
+];
+
 const EMPTY_DATA_SOURCES: FormDataSource[] = [];
 
 const switchRowCss = css({
@@ -321,6 +338,29 @@ function collectSubformTemplateKeys(template: Block[]): Set<string> {
   return used;
 }
 
+function fixedRowsHasPayload(rows: FixedSubformRows): boolean {
+  switch (rows.rowSource.kind) {
+    case "single": {
+      return optionSourceHasPayload(rows.rowSource.dataSource);
+    }
+
+    case "grouped": {
+      return rows.rowSource.groups.length > 1
+        || rows.rowSource.groups.some(group => optionSourceHasPayload(group.dataSource));
+    }
+
+    default: {
+      return assertNever(rows.rowSource);
+    }
+  }
+}
+
+function parsePositiveWidth(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) && value > 0
+    ? Math.floor(value)
+    : undefined;
+}
+
 function SubformEditor({ subform, update }: { subform: SubformNode; update: Update }): ReactElement {
   // The `table` layout is a PC-only concept — mobile renders every subform as a
   // free-layout stack (the runtime degrades `table` to stack there). So mobile
@@ -329,9 +369,11 @@ function SubformEditor({ subform, update }: { subform: SubformNode; update: Upda
   const showLayout = useFormEditorStore(state => state.device) === "pc";
   const dataSources = useFormEditorStore(state => state.schema.dataSources ?? EMPTY_DATA_SOURCES);
   const fixed = isFixedSubform(subform) ? subform.rows : undefined;
+  const grouped = fixed?.rowSource.kind === "grouped" ? fixed.rowSource : undefined;
   const dynamic = getDynamicSubformRows(subform);
   const rowMode: SubformRows["mode"] = fixed ? "fixed" : "dynamic";
   const [itemKeyDraft, setItemKeyDraft] = useState<string | null>(null);
+  const [groupKeyDraft, setGroupKeyDraft] = useState<string | null>(null);
 
   const patchLabel = (label: string): void => {
     update(node => node.type === "subform" ? { ...node, label } : node, "label");
@@ -373,9 +415,47 @@ function SubformEditor({ subform, update }: { subform: SubformNode; update: Upda
     }, coalesceKey);
   };
 
+  const patchFixedItem = (next: Partial<FixedRowColumn>, coalesceKey?: string): void => {
+    update(node => {
+      if (node.type !== "subform" || !isFixedSubform(node)) {
+        return node;
+      }
+
+      return {
+        ...node,
+        rows: {
+          ...node.rows,
+          item: {
+            ...node.rows.item,
+            ...next
+          }
+        }
+      };
+    }, coalesceKey);
+  };
+
+  const patchGrouped = (
+    updater: (current: Extract<FixedRowSource, { kind: "grouped" }>) => Extract<FixedRowSource, { kind: "grouped" }>,
+    coalesceKey?: string
+  ): void => {
+    update(node => {
+      if (node.type !== "subform" || !isFixedSubform(node) || node.rows.rowSource.kind !== "grouped") {
+        return node;
+      }
+
+      return {
+        ...node,
+        rows: {
+          ...node.rows,
+          rowSource: updater(node.rows.rowSource)
+        }
+      };
+    }, coalesceKey);
+  };
+
   const modeSwitch = useConfirmableKindSwitch<SubformRows["mode"]>({
     current: rowMode,
-    needsConfirm: fixed !== undefined && optionSourceHasPayload(fixed.source),
+    needsConfirm: fixed !== undefined && fixedRowsHasPayload(fixed),
     commit: nextMode => {
       update(node => {
         if (node.type !== "subform") {
@@ -403,22 +483,130 @@ function SubformEditor({ subform, update }: { subform: SubformNode; update: Upda
     }
   });
 
+  const rowSourceSwitch = useConfirmableKindSwitch<FixedRowSource["kind"]>({
+    current: fixed?.rowSource.kind ?? "single",
+    needsConfirm: grouped !== undefined && grouped.groups.length > 1,
+    commit: nextKind => {
+      update(node => {
+        if (node.type !== "subform" || !isFixedSubform(node)) {
+          return node;
+        }
+
+        if (nextKind === "grouped" && node.rows.rowSource.kind === "single") {
+          const occupied = collectSubformTemplateKeys(node.template);
+
+          occupied.add(node.rows.item.key);
+
+          const groupKey = nextUniqueKey(occupied, DEFAULT_FIXED_GROUP_KEY);
+
+          return {
+            ...node,
+            rows: {
+              ...node.rows,
+              rowSource: {
+                kind: "grouped",
+                group: {
+                  key: groupKey,
+                  display: { kind: "column" }
+                },
+                groups: [
+                  {
+                    value: "group1",
+                    label: "分组 1",
+                    dataSource: node.rows.rowSource.dataSource
+                  }
+                ]
+              }
+            }
+          };
+        }
+
+        if (nextKind === "single" && node.rows.rowSource.kind === "grouped") {
+          const firstDataSource = node.rows.rowSource.groups[0]?.dataSource ?? { kind: "static", options: [] };
+
+          return {
+            ...node,
+            rows: {
+              ...node.rows,
+              rowSource: {
+                kind: "single",
+                dataSource: firstDataSource
+              }
+            }
+          };
+        }
+
+        return node;
+      });
+    }
+  });
+
   const commitItemKey = (): void => {
     if (itemKeyDraft === null || !fixed) {
       return;
     }
 
-    const sanitized = sanitizeKey(itemKeyDraft);
-    const templateKeys = collectSubformTemplateKeys(subform.template);
-    const nextKey = sanitized.length > 0
-      ? templateKeys.has(sanitized) ? nextUniqueKey(templateKeys, sanitized) : sanitized
-      : fixed.itemKey;
+    const sanitized = sanitizeKey(itemKeyDraft.trim());
+    const occupied = collectSubformTemplateKeys(subform.template);
 
-    if (nextKey !== fixed.itemKey) {
-      patchFixed({ itemKey: nextKey });
+    if (fixed.rowSource.kind === "grouped") {
+      occupied.add(fixed.rowSource.group.key);
+    }
+
+    const nextKey = sanitized.length > 0
+      ? occupied.has(sanitized) ? nextUniqueKey(occupied, sanitized) : sanitized
+      : fixed.item.key;
+
+    if (nextKey !== fixed.item.key) {
+      patchFixedItem({ key: nextKey });
     }
 
     setItemKeyDraft(null);
+  };
+
+  const commitGroupKey = (): void => {
+    if (groupKeyDraft === null || !fixed || !grouped) {
+      return;
+    }
+
+    const sanitized = sanitizeKey(groupKeyDraft.trim());
+    const occupied = collectSubformTemplateKeys(subform.template);
+
+    occupied.add(fixed.item.key);
+
+    const nextKey = sanitized.length > 0
+      ? occupied.has(sanitized) ? nextUniqueKey(occupied, sanitized) : sanitized
+      : grouped.group.key;
+
+    if (nextKey !== grouped.group.key) {
+      patchGrouped(current => {
+        return {
+          ...current,
+          group: {
+            ...current.group,
+            key: nextKey
+          }
+        };
+      });
+    }
+
+    setGroupKeyDraft(null);
+  };
+
+  const setGroupDisplayKind = (kind: FixedRowGroupDisplay["kind"]): void => {
+    patchGrouped(current => {
+      if (current.group.display.kind === kind) {
+        return current;
+      }
+
+      return {
+        ...current,
+        group: {
+          ...current.group,
+          display: kind === "column" ? { kind: "column" } : { kind: "row" }
+        }
+      };
+    });
   };
 
   const setVariant = (variant: SubformNode["variant"]): void => {
@@ -519,50 +707,44 @@ function SubformEditor({ subform, update }: { subform: SubformNode; update: Upda
         ? (
             <>
               <div css={fieldCss}>
-                <span css={labelCss}>行头列标题</span>
+                <span css={labelCss}>项目列标题</span>
 
                 <Input
-                  placeholder={DEFAULT_FIXED_HEADER_LABEL}
-                  value={fixed.headerLabel ?? ""}
-                  onChange={event => patchFixed({ headerLabel: event.target.value }, "headerLabel")}
+                  placeholder={DEFAULT_FIXED_ITEM_TITLE}
+                  value={fixed.item.title ?? ""}
+                  onChange={event => patchFixedItem({ title: event.target.value.length > 0 ? event.target.value : undefined }, "itemTitle")}
                 />
               </div>
 
               {showLayout && subform.variant === "table"
                 ? (
                     <div css={fieldCss}>
-                      <span css={labelCss}>行头列宽 (px)</span>
+                      <span css={labelCss}>项目列宽 (px)</span>
 
                       <InputNumber
                         min={60}
                         placeholder="自动"
                         style={numberInputStyle}
-                        value={fixed.headerWidth}
-                        onChange={value => {
-                          const nextWidth = typeof value === "number" && Number.isFinite(value) && value > 0
-                            ? Math.floor(value)
-                            : undefined;
-
-                          patchFixed({ headerWidth: nextWidth }, "headerWidth");
-                        }}
+                        value={fixed.item.width}
+                        onChange={value => patchFixedItem({ width: parsePositiveWidth(value) }, "itemWidth")}
                       />
                     </div>
                   )
                 : null}
 
               <div css={fieldCss}>
-                <span css={labelCss}>行项目 Key (itemKey)</span>
+                <span css={labelCss}>项目字段键</span>
 
                 <Input
                   placeholder={DEFAULT_FIXED_ITEM_KEY}
-                  value={itemKeyDraft ?? fixed.itemKey}
+                  value={itemKeyDraft ?? fixed.item.key}
                   onBlur={commitItemKey}
                   onChange={event => setItemKeyDraft(event.target.value)}
-                  onFocus={() => setItemKeyDraft(fixed.itemKey)}
+                  onFocus={() => setItemKeyDraft(fixed.item.key)}
                   onPressEnter={commitItemKey}
                 />
 
-                <span css={hintCss}>每行存储 &#123; value, label &#125; 快照的键名，不能与模板列键名重复</span>
+                <span css={hintCss}>每行存储 &#123; value, label &#125; 项目快照的键名，不能与模板列或分组字段键重复</span>
               </div>
 
               <div css={[fieldCss, switchRowCss]}>
@@ -570,16 +752,143 @@ function SubformEditor({ subform, update }: { subform: SubformNode; update: Upda
                 <Switch checked={fixed.required ?? false} onChange={required => patchFixed({ required })} />
               </div>
 
-              <NodeReferenceScopeProvider nodeId={subform.id}>
-                <OptionSourceEditor
-                  allowBulkPaste
-                  confirmTitle="切换行项目来源将丢弃当前配置"
-                  dataSources={dataSources}
-                  label="行项目来源"
-                  source={fixed.source}
-                  onChange={source => patchFixed({ source })}
-                />
-              </NodeReferenceScopeProvider>
+              <div css={fieldCss}>
+                <span css={labelCss}>行来源</span>
+
+                <SwitchConfirm
+                  open={rowSourceSwitch.pendingKind !== null}
+                  title="切换为单一数据源将只保留第一组的配置，其余分组会丢弃"
+                  onCancel={rowSourceSwitch.cancel}
+                  onConfirm={rowSourceSwitch.confirm}
+                >
+                  <Segmented
+                    block
+                    options={FIXED_ROW_SOURCE_OPTIONS}
+                    value={fixed.rowSource.kind}
+                    onChange={value => {
+                      if (value === "single" || value === "grouped") {
+                        rowSourceSwitch.requestKind(value);
+                      }
+                    }}
+                  />
+                </SwitchConfirm>
+              </div>
+
+              {fixed.rowSource.kind === "grouped"
+                ? (
+                    <>
+                      <div css={fieldCss}>
+                        <span css={labelCss}>分组字段键</span>
+
+                        <Input
+                          placeholder={DEFAULT_FIXED_GROUP_KEY}
+                          value={groupKeyDraft ?? fixed.rowSource.group.key}
+                          onBlur={commitGroupKey}
+                          onChange={event => setGroupKeyDraft(event.target.value)}
+                          onFocus={() => setGroupKeyDraft(fixed.rowSource.kind === "grouped" ? fixed.rowSource.group.key : "")}
+                          onPressEnter={commitGroupKey}
+                        />
+
+                        <span css={hintCss}>每行存储 &#123; value, label &#125; 分组快照的键名，不能与模板列或项目字段键重复</span>
+                      </div>
+
+                      {showLayout && subform.variant === "table"
+                        ? (
+                            <>
+                              <div css={fieldCss}>
+                                <span css={labelCss}>分组展示</span>
+
+                                <Segmented
+                                  block
+                                  options={FIXED_GROUP_DISPLAY_OPTIONS}
+                                  value={fixed.rowSource.group.display.kind}
+                                  onChange={value => {
+                                    if (value === "column" || value === "row") {
+                                      setGroupDisplayKind(value);
+                                    }
+                                  }}
+                                />
+                              </div>
+
+                              {fixed.rowSource.group.display.kind === "column"
+                                ? (
+                                    <>
+                                      <div css={fieldCss}>
+                                        <span css={labelCss}>分组列标题</span>
+
+                                        <Input
+                                          placeholder={DEFAULT_FIXED_GROUP_TITLE}
+                                          value={fixed.rowSource.group.display.title ?? ""}
+                                          onChange={event => {
+                                            const title = event.target.value.length > 0 ? event.target.value : undefined;
+
+                                            patchGrouped(current => current.group.display.kind === "column"
+                                              ? {
+                                                  ...current,
+                                                  group: {
+                                                    ...current.group,
+                                                    display: { ...current.group.display, title }
+                                                  }
+                                                }
+                                              : current, "groupTitle");
+                                          }}
+                                        />
+                                      </div>
+
+                                      <div css={fieldCss}>
+                                        <span css={labelCss}>分组列宽 (px)</span>
+
+                                        <InputNumber
+                                          min={60}
+                                          placeholder="自动"
+                                          style={numberInputStyle}
+                                          value={fixed.rowSource.group.display.width}
+                                          onChange={value => {
+                                            const width = parsePositiveWidth(value);
+
+                                            patchGrouped(current => current.group.display.kind === "column"
+                                              ? {
+                                                  ...current,
+                                                  group: {
+                                                    ...current.group,
+                                                    display: { ...current.group.display, width }
+                                                  }
+                                                }
+                                              : current, "groupWidth");
+                                          }}
+                                        />
+                                      </div>
+                                    </>
+                                  )
+                                : null}
+                            </>
+                          )
+                        : null}
+
+                      <NodeReferenceScopeProvider nodeId={subform.id}>
+                        <FixedRowGroupsEditor
+                          key={subform.id}
+                          dataSources={dataSources}
+                          groups={fixed.rowSource.groups}
+                          onChange={(groups, coalesceKey) => patchGrouped(current => {
+                            return { ...current, groups };
+                          }, coalesceKey)}
+                        />
+                      </NodeReferenceScopeProvider>
+                    </>
+                  )
+                : (
+                    <NodeReferenceScopeProvider nodeId={subform.id}>
+                      <OptionSourceEditor
+                        allowBulkPaste
+                        confirmTitle="切换行项目来源将丢弃当前配置"
+                        dataSources={dataSources}
+                        label="行项目来源"
+                        source={fixed.rowSource.dataSource}
+                        onChange={dataSource => patchFixed({ rowSource: { kind: "single", dataSource } })}
+                      />
+                    </NodeReferenceScopeProvider>
+                  )}
             </>
           )
         : (

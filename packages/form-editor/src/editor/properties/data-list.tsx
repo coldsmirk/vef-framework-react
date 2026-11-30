@@ -241,6 +241,17 @@ export const dataListWarningCss = css({
   color: globalCssVars.colorWarningText
 });
 
+export const dataListWarningIconCss = css({
+  display: "inline-flex",
+  flexShrink: 0,
+  color: globalCssVars.colorWarningText,
+
+  "& > svg": {
+    width: 12,
+    height: 12
+  }
+});
+
 export const dataListMetaDotCss = css({
   flexShrink: 0,
   color: globalCssVars.colorTextQuaternary

@@ -153,11 +153,38 @@ function mapOptionSourceDynamicValues(
   return nextRequest === source.request ? source : { ...source, request: nextRequest };
 }
 
+function mapFixedRowSourceOptionSources(
+  rowSource: Extract<Extract<Block, { type: "subform" }>["rows"], { mode: "fixed" }>["rowSource"],
+  mapper: (source: FieldOptionSource) => FieldOptionSource
+): Extract<Extract<Block, { type: "subform" }>["rows"], { mode: "fixed" }>["rowSource"] {
+  switch (rowSource.kind) {
+    case "single": {
+      const nextSource = mapper(rowSource.dataSource);
+
+      return nextSource === rowSource.dataSource ? rowSource : { ...rowSource, dataSource: nextSource };
+    }
+
+    case "grouped": {
+      const nextGroups = mapPreservingIdentity(rowSource.groups, group => {
+        const nextSource = mapper(group.dataSource);
+
+        return nextSource === group.dataSource ? group : { ...group, dataSource: nextSource };
+      });
+
+      return nextGroups === rowSource.groups ? rowSource : { ...rowSource, groups: nextGroups };
+    }
+
+    default: {
+      return assertNever(rowSource);
+    }
+  }
+}
+
 /**
  * Rewrite every `DynamicValue` entry on a node's inline remote option source
- * (leaf `dataSource` or fixed-row subform `rows.source`), preserving identity
- * when nothing changed. Shared by reference reconciliation and clone/move key
- * remapping (`edit-ops.ts`).
+ * (leaf `dataSource` or fixed-row subform `rows.rowSource`), preserving
+ * identity when nothing changed. Shared by reference reconciliation and
+ * clone/move key remapping (`edit-ops.ts`).
  */
 export function mapNodeOptionSourceDynamicValues(
   node: Block,
@@ -176,11 +203,14 @@ export function mapNodeOptionSourceDynamicValues(
   }
 
   if (node.type === "subform" && node.rows?.mode === "fixed") {
-    const nextSource = mapOptionSourceDynamicValues(node.rows.source, mapper);
+    const nextRowSource = mapFixedRowSourceOptionSources(
+      node.rows.rowSource,
+      source => mapOptionSourceDynamicValues(source, mapper) ?? source
+    );
 
-    return nextSource === node.rows.source || nextSource === undefined
+    return nextRowSource === node.rows.rowSource
       ? node
-      : { ...node, rows: { ...node.rows, source: nextSource } };
+      : { ...node, rows: { ...node.rows, rowSource: nextRowSource } };
   }
 
   return node;
@@ -800,19 +830,23 @@ export function pruneDataSourceReferences(schema: FormSchema, dataSourceId: stri
 
       if (isLeafField(result)) {
         result = pruneFieldDataSource(result, dataSourceId);
-      } else if (
-        result.type === "subform"
-        && result.rows?.mode === "fixed"
-        && result.rows.source.kind === "ref"
-        && result.rows.source.dataSourceId === dataSourceId
-      ) {
-        result = {
-          ...result,
-          rows: {
-            ...result.rows,
-            source: { kind: "ref", dataSourceId: "" }
-          }
-        };
+      } else if (result.type === "subform" && result.rows?.mode === "fixed") {
+        const nextRowSource = mapFixedRowSourceOptionSources(
+          result.rows.rowSource,
+          source => source.kind === "ref" && source.dataSourceId === dataSourceId
+            ? { kind: "ref", dataSourceId: "" }
+            : source
+        );
+
+        if (nextRowSource !== result.rows.rowSource) {
+          result = {
+            ...result,
+            rows: {
+              ...result.rows,
+              rowSource: nextRowSource
+            }
+          };
+        }
       }
 
       if (result.linkage !== undefined) {

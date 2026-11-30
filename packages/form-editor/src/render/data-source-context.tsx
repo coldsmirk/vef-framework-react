@@ -13,6 +13,7 @@ import type {
 
 import { createContext, use, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { assertNever } from "../engine/assert-never";
 import { resolveRequestParams } from "../engine/data-source-params";
 import { resolveActionValue } from "../engine/linkage";
 import { walkOwnPath } from "../engine/linkage/scope";
@@ -386,6 +387,11 @@ export function mapRemoteResponseToOptions(raw: unknown, mapping?: RemoteOptionM
 
 const STATIC_RESULT = { loading: false, error: false } as const;
 const NO_OPTIONS: FieldOption[] = [];
+const PENDING_REMOTE_RESULT: FieldOptionsResult = Object.freeze({
+  options: NO_OPTIONS,
+  loading: true,
+  error: false
+});
 
 /**
  * A field's resolved options plus the remote-fetch status flags.
@@ -399,6 +405,128 @@ export interface FieldOptionsResult {
    * failure however it sees fit.
    */
   error: boolean;
+}
+
+interface SubscribeRemoteOptionsArgs {
+  cache: Map<string, FieldOption[]>;
+  cacheKey: string;
+  inflight: Map<string, InflightEntry>;
+  mapping: RemoteOptionMapping | undefined;
+  refreshId: string | undefined;
+  request: ResolvedDataSourceRequest;
+  requestFn: NonNullable<FormServices["request"]>;
+  onResolve: (options: FieldOption[]) => void;
+  onReject: () => void;
+}
+
+/**
+ * Subscribe to a concrete remote option fetch, sharing the provider's cache and
+ * in-flight deduplication table across `useFieldOptions` and
+ * `useFieldOptionsList`. Returns an unsubscribe cleanup that aborts the shared
+ * request only when the last active consumer leaves.
+ */
+function subscribeRemoteOptions(args: SubscribeRemoteOptionsArgs): () => void {
+  const {
+    cache,
+    cacheKey,
+    inflight,
+    mapping,
+    onReject,
+    onResolve,
+    refreshId,
+    request,
+    requestFn
+  } = args;
+
+  let cancelled = false;
+  let entry = inflight.get(cacheKey);
+
+  if (entry) {
+    entry.subscribers += 1;
+  } else {
+    const controller = new AbortController();
+
+    // Guard against synchronous throws and non-Promise returns from a host
+    // `request` service so they converge into this source's `error` state
+    // instead of crashing the enclosing React tree inside `useEffect`.
+    const invokeRequest = (): Promise<unknown> => {
+      try {
+        const result: unknown = requestFn(request, { signal: controller.signal });
+
+        if (
+          result === null
+          || (typeof result !== "object" && typeof result !== "function")
+          || typeof (result as PromiseLike<unknown>).then !== "function"
+        ) {
+          return Promise.reject(new TypeError("FormServices.request must return a Promise"));
+        }
+
+        return Promise.resolve(result);
+      } catch (error: unknown) {
+        return Promise.reject(error);
+      }
+    };
+
+    const promise = invokeRequest()
+      .then(raw => {
+        const options = mapRemoteResponseToOptions(raw, mapping);
+
+        if (!controller.signal.aborted) {
+          cache.set(cacheKey, options);
+        }
+
+        return options;
+      })
+      .catch((error: unknown) => {
+        // Dev-visible signal logged once per failed request (not once per
+        // waiting cell): a silently empty select after a request failure is
+        // otherwise indistinguishable from a legitimately empty source.
+        if (!controller.signal.aborted) {
+          console.warn(
+            `[form-editor] data source "${refreshId ?? "(inline remote)"}" failed to resolve:`,
+            error
+          );
+        }
+
+        throw error;
+      })
+      .finally(() => {
+        if (inflight.get(cacheKey) === entry) {
+          inflight.delete(cacheKey);
+        }
+      });
+
+    entry = {
+      promise,
+      controller,
+      subscribers: 1
+    };
+    inflight.set(cacheKey, entry);
+  }
+
+  const subscribedEntry = entry;
+
+  subscribedEntry.promise
+    .then(options => {
+      if (!cancelled) {
+        onResolve(options);
+      }
+    })
+    .catch(() => {
+      if (!cancelled) {
+        onReject();
+      }
+    });
+
+  return () => {
+    cancelled = true;
+    subscribedEntry.subscribers -= 1;
+
+    if (subscribedEntry.subscribers <= 0 && inflight.get(cacheKey) === subscribedEntry) {
+      inflight.delete(cacheKey);
+      subscribedEntry.controller.abort();
+    }
+  };
 }
 
 /**
@@ -499,7 +627,6 @@ export function useFieldOptions(source: FieldOptionSource | undefined): FieldOpt
       return;
     }
 
-    let cancelled = false;
     setRemote(prev => {
       return {
         options: prev.options,
@@ -508,106 +635,27 @@ export function useFieldOptions(source: FieldOptionSource | undefined): FieldOpt
       };
     });
 
-    let entry = inflight.get(cacheKey);
-
-    if (entry) {
-      entry.subscribers += 1;
-    } else {
-      const controller = new AbortController();
-
-      // Guard against synchronous throws and non-Promise returns from a host
-      // `request` service so they converge into this source's `error` state
-      // instead of crashing the enclosing React tree inside `useEffect`.
-      const invokeRequest = (): Promise<unknown> => {
-        try {
-          const result: unknown = requestFn(currentRequest, { signal: controller.signal });
-
-          if (
-            result === null
-            || (typeof result !== "object" && typeof result !== "function")
-            || typeof (result as PromiseLike<unknown>).then !== "function"
-          ) {
-            return Promise.reject(new TypeError("FormServices.request must return a Promise"));
-          }
-
-          return Promise.resolve(result);
-        } catch (error: unknown) {
-          return Promise.reject(error);
-        }
-      };
-
-      const promise = invokeRequest()
-        .then(raw => {
-          const options = mapRemoteResponseToOptions(raw, mapping);
-
-          if (!controller.signal.aborted) {
-            cache.set(cacheKey, options);
-          }
-
-          return options;
-        })
-        .catch((error: unknown) => {
-          // Dev-visible signal logged once per failed request (not once per
-          // waiting cell): a silently empty select after a request failure is
-          // otherwise indistinguishable from a legitimately empty source.
-          if (!controller.signal.aborted) {
-            console.warn(
-              `[form-editor] data source "${refreshId ?? "(inline remote)"}" failed to resolve:`,
-              error
-            );
-          }
-
-          throw error;
-        })
-        .finally(() => {
-          if (inflight.get(cacheKey) === entry) {
-            inflight.delete(cacheKey);
-          }
-        });
-
-      entry = {
-        promise,
-        controller,
-        subscribers: 1
-      };
-      inflight.set(cacheKey, entry);
-    }
-
-    const subscribedEntry = entry;
-
-    subscribedEntry.promise
-      .then(options => {
-        if (!cancelled) {
-          setRemote({
-            options,
-            loading: false,
-            error: false
-          });
-        }
+    return subscribeRemoteOptions({
+      cache,
+      cacheKey,
+      inflight,
+      mapping,
+      refreshId,
+      request: currentRequest,
+      requestFn,
+      onResolve: options => setRemote({
+        options,
+        loading: false,
+        error: false
+      }),
+      onReject: () => setRemote(prev => {
+        return {
+          options: prev.options,
+          loading: false,
+          error: true
+        };
       })
-      .catch(() => {
-        if (cancelled) {
-          return;
-        }
-
-        setRemote(prev => {
-          return {
-            options: prev.options,
-            loading: false,
-            error: true
-          };
-        });
-      });
-
-    return () => {
-      cancelled = true;
-      subscribedEntry.subscribers -= 1;
-
-      if (subscribedEntry.subscribers <= 0 && inflight.get(cacheKey) === subscribedEntry) {
-        inflight.delete(cacheKey);
-        subscribedEntry.controller.abort();
-      }
-    };
+    });
     // `resolved` is deliberately absent: its mapping and refresh id are both
     // folded into `cacheKey`, and including the object would reintroduce the
     // per-render identity churn this fix removes.
@@ -630,6 +678,197 @@ export function useFieldOptions(source: FieldOptionSource | undefined): FieldOpt
       return remote;
     }
   }
+}
+
+type PreparedOptionSource
+  = | { kind: "static"; options: FieldOption[] }
+    | { kind: "codeSet"; codeSet: string }
+    | {
+      kind: "remote";
+      cacheKey: string;
+      mapping: RemoteOptionMapping | undefined;
+      refreshId: string | undefined;
+      request: ResolvedDataSourceRequest;
+    };
+
+/**
+ * Resolve a variable-length list of {@link FieldOptionSource}s independently
+ * through the same `DataSourceContext`, `CodeSetProvider`, bound-parameter
+ * evaluator, cache, and in-flight deduplication as {@link useFieldOptions}.
+ * Used by fixed-row subforms so grouped tables can resolve each group's source
+ * (with per-group bound-parameter re-fetch) under a fixed hook count.
+ */
+export function useFieldOptionsList(sources: readonly FieldOptionSource[]): FieldOptionsResult[] {
+  const {
+    cache,
+    dataSources,
+    inflight,
+    request: requestFn,
+    versions
+  } = use(DataSourceContext);
+  const codeSets = useCodeSetState();
+  const paramScope = useDataSourceParamScope();
+
+  const prepared = useMemo<PreparedOptionSource[]>(() => {
+    const evaluator = paramEvaluatorFor(paramScope);
+
+    return sources.map(source => {
+      const resolved = resolveSource(source, dataSources);
+
+      if (resolved.kind === "static") {
+        return { kind: "static", options: resolved.options };
+      }
+
+      if (resolved.kind === "codeSet") {
+        return { kind: "codeSet", codeSet: resolved.codeSet };
+      }
+
+      const concrete = resolveRequestParams(resolved.request, evaluator);
+      const refreshVersion = resolved.refreshId === undefined ? 0 : versions[resolved.refreshId] ?? 0;
+
+      return {
+        kind: "remote",
+        cacheKey: buildOptionCacheKey(refreshVersion, concrete, resolved.mapping),
+        mapping: resolved.mapping,
+        refreshId: resolved.refreshId,
+        request: concrete
+      };
+    });
+  }, [dataSources, paramScope, sources, versions]);
+
+  const remoteEntries = useMemo(() => {
+    const unique = new Map<string, Extract<PreparedOptionSource, { kind: "remote" }>>();
+
+    for (const entry of prepared) {
+      if (entry.kind === "remote" && !unique.has(entry.cacheKey)) {
+        unique.set(entry.cacheKey, entry);
+      }
+    }
+
+    return unique.values().toArray();
+  }, [prepared]);
+
+  const remoteKeySignature = remoteEntries.map(entry => entry.cacheKey).join("\u{1}");
+  const remoteEntriesRef = useRef(remoteEntries);
+  remoteEntriesRef.current = remoteEntries;
+
+  const [remoteStates, setRemoteStates] = useState<ReadonlyMap<string, FieldOptionsResult>>(() => new Map());
+
+  useEffect(() => {
+    const activeEntries = remoteEntriesRef.current;
+
+    if (activeEntries.length === 0 || requestFn === undefined) {
+      return;
+    }
+
+    const activeKeys = new Set(activeEntries.map(entry => entry.cacheKey));
+
+    // Drop settled states for cache keys no longer referenced by any source.
+    setRemoteStates(prev => {
+      let changed = false;
+
+      for (const key of prev.keys()) {
+        if (!activeKeys.has(key)) {
+          changed = true;
+          break;
+        }
+      }
+
+      if (!changed) {
+        return prev;
+      }
+
+      const next = new Map<string, FieldOptionsResult>();
+
+      for (const [key, value] of prev) {
+        if (activeKeys.has(key)) {
+          next.set(key, value);
+        }
+      }
+
+      return next;
+    });
+
+    const unsubscribes: Array<() => void> = [];
+
+    for (const entry of activeEntries) {
+      if (cache.has(entry.cacheKey)) {
+        continue;
+      }
+
+      unsubscribes.push(subscribeRemoteOptions({
+        cache,
+        cacheKey: entry.cacheKey,
+        inflight,
+        mapping: entry.mapping,
+        refreshId: entry.refreshId,
+        request: entry.request,
+        requestFn,
+        onResolve: options => setRemoteStates(prev => {
+          const next = new Map(prev);
+
+          next.set(entry.cacheKey, {
+            options,
+            loading: false,
+            error: false
+          });
+
+          return next;
+        }),
+        onReject: () => setRemoteStates(prev => {
+          const next = new Map(prev);
+
+          next.set(entry.cacheKey, {
+            options: NO_OPTIONS,
+            loading: false,
+            error: true
+          });
+
+          return next;
+        })
+      }));
+    }
+
+    return () => {
+      for (const unsubscribe of unsubscribes) {
+        unsubscribe();
+      }
+    };
+  }, [cache, inflight, remoteKeySignature, requestFn]);
+
+  return useMemo(() => prepared.map(entry => {
+    switch (entry.kind) {
+      case "static": {
+        return { options: entry.options, ...STATIC_RESULT };
+      }
+
+      case "codeSet": {
+        return {
+          options: codeSets.options?.[entry.codeSet] ?? NO_OPTIONS,
+          loading: codeSets.loading,
+          error: codeSets.error
+        };
+      }
+
+      case "remote": {
+        if (requestFn === undefined) {
+          return { options: NO_OPTIONS, ...STATIC_RESULT };
+        }
+
+        const cached = cache.get(entry.cacheKey);
+
+        if (cached !== undefined) {
+          return { options: cached, ...STATIC_RESULT };
+        }
+
+        return remoteStates.get(entry.cacheKey) ?? PENDING_REMOTE_RESULT;
+      }
+
+      default: {
+        return assertNever(entry);
+      }
+    }
+  }), [cache, codeSets.error, codeSets.loading, codeSets.options, prepared, remoteStates, requestFn]);
 }
 
 /**

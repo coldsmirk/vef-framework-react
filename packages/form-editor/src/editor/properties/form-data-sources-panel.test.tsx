@@ -222,8 +222,11 @@ describe("form data sources panel", () => {
                     label: "矩阵明细",
                     rows: {
                       mode: "fixed",
-                      itemKey: "item",
-                      source: { kind: "ref", dataSourceId: "ds1" }
+                      item: { key: "item" },
+                      rowSource: {
+                        kind: "single",
+                        dataSource: { kind: "ref", dataSourceId: "ds1" }
+                      }
                     },
                     template: [
                       {

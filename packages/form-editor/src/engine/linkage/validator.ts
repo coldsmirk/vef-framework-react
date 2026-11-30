@@ -18,6 +18,7 @@ import type { ValidationIssue } from "../validation";
 
 import { assertNever } from "../assert-never";
 import { isKeyedNode } from "../keys";
+import { isFixedSubform } from "../schema/subform";
 import { isLeafField, walkNodes } from "../schema/walk";
 import { createIssue, isRecord, isValidIdentifier, validateRemoteRequest } from "../validation";
 import {
@@ -161,6 +162,30 @@ export function validateLinkageSchema(layer: PresentationLayer, formLinkage?: Fi
     const scopeMap = keyedByScope.get(key) ?? new Map<string, KeyedNodeUnion>();
     scopeMap.set(node.key, node);
     keyedByScope.set(key, scopeMap);
+
+    // Fixed-row snapshot cells (`item.key` and, in grouped mode, `group.key`)
+    // exist on every row record at runtime: expose them as readable,
+    // non-writable entries in the subform's inner scope so row-scope linkage
+    // can inspect `$form.<itemKey>.value` / `$form.<groupKey>.value` without
+    // warning while `set_fields` still rejects writing to them.
+    if (node.type === "subform" && isFixedSubform(node)) {
+      const innerKey = scopeId([...scope, node.key]);
+      const innerMap = keyedByScope.get(innerKey) ?? new Map<string, KeyedNodeUnion>();
+
+      if (node.rows.item.key.length > 0 && !innerMap.has(node.rows.item.key)) {
+        innerMap.set(node.rows.item.key, node);
+      }
+
+      if (
+        node.rows.rowSource.kind === "grouped"
+        && node.rows.rowSource.group.key.length > 0
+        && !innerMap.has(node.rows.rowSource.group.key)
+      ) {
+        innerMap.set(node.rows.rowSource.group.key, node);
+      }
+
+      keyedByScope.set(innerKey, innerMap);
+    }
   });
 
   const edges = new Map<string, Set<string>>();

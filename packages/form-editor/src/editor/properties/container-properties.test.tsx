@@ -151,8 +151,11 @@ describe("ContainerProperties", () => {
       variant: "table",
       rows: {
         mode: "fixed",
-        itemKey: "item",
-        source: { kind: "static", options: [] }
+        item: { key: "item" },
+        rowSource: {
+          kind: "single",
+          dataSource: { kind: "static", options: [] }
+        }
       }
     }));
 
@@ -217,9 +220,11 @@ describe("ContainerProperties", () => {
 
       expect(storeSubform(api).rows).toMatchObject({
         mode: "fixed",
-        itemKey: "item_2",
-        headerLabel: "检查项",
-        source: { kind: "static" }
+        item: { key: "item_2", title: "检查项" },
+        rowSource: {
+          kind: "single",
+          dataSource: { kind: "static" }
+        }
       });
 
       expect(screen.getByText("行项目来源")).toBeInTheDocument();
@@ -232,18 +237,20 @@ describe("ContainerProperties", () => {
       expect(screen.getByText("最少行数")).toBeInTheDocument();
     });
 
-    it("shows headerWidth only for fixed-row table subforms on PC", () => {
+    it("shows item column width only for fixed-row table subforms on PC", () => {
       setup(subformNode({
         variant: "table",
         rows: {
           mode: "fixed",
-          itemKey: "item",
-          headerLabel: "自查内容",
-          source: { kind: "static", options: [{ label: "项1", value: "1" }] }
+          item: { key: "item", title: "自查内容" },
+          rowSource: {
+            kind: "single",
+            dataSource: { kind: "static", options: [{ label: "项1", value: "1" }] }
+          }
         }
       }));
 
-      expect(screen.getByText("行头列宽 (px)")).toBeInTheDocument();
+      expect(screen.getByText("项目列宽 (px)")).toBeInTheDocument();
     });
 
     it("renders the container linkage section", () => {
@@ -285,7 +292,7 @@ describe("ContainerProperties", () => {
       expect(screen.getByText("子元素间距")).toBeInTheDocument();
     });
 
-    it("syncs row mode, itemKey, and required edits to the mobile twin while leaving headerLabel device-local", async () => {
+    it("syncs row mode, item.key, and required edits to the mobile twin while leaving item.title device-local", async () => {
       const user = userEvent.setup();
       const pcSubform = subformNode({ variant: "table" });
       const mobileSubform = subformNode({
@@ -295,33 +302,159 @@ describe("ContainerProperties", () => {
       });
       const api = setup(pcSubform, mobileSubform);
 
-      // Switch PC from dynamic to fixed -> mobile switches to fixed without copying PC's headerLabel.
+      // Switch PC from dynamic to fixed -> mobile switches to fixed without copying PC's item.title.
       await user.click(screen.getByText("固定行"));
 
       const mobileAfterFixed = api.getState().schema.presentations.mobile?.children[0] as SubformNode;
       expect(mobileAfterFixed.variant).toBe("stack");
       expect(mobileAfterFixed.rows).toMatchObject({
         mode: "fixed",
-        itemKey: "item",
+        item: { key: "item" },
         required: true,
-        source: { kind: "static" }
+        rowSource: { kind: "single", dataSource: { kind: "static" } }
       });
-      expect(mobileAfterFixed.rows?.mode === "fixed" ? mobileAfterFixed.rows.headerLabel : undefined).toBeUndefined();
+      expect(mobileAfterFixed.rows?.mode === "fixed" ? mobileAfterFixed.rows.item.title : undefined).toBeUndefined();
 
-      // Edit PC headerLabel (presentation-only) -> mobile layer reference stays untouched.
+      // Edit PC item.title (presentation-only) -> mobile layer reference stays untouched.
       const mobileBeforeHeaderEdit = api.getState().schema.presentations.mobile;
-      const headerLabelRow = screen.getByText("行头列标题").closest("div") as HTMLElement;
-      await user.type(within(headerLabelRow).getByRole("textbox"), "补充");
+      const itemTitleRow = screen.getByText("项目列标题").closest("div") as HTMLElement;
+      await user.type(within(itemTitleRow).getByRole("textbox"), "补充");
       expect(api.getState().schema.presentations.mobile).toBe(mobileBeforeHeaderEdit);
 
-      // Edit PC itemKey -> mobile twin follows.
-      const itemKeyRow = screen.getByText("行项目 Key (itemKey)").closest("div") as HTMLElement;
+      // Edit PC item.key (with surrounding whitespace) -> trimmed & synced to mobile twin.
+      const itemKeyRow = screen.getByText("项目字段键").closest("div") as HTMLElement;
       const itemKeyInput = within(itemKeyRow).getByRole("textbox");
       await user.clear(itemKeyInput);
-      await user.type(itemKeyInput, "clause{Enter}");
+      await user.type(itemKeyInput, "  clause  {Enter}");
 
       const mobileAfterItemKey = api.getState().schema.presentations.mobile?.children[0] as SubformNode;
-      expect(mobileAfterItemKey.rows?.mode === "fixed" ? mobileAfterItemKey.rows.itemKey : undefined).toBe("clause");
+      expect(mobileAfterItemKey.rows?.mode === "fixed" ? mobileAfterItemKey.rows.item.key : undefined).toBe("clause");
+    });
+
+    it("switches single <-> grouped row sources, confirming only when multiple groups would be discarded", async () => {
+      const user = userEvent.setup();
+      const api = setup(subformNode({
+        variant: "table",
+        rows: {
+          mode: "fixed",
+          item: { key: "item", title: "检查项" },
+          rowSource: {
+            kind: "single",
+            dataSource: { kind: "static", options: [{ label: "项1", value: "1" }] }
+          }
+        },
+        template: [
+          {
+            id: "Col_group",
+            type: "textfield",
+            key: "group",
+            label: "已有分组列"
+          }
+        ]
+      }));
+
+      // single -> grouped wraps existing dataSource directly with a collision-free group.key.
+      await user.click(screen.getByText("分组"));
+
+      expect(storeSubform(api).rows).toEqual({
+        mode: "fixed",
+        item: { key: "item", title: "检查项" },
+        rowSource: {
+          kind: "grouped",
+          group: { key: "group_2", display: { kind: "column" } },
+          groups: [
+            {
+              value: "group1",
+              label: "分组 1",
+              dataSource: { kind: "static", options: [{ label: "项1", value: "1" }] }
+            }
+          ]
+        }
+      });
+
+      // With only 1 group, switching back to 单一数据源 commits directly without confirmation.
+      await user.click(screen.getByText("单一数据源"));
+
+      expect(storeSubform(api).rows).toMatchObject({
+        mode: "fixed",
+        rowSource: {
+          kind: "single",
+          dataSource: { kind: "static", options: [{ label: "项1", value: "1" }] }
+        }
+      });
+
+      // Switch to grouped again, add a second group, then switch back -> confirmation required.
+      await user.click(screen.getByText("分组"));
+      await user.click(screen.getByRole("button", { name: /新增分组/ }));
+
+      expect(storeSubform(api).rows).toMatchObject({
+        mode: "fixed",
+        rowSource: {
+          kind: "grouped",
+          groups: [
+            expect.objectContaining({ value: "group1" }),
+            expect.objectContaining({ value: "group2" })
+          ]
+        }
+      });
+
+      await user.click(screen.getByText("单一数据源"));
+      expect(await screen.findByText(/切换为单一数据源将只保留第一组的配置/)).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: /切\s*换/ }));
+
+      expect(storeSubform(api).rows).toMatchObject({
+        mode: "fixed",
+        rowSource: {
+          kind: "single",
+          dataSource: { kind: "static", options: [{ label: "项1", value: "1" }] }
+        }
+      });
+    });
+
+    it("toggles group column title and width visibility between 合并分组列 and 分组标题行 and trims group.key", async () => {
+      const user = userEvent.setup();
+      const api = setup(subformNode({
+        variant: "table",
+        rows: {
+          mode: "fixed",
+          item: { key: "item" },
+          rowSource: {
+            kind: "grouped",
+            group: { key: "group", display: { kind: "column" } },
+            groups: [
+              {
+                value: "g1",
+                label: "第一组",
+                dataSource: { kind: "static", options: [{ label: "项1", value: "1" }] }
+              }
+            ]
+          }
+        }
+      }));
+
+      expect(screen.getByText("分组列标题")).toBeInTheDocument();
+      expect(screen.getByText("分组列宽 (px)")).toBeInTheDocument();
+
+      await user.click(screen.getByText("分组标题行"));
+      expect(screen.queryByText("分组列标题")).not.toBeInTheDocument();
+      expect(screen.queryByText("分组列宽 (px)")).not.toBeInTheDocument();
+      expect(storeSubform(api).rows).toMatchObject({
+        mode: "fixed",
+        rowSource: { group: { display: { kind: "row" } } }
+      });
+
+      await user.click(screen.getByText("合并分组列"));
+      expect(screen.getByText("分组列标题")).toBeInTheDocument();
+
+      const groupKeyRow = screen.getByText("分组字段键").closest("div") as HTMLElement;
+      const groupKeyInput = within(groupKeyRow).getByRole("textbox");
+      await user.clear(groupKeyInput);
+      await user.type(groupKeyInput, "  category  {Enter}");
+
+      expect(storeSubform(api).rows).toMatchObject({
+        mode: "fixed",
+        rowSource: { group: { key: "category" } }
+      });
     });
   });
 });

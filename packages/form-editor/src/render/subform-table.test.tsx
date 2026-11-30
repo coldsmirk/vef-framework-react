@@ -81,7 +81,7 @@ function selectColumnSchema(): FormSchema {
 }
 
 describe("subform table runtime behavior", () => {
-  it("renders keyed leaf columns in order, skips containers and non-keyed blocks, and applies columnWidth and headerWidth", () => {
+  it("renders keyed leaf columns in order, skips containers and non-keyed blocks, and applies columnWidth and item.width", () => {
     const schema: FormSchema = {
       id: "Form_cols",
       version: 2,
@@ -96,12 +96,17 @@ describe("subform table runtime behavior", () => {
               label: "自查表",
               rows: {
                 mode: "fixed",
-                itemKey: "item",
-                headerLabel: "自查内容",
-                headerWidth: 280,
-                source: {
-                  kind: "static",
-                  options: [{ label: "第一项", value: "a" }]
+                item: {
+                  key: "item",
+                  title: "自查内容",
+                  width: 280
+                },
+                rowSource: {
+                  kind: "single",
+                  dataSource: {
+                    kind: "static",
+                    options: [{ label: "第一项", value: "a" }]
+                  }
                 }
               },
               template: [
@@ -146,6 +151,197 @@ describe("subform table runtime behavior", () => {
     expect(headers[1]).toHaveStyle({ width: "200px", minWidth: "200px" });
     expect(screen.queryByRole("button", { name: /编\s*辑/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /删除/ })).not.toBeInTheDocument();
+  });
+
+  it("renders a merged rowSpan group column in PC table grouped column display mode", () => {
+    const schema: FormSchema = {
+      id: "Form_grouped_column",
+      version: 2,
+      presentations: {
+        pc: {
+          children: [
+            {
+              id: "Sub_grouped",
+              type: "subform",
+              variant: "table",
+              key: "checks",
+              label: "分组检查表",
+              rows: {
+                mode: "fixed",
+                item: {
+                  key: "item",
+                  title: "检查内容",
+                  width: 240
+                },
+                rowSource: {
+                  kind: "grouped",
+                  group: {
+                    key: "category",
+                    display: {
+                      kind: "column",
+                      title: "分类",
+                      width: 140
+                    }
+                  },
+                  groups: [
+                    {
+                      value: "basic",
+                      label: "基础项",
+                      dataSource: {
+                        kind: "static",
+                        options: [
+                          { label: "证照齐全", value: "lic" },
+                          { label: "人员在岗", value: "staff" }
+                        ]
+                      }
+                    },
+                    {
+                      value: "safety",
+                      label: "安全项",
+                      dataSource: {
+                        kind: "static",
+                        options: [{ label: "消防通畅", value: "fire" }]
+                      }
+                    }
+                  ]
+                }
+              },
+              template: [
+                {
+                  id: "F1",
+                  type: "textfield",
+                  key: "owner",
+                  label: "责任人"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    };
+
+    renderForm(schema);
+
+    const headers = screen.getAllByRole("columnheader");
+    expect(headers.map(h => h.textContent)).toEqual(["分类", "检查内容", "责任人"]);
+    expect(headers[0]).toHaveStyle({ width: "140px", minWidth: "140px" });
+    expect(headers[1]).toHaveStyle({ width: "240px", minWidth: "240px" });
+
+    const basicCell = screen.getByRole("cell", { name: "基础项" });
+    const safetyCell = screen.getByRole("cell", { name: "安全项" });
+    expect(basicCell).toHaveAttribute("rowspan", "2");
+    expect(safetyCell).toHaveAttribute("rowspan", "1");
+    // Data rows: 3 body rows total (plus 1 header row = 4).
+    expect(screen.getAllByRole("row")).toHaveLength(4);
+  });
+
+  it("renders full-width group title rows without shifting zero-based data-row indices in row display mode", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    const schema: FormSchema = {
+      id: "Form_grouped_row",
+      version: 2,
+      presentations: {
+        pc: {
+          children: [
+            {
+              id: "Sub_grouped_row",
+              type: "subform",
+              variant: "table",
+              key: "checks",
+              label: "分组标题行表",
+              rows: {
+                mode: "fixed",
+                item: { key: "item", title: "检查内容" },
+                rowSource: {
+                  kind: "grouped",
+                  group: {
+                    key: "category",
+                    display: { kind: "row" }
+                  },
+                  groups: [
+                    {
+                      value: "basic",
+                      label: "基础项",
+                      dataSource: {
+                        kind: "static",
+                        options: [
+                          { label: "证照齐全", value: "lic" },
+                          { label: "人员在岗", value: "staff" }
+                        ]
+                      }
+                    },
+                    {
+                      value: "safety",
+                      label: "安全项",
+                      dataSource: {
+                        kind: "static",
+                        options: [{ label: "消防通畅", value: "fire" }]
+                      }
+                    }
+                  ]
+                }
+              },
+              template: [
+                {
+                  id: "F1",
+                  type: "textfield",
+                  key: "owner",
+                  label: "责任人",
+                  validate: { required: true }
+                }
+              ]
+            },
+            {
+              id: "Btn_submit",
+              type: "button",
+              label: "提交",
+              action: "submit"
+            }
+          ]
+        }
+      }
+    };
+
+    renderForm(schema, {
+      onSubmit,
+      renderFieldExtra: ({
+        column,
+        key,
+        row
+      }) => {
+        if (key === "checks" && row !== undefined && column === undefined) {
+          return <span>{`row-slot-${row}`}</span>;
+        }
+
+        if (key === "checks" && row !== undefined && column === "owner") {
+          return <span>{`cell-slot-${row}`}</span>;
+        }
+
+        return null;
+      }
+    });
+
+    // No group column in table header — only item + template columns.
+    const headers = screen.getAllByRole("columnheader");
+    expect(headers.map(h => h.textContent)).toEqual(["检查内容", "责任人*"]);
+
+    // Group title cells span all 2 columns.
+    expect(screen.getByRole("cell", { name: "基础项" })).toHaveAttribute("colspan", "2");
+    expect(screen.getByRole("cell", { name: "安全项" })).toHaveAttribute("colspan", "2");
+
+    // Zero-based row slots and cell slots ignore title rows (0, 1, 2 for the 3 data rows).
+    expect(screen.getByText("row-slot-0")).toBeInTheDocument();
+    expect(screen.getByText("row-slot-1")).toBeInTheDocument();
+    expect(screen.getByText("row-slot-2")).toBeInTheDocument();
+    expect(screen.getByText("cell-slot-0")).toBeInTheDocument();
+    expect(screen.getByText("cell-slot-1")).toBeInTheDocument();
+    expect(screen.getByText("cell-slot-2")).toBeInTheDocument();
+
+    // Validation fires on all 3 data rows and blocks submit until filled.
+    await user.click(screen.getByRole("button", { name: "提交" }));
+    expect(await screen.findAllByRole("alert")).toHaveLength(3);
+    expect(onSubmit).not.toHaveBeenCalled();
   });
 
   it("renders cells directly editable without per-row Edit/Save controls and enforces dynamic min/max bounds", async () => {

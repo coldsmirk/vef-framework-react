@@ -11,9 +11,11 @@ import type {
   PresentationLayer
 } from "../../types";
 
+import { assertNever } from "../../engine/assert-never";
 import { findDataSourceApi } from "../../engine/data-source-apis";
 import { getActionDataSourceId } from "../../engine/linkage/action-descriptors";
 import { countOptionNodes } from "../../engine/options";
+import { isFixedSubform } from "../../engine/schema/subform";
 import { isLeafField, nodeDisplayName, walkNodes } from "../../engine/schema/walk";
 
 export interface DataSourceFieldRef {
@@ -160,21 +162,52 @@ function collectLayerUsages(
           kind: "field"
         });
       }
-    } else if (
-      node.type === "subform"
-      && node.rows?.mode === "fixed"
-      && node.rows.source.kind === "ref"
-      && node.rows.source.dataSourceId.length > 0
-    ) {
-      const usage = getOrCreateUsage(map, node.rows.source.dataSourceId);
+    } else if (node.type === "subform" && isFixedSubform(node)) {
+      const baseLabel = displayNodeName(node, device, registry);
+      const { rowSource } = node.rows;
 
-      usage.total += 1;
-      usage.fixedSubforms.push({
-        device,
-        nodeId: node.id,
-        label: displayNodeName(node, device, registry),
-        kind: "fixed-subform"
-      });
+      switch (rowSource.kind) {
+        case "single": {
+          if (rowSource.dataSource.kind === "ref" && rowSource.dataSource.dataSourceId.length > 0) {
+            const usage = getOrCreateUsage(map, rowSource.dataSource.dataSourceId);
+
+            usage.total += 1;
+            usage.fixedSubforms.push({
+              device,
+              nodeId: node.id,
+              label: baseLabel,
+              kind: "fixed-subform"
+            });
+          }
+
+          break;
+        }
+
+        case "grouped": {
+          for (const [index, group] of rowSource.groups.entries()) {
+            if (group.dataSource.kind !== "ref" || group.dataSource.dataSourceId.length === 0) {
+              continue;
+            }
+
+            const usage = getOrCreateUsage(map, group.dataSource.dataSourceId);
+            const groupName = group.label.trim().length > 0 ? group.label.trim() : `分组 #${index + 1}`;
+
+            usage.total += 1;
+            usage.fixedSubforms.push({
+              device,
+              nodeId: node.id,
+              label: `${baseLabel} · ${groupName}`,
+              kind: "fixed-subform"
+            });
+          }
+
+          break;
+        }
+
+        default: {
+          assertNever(rowSource);
+        }
+      }
     }
 
     if (node.linkage !== undefined) {

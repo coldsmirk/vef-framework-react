@@ -89,7 +89,7 @@ describe("keys", () => {
       expect(collectScopeKeys(schema, ["lines"])).toEqual(new Set(["amount"]));
     });
 
-    it("reserves a fixed-row subform's itemKey in its inner scope", () => {
+    it("reserves a fixed-row subform's item.key in its inner scope", () => {
       const subform: SubformNode = {
         id: "Sub_1",
         type: "subform",
@@ -97,8 +97,11 @@ describe("keys", () => {
         key: "checks",
         rows: {
           mode: "fixed",
-          itemKey: "item",
-          source: { kind: "static", options: [{ label: "A", value: "a" }] }
+          item: { key: "item" },
+          rowSource: {
+            kind: "single",
+            dataSource: { kind: "static", options: [{ label: "A", value: "a" }] }
+          }
         },
         template: [tf("Field_t", "note")]
       };
@@ -106,6 +109,35 @@ describe("keys", () => {
 
       expect(collectScopeKeys(schema, ["checks"])).toEqual(new Set(["item", "note"]));
       expect(generateUniqueKey(schema, "item", ["checks"])).toBe("item_2");
+    });
+
+    it("reserves both item.key and group.key in a grouped fixed-row subform's inner scope", () => {
+      const subform: SubformNode = {
+        id: "Sub_1",
+        type: "subform",
+        variant: "table",
+        key: "checks",
+        rows: {
+          mode: "fixed",
+          item: { key: "item" },
+          rowSource: {
+            kind: "grouped",
+            group: { key: "category", display: { kind: "column" } },
+            groups: [
+              {
+                value: "g1",
+                label: "组 1",
+                dataSource: { kind: "static", options: [{ label: "A", value: "a" }] }
+              }
+            ]
+          }
+        },
+        template: [tf("Field_t", "note")]
+      };
+      const schema: PresentationLayer = { children: [subform] };
+
+      expect(collectScopeKeys(schema, ["checks"])).toEqual(new Set(["item", "category", "note"]));
+      expect(generateUniqueKey(schema, "category", ["checks"])).toBe("category_2");
     });
   });
 
