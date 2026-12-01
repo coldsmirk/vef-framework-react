@@ -256,6 +256,54 @@ describe("pro-table/ProTable", () => {
 
       expect(screen.getByTestId("table-footer")).toBeInTheDocument();
     });
+
+    it("gives header and footer fixed flex slots and constrains the table slot to the remaining height", () => {
+      const queryFn = apiClient.createQueryFn<PaginationResult<Row>>("rows/page", emptyPageFactory);
+
+      render(
+        <ProTable<Row, Record<string, never>>
+          columns={TABLE_COLUMNS}
+          footer={<div data-testid="table-footer">Footer Slot</div>}
+          header={<div data-testid="table-header">Header Slot</div>}
+          queryFn={queryFn as never}
+          rowKey="id"
+        />,
+        { apiClient }
+      );
+
+      const headerSlot = screen.getByTestId("table-header").parentElement!;
+      const footerSlot = screen.getByTestId("table-footer").parentElement!;
+      const stack = headerSlot.parentElement!;
+      const tableSlot = stack.children[1] as HTMLElement;
+
+      expect(stack.children).toHaveLength(3);
+      expect(getComputedStyle(stack).minHeight).toBe("0px");
+      expect(getComputedStyle(headerSlot).flexGrow).toBe("0");
+      expect(getComputedStyle(headerSlot).flexShrink).toBe("0");
+      expect(getComputedStyle(tableSlot).flexGrow).toBe("1");
+      expect(getComputedStyle(tableSlot).flexShrink).toBe("1");
+      expect(getComputedStyle(tableSlot).minHeight).toBe("0px");
+      expect(getComputedStyle(footerSlot).flexGrow).toBe("0");
+      expect(getComputedStyle(footerSlot).flexShrink).toBe("0");
+    });
+
+    it("renders only the table slot when header and footer are omitted", () => {
+      const queryFn = apiClient.createQueryFn<PaginationResult<Row>>("rows/page", emptyPageFactory);
+
+      const { container } = render(
+        <ProTable<Row, Record<string, never>>
+          columns={TABLE_COLUMNS}
+          queryFn={queryFn as never}
+          rowKey="id"
+        />,
+        { apiClient }
+      );
+
+      const stack = container.firstElementChild as HTMLElement;
+      expect(stack.children).toHaveLength(1);
+      expect(getComputedStyle(stack.children[0] as HTMLElement).flexGrow).toBe("1");
+      expect(getComputedStyle(stack.children[0] as HTMLElement).minHeight).toBe("0px");
+    });
   });
 
   describe("operation column", () => {

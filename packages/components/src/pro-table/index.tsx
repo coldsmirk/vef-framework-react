@@ -16,7 +16,19 @@ import { useColumnSettingsPersistence } from "./hooks";
 import { ProTableStoreProvider } from "./store";
 
 const containerStyle = css({
-  height: "100%"
+  height: "100%",
+  minHeight: 0
+});
+
+const fixedSlotStyle = css({
+  flex: "none",
+  minWidth: 0
+});
+
+const tableSlotStyle = css({
+  flex: "1 1 0%",
+  minHeight: 0,
+  minWidth: 0
 });
 
 const defaultColumnSettings: ColumnSettingsProp = {};
@@ -88,13 +100,15 @@ export const ProTable = memo(<TRow extends AnyObject, TParams extends AnyObject>
 
       <ProTableContent columnSettings={columnSettings}>
         <Stack css={containerStyle} gap="medium">
-          {header}
+          {header && <div css={fixedSlotStyle}>{header}</div>}
 
-          {restProps.isPaginated === false
-            ? <NonPaginatedTable {...tableProps} queryFn={restProps.queryFn} />
-            : <PaginatedTable {...tableProps} queryFn={restProps.queryFn} />}
+          <div css={tableSlotStyle}>
+            {restProps.isPaginated === false
+              ? <NonPaginatedTable {...tableProps} queryFn={restProps.queryFn} />
+              : <PaginatedTable {...tableProps} queryFn={restProps.queryFn} />}
+          </div>
 
-          {footer}
+          {footer && <div css={fixedSlotStyle}>{footer}</div>}
         </Stack>
       </ProTableContent>
     </ProTableStoreProvider>
