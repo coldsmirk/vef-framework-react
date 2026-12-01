@@ -58,23 +58,6 @@ export function entryToFormValues(entry: FormApiEntry): FormApiFormValues {
   };
 }
 
-export function entryToSaveParams(entry: FormApiEntry, overrides?: Partial<FormApiSaveParams>): FormApiSaveParams {
-  return {
-    id: entry.id,
-    resource: entry.resource,
-    action: entry.action,
-    version: entry.version || "v1",
-    label: entry.label,
-    description: entry.description ?? "",
-    groupName: entry.groupName ?? "",
-    sortOrder: entry.sortOrder,
-    mapping: normalizeOptionMapping(entry.mapping) ?? null,
-    params: entry.params ?? [],
-    isEnabled: entry.isEnabled,
-    ...overrides
-  };
-}
-
 export function formValuesToSaveParams(values: FormApiFormValues): FormApiSaveParams {
   const { endpoint } = values;
   const normalizedMapping = normalizeOptionMapping(values.mapping);

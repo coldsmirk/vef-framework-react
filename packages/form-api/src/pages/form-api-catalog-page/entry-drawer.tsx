@@ -1,3 +1,4 @@
+import type { DataSourceApiField } from "@vef-framework-react/form-editor";
 import type { ReactElement } from "react";
 
 import type { FormApiCandidate, FormApiEntry } from "../../types";
@@ -64,17 +65,35 @@ export interface EntryDrawerProps {
   onSaved: () => void;
 }
 
-interface EntryFormBodyProps {
-  initialPickingCandidate: boolean;
-  submitError: string | null;
-  onClearSubmitError: () => void;
+interface DerivedFieldsPreviewProps {
+  label: string;
+  fields: readonly DataSourceApiField[];
 }
 
-function EntryFormBody({
-  initialPickingCandidate,
-  onClearSubmitError,
-  submitError
-}: EntryFormBodyProps): ReactElement {
+function DerivedFieldsPreview({ fields, label }: DerivedFieldsPreviewProps): ReactElement | null {
+  if (fields.length === 0) {
+    return null;
+  }
+
+  return (
+    <Labeled label={label}>
+      <div css={fieldsPreviewGridCss}>
+        {fields.map(field => (
+          <div key={field.path} css={fieldPreviewItemCss}>
+            <Text ellipsis>{field.label}</Text>
+            <span css={mutedCodeTextCss}>{field.path}</span>
+          </div>
+        ))}
+      </div>
+    </Labeled>
+  );
+}
+
+interface EntryFormBodyProps {
+  initialPickingCandidate: boolean;
+}
+
+function EntryFormBody({ initialPickingCandidate }: EntryFormBodyProps): ReactElement {
   const api = useFormApi();
   const form = useFormContext<FormApiFormValues>();
   const [pickingCandidate, setPickingCandidate] = useState(initialPickingCandidate);
@@ -86,8 +105,6 @@ function EntryFormBody({
           api={api}
           endpoint={endpoint}
           pickingCandidate={pickingCandidate}
-          submitError={submitError}
-          onClearSubmitError={onClearSubmitError}
           onClosePickingCandidate={() => setPickingCandidate(false)}
           onTogglePickingCandidate={() => setPickingCandidate(current => !current)}
         />
@@ -100,8 +117,6 @@ interface EntryFormSectionsProps {
   api: ReturnType<typeof useFormApi>;
   endpoint: FormApiEndpoint | null;
   pickingCandidate: boolean;
-  submitError: string | null;
-  onClearSubmitError: () => void;
   onTogglePickingCandidate: () => void;
   onClosePickingCandidate: () => void;
 }
@@ -109,11 +124,9 @@ interface EntryFormSectionsProps {
 function EntryFormSections({
   api,
   endpoint,
-  onClearSubmitError,
   onClosePickingCandidate,
   onTogglePickingCandidate,
-  pickingCandidate,
-  submitError
+  pickingCandidate
 }: EntryFormSectionsProps): ReactElement {
   const form = useFormContext<FormApiFormValues>();
   const hasEndpoint = endpoint !== null && endpoint.resource.length > 0 && endpoint.action.length > 0;
@@ -139,8 +152,6 @@ function EntryFormSections({
 
   return (
     <div css={drawerContentCss}>
-      {submitError && <Alert showIcon title={submitError} type="error" />}
-
       <form.AppField name="endpoint" validators={{ onChange: validateEndpoint }}>
         {field => {
           function handlePickCandidate(candidate: FormApiCandidate) {
@@ -162,7 +173,6 @@ function EntryFormSections({
             }
 
             onClosePickingCandidate();
-            onClearSubmitError();
           }
 
           return (
@@ -260,30 +270,11 @@ function EntryFormSections({
                     </div>
                   </div>
 
-                  {description.resultDeclared && description.fields.length > 0 && (
-                    <Labeled label="推导出的记录字段（只读）">
-                      <div css={fieldsPreviewGridCss}>
-                        {description.fields.map(recordField => (
-                          <div key={recordField.path} css={fieldPreviewItemCss}>
-                            <Text ellipsis>{recordField.label}</Text>
-                            <span css={mutedCodeTextCss}>{recordField.path}</span>
-                          </div>
-                        ))}
-                      </div>
-                    </Labeled>
-                  )}
-
-                  {description.resultDeclared && description.arrayFields.length > 0 && (
-                    <Labeled label="推导出的数组字段（只读）">
-                      <div css={fieldsPreviewGridCss}>
-                        {description.arrayFields.map(arrayField => (
-                          <div key={arrayField.path} css={fieldPreviewItemCss}>
-                            <Text ellipsis>{arrayField.label}</Text>
-                            <span css={mutedCodeTextCss}>{arrayField.path}</span>
-                          </div>
-                        ))}
-                      </div>
-                    </Labeled>
+                  {description.resultDeclared && (
+                    <>
+                      <DerivedFieldsPreview fields={description.fields} label="推导出的记录字段（只读）" />
+                      <DerivedFieldsPreview fields={description.arrayFields} label="推导出的数组字段（只读）" />
+                    </>
                   )}
                 </>
               )}
@@ -379,7 +370,7 @@ function EntryFormSections({
                       onChange={field.handleChange}
                     />
                   )
-                : <span css={sectionDescCss}>请先选择候选接口，随后按接口描述勾选需要开放的参数。</span>}
+                : <span css={sectionDescCss}>请先选择候选接口，随后按接口描述勾选或添加需要开放的参数。</span>}
 
               {field.state.meta.errors.length > 0
                 && <Text role="alert" type="danger">{String(field.state.meta.errors[0])}</Text>}
@@ -425,20 +416,16 @@ function EntryDrawerForm({
     () => entry ? entryToFormValues(entry) : createEmptyFormValues(),
     [entry]
   );
-  const [submitError, setSubmitError] = useState<string | null>(null);
 
   const createMutation = useMutation({
-    meta: { shouldShowErrorFeedback: false },
     mutationFn: api.create
   });
   const updateMutation = useMutation({
-    meta: { shouldShowErrorFeedback: false },
     mutationFn: api.update
   });
   const isSaving = createMutation.isPending || updateMutation.isPending;
 
   async function handleSubmit(values: FormApiFormValues) {
-    setSubmitError(null);
     const payload = formValuesToSaveParams(values);
 
     try {
@@ -449,8 +436,8 @@ function EntryDrawerForm({
       }
 
       onSaved();
-    } catch (error) {
-      setSubmitError(error instanceof Error ? error.message : "保存失败，请检查配置后重试");
+    } catch {
+      /* Global error feedback displays the failure */
     }
   }
 
@@ -472,11 +459,7 @@ function EntryDrawerForm({
       onClose={onClose}
       onSubmit={handleSubmit}
     >
-      <EntryFormBody
-        initialPickingCandidate={!isEdit}
-        submitError={submitError}
-        onClearSubmitError={() => setSubmitError(null)}
-      />
+      <EntryFormBody initialPickingCandidate={!isEdit} />
     </FormDrawer>
   );
 }

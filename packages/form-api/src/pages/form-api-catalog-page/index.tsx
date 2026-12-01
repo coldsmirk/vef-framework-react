@@ -26,7 +26,6 @@ import { useFormApi } from "../../api";
 import { FORM_API_PERMISSIONS } from "../../permissions";
 import { buildFormApiColumns } from "./columns";
 import { EntryDrawer } from "./entry-drawer";
-import { entryToSaveParams } from "./model";
 import {
   filterBarCss,
   filterGroupInputCss,
@@ -93,7 +92,7 @@ function FormApiCatalogContent({
   }
 
   const toggleMutation = useMutation({
-    mutationFn: api.update
+    mutationFn: api.toggleEnabled
   });
 
   const deleteMutation = useMutation({
@@ -104,7 +103,7 @@ function FormApiCatalogContent({
     setTogglingId(entry.id);
 
     try {
-      await toggleMutation.mutateAsync(entryToSaveParams(entry, { isEnabled: nextEnabled }));
+      await toggleMutation.mutateAsync({ id: entry.id, isEnabled: nextEnabled });
       showSuccessMessage(nextEnabled ? "已启用该接口" : "已停用该接口");
       await invalidateCatalogQueries();
     } catch {

@@ -4,7 +4,8 @@ import type {
   FormApiCandidate,
   FormApiEntry,
   FormApiOperationDescription,
-  FormApiSaveParams
+  FormApiSaveParams,
+  FormApiToggleEnabledParams
 } from "../../types";
 
 import userEvent from "@testing-library/user-event";
@@ -13,12 +14,18 @@ import { BusinessError, HTTP_CLIENT } from "@vef-framework-react/core";
 import { createTestApiClient, render, screen, waitFor, within } from "../../../test-utils";
 import { FormApiCatalogPage } from "./index";
 
+interface RecordedRequest {
+  data: ApiRequest;
+  skipErrorMessage?: boolean;
+}
+
 interface FakeBackendState {
   entries: FormApiEntry[];
   candidates: FormApiCandidate[];
   descriptions: Record<string, FormApiOperationDescription>;
   nextError?: Error;
   requests: ApiRequest[];
+  requestCalls: RecordedRequest[];
 }
 
 function makeFakeBackend(): FakeBackendState {
@@ -217,23 +224,35 @@ function makeFakeBackend(): FakeBackendState {
         resultDeclared: false
       }
     },
-    requests: []
+    requests: [],
+    requestCalls: []
   };
 }
 
 function setupPage(options?: { canManage?: boolean; state?: FakeBackendState }) {
   const state = options?.state ?? makeFakeBackend();
   const canManage = options?.canManage ?? true;
-  const apiClient = createTestApiClient();
+  const showErrorMessage = vi.fn();
+  const apiClient = createTestApiClient({ showErrorMessage });
 
   vi.spyOn(Object.getPrototypeOf(apiClient[HTTP_CLIENT]), "post")
     .mockImplementation((_url, reqOptions) => {
-      const req = (reqOptions as { data: ApiRequest }).data;
+      const call = reqOptions as RecordedRequest;
+      const req = call.data;
       state.requests.push(req);
+      state.requestCalls.push(call);
 
       if (req.resource !== "sys/form_api") {
         return Promise.resolve({ data: null });
       }
+
+      const fail = (err: Error) => {
+        if (call.skipErrorMessage !== true) {
+          showErrorMessage(err.message);
+        }
+
+        return Promise.reject(err);
+      };
 
       switch (req.action) {
         case "find_page": {
@@ -285,7 +304,7 @@ function setupPage(options?: { canManage?: boolean; state?: FakeBackendState }) 
           const desc = state.descriptions[key];
 
           if (!desc) {
-            return Promise.reject(new BusinessError(2900, "接口不存在"));
+            return fail(new BusinessError(2900, "接口不存在"));
           }
 
           return Promise.resolve({ data: desc });
@@ -295,7 +314,7 @@ function setupPage(options?: { canManage?: boolean; state?: FakeBackendState }) 
           if (state.nextError) {
             const err = state.nextError;
             state.nextError = undefined;
-            return Promise.reject(err);
+            return fail(err);
           }
 
           const body = req.params as unknown as FormApiSaveParams;
@@ -326,7 +345,7 @@ function setupPage(options?: { canManage?: boolean; state?: FakeBackendState }) 
           if (state.nextError) {
             const err = state.nextError;
             state.nextError = undefined;
-            return Promise.reject(err);
+            return fail(err);
           }
 
           const body = req.params as unknown as FormApiSaveParams;
@@ -344,6 +363,28 @@ function setupPage(options?: { canManage?: boolean; state?: FakeBackendState }) 
                 params: body.params,
                 isEnabled: body.isEnabled ?? row.isEnabled
               }
+            : row);
+          return Promise.resolve({ data: null });
+        }
+
+        case "toggle_enabled": {
+          const body = req.params as unknown as FormApiToggleEnabledParams;
+          const target = state.entries.find(row => row.id === body.id);
+
+          if (!target) {
+            return fail(new BusinessError(2001, "记录不存在"));
+          }
+
+          if (body.isEnabled && target.status === "operation_missing") {
+            return fail(new BusinessError(2900, "接口不存在"));
+          }
+
+          if (body.isEnabled && target.status === "not_read_only") {
+            return fail(new BusinessError(2902, "接口未声明只读，不能加入表单接口目录"));
+          }
+
+          state.entries = state.entries.map(row => row.id === body.id
+            ? { ...row, isEnabled: body.isEnabled }
             : row);
           return Promise.resolve({ data: null });
         }
@@ -367,7 +408,11 @@ function setupPage(options?: { canManage?: boolean; state?: FakeBackendState }) 
     }
   });
 
-  return { apiClient, state };
+  return {
+    apiClient,
+    showErrorMessage,
+    state
+  };
 }
 
 describe("FormApiCatalogPage", () => {
@@ -407,7 +452,7 @@ describe("FormApiCatalogPage", () => {
     });
   });
 
-  it("toggles entry enablement inline via the row switch", async () => {
+  it("toggles entry enablement inline via toggle_enabled", async () => {
     const user = userEvent.setup();
     const { state } = setupPage();
 
@@ -415,11 +460,50 @@ describe("FormApiCatalogPage", () => {
     await user.click(toggle);
 
     await waitFor(() => {
-      const updateReq = state.requests.find(req => req.action === "update");
-      expect(updateReq?.params).toEqual(expect.objectContaining({
+      const toggleReq = state.requests.find(req => req.action === "toggle_enabled");
+      expect(toggleReq?.params).toEqual({
         id: "entry-1",
         isEnabled: false
-      }));
+      });
+    });
+    expect(state.requests.some(req => req.action === "update")).toBe(false);
+  });
+
+  it("allows disabling drifted entries and disables re-enabling operation_missing or not_read_only entries", async () => {
+    const user = userEvent.setup();
+    const { state } = setupPage();
+
+    await screen.findByText("职员列表");
+
+    // Already-disabled not_read_only row cannot be re-enabled from the list switch.
+    expect(screen.getByRole("switch", { name: "启用 非只读接口" })).toBeDisabled();
+
+    // Enabled operation_missing row can be disabled, after which its switch locks off.
+    const missingToggle = screen.getByRole("switch", { name: "启用 已下线接口" });
+    expect(missingToggle).toBeEnabled();
+    await user.click(missingToggle);
+
+    await waitFor(() => {
+      expect(screen.getByRole("switch", { name: "启用 已下线接口" })).toBeDisabled();
+    });
+    expect(state.requests.find(req => req.action === "toggle_enabled" && (req.params as { id?: string })?.id === "entry-2")?.params).toEqual({
+      id: "entry-2",
+      isEnabled: false
+    });
+
+    // params_stale row can be disabled and re-enabled because find_catalog still serves it.
+    const staleToggle = screen.getByRole("switch", { name: "启用 部门树" });
+    await user.click(staleToggle);
+
+    await waitFor(() => {
+      expect(screen.getByRole("switch", { name: "启用 部门树" })).not.toBeChecked();
+    });
+    expect(screen.getByRole("switch", { name: "启用 部门树" })).toBeEnabled();
+
+    await user.click(screen.getByRole("switch", { name: "启用 部门树" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("switch", { name: "启用 部门树" })).toBeChecked();
     });
   });
 
@@ -451,7 +535,7 @@ describe("FormApiCatalogPage", () => {
     await user.click(within(drawer).getByRole("combobox", { name: "上下文根" }));
     await user.click(await screen.findByText("$applicant（发起人）"));
 
-    await user.click(within(drawer).getByRole("combobox", { name: "选项文本字段（labelKey）" }));
+    await user.click(within(drawer).getByRole("combobox", { name: "显示字段" }));
     await user.click(await screen.findByTitle("员工姓名 name"));
 
     await user.click(within(drawer).getByRole("button", { name: /保\s*存/ }));
@@ -492,8 +576,8 @@ describe("FormApiCatalogPage", () => {
     await user.type(within(drawer).getByLabelText("显示名称"), "通用自定义查询");
     await user.type(within(drawer).getByLabelText("自定义参数名"), "scene");
     await user.click(within(drawer).getByRole("button", { name: /添\s*加/ }));
-    await user.type(within(drawer).getByRole("textbox", { name: "选项文本字段（labelKey）" }), "title");
-    await user.type(within(drawer).getByRole("textbox", { name: "子节点数组字段（childrenKey，嵌套建树）" }), "subItems");
+    await user.type(within(drawer).getByRole("textbox", { name: "显示字段" }), "title");
+    await user.type(within(drawer).getByRole("textbox", { name: "子级字段" }), "subItems");
     await user.click(within(drawer).getByRole("button", { name: /保\s*存/ }));
 
     await waitFor(() => {
@@ -521,7 +605,7 @@ describe("FormApiCatalogPage", () => {
     expect(within(drawer).getByText("下级组织")).toBeInTheDocument();
 
     await user.type(within(drawer).getByLabelText("显示名称"), "组织树");
-    await user.click(within(drawer).getByRole("combobox", { name: "子节点数组字段（childrenKey，嵌套建树）" }));
+    await user.click(within(drawer).getByRole("combobox", { name: "子级字段" }));
     await user.click(await screen.findByTitle("下级组织 children"));
     await user.click(within(drawer).getByRole("button", { name: /保\s*存/ }));
 
@@ -570,6 +654,26 @@ describe("FormApiCatalogPage", () => {
     expect(state.requests.some(req => req.action === "create")).toBe(false);
   });
 
+  it("blocks submit when a context reference default path contains whitespace inside a segment", async () => {
+    const user = userEvent.setup();
+    const { state } = setupPage();
+
+    await screen.findByText("职员列表");
+    await user.click(screen.getByRole("button", { name: /新增接口/ }));
+
+    const drawer = await screen.findByRole("dialog", { name: "新增表单接口" });
+    await user.click(await within(drawer).findByRole("button", { name: /md\/employee\.find_page/ }));
+    await user.type(within(drawer).getByLabelText("显示名称"), "员工查询");
+    await user.click(within(drawer).getByLabelText("选择参数 meta.keyword"));
+    await user.click(within(drawer).getByRole("button", { name: /设置默认值/ }));
+    await user.click(within(drawer).getByText("引用"));
+    await user.type(within(drawer).getByLabelText("上下文属性路径"), "bad path");
+    await user.click(within(drawer).getByRole("button", { name: /保\s*存/ }));
+
+    expect(await within(drawer).findByText("参数 keyword 的默认引用路径无效，请使用 $user / $applicant / $globals / $node 开头的属性路径")).toBeInTheDocument();
+    expect(state.requests.some(req => req.action === "create")).toBe(false);
+  });
+
   it("resets parameters and mapping when switching to another endpoint during edit", async () => {
     const user = userEvent.setup();
     const { state } = setupPage();
@@ -585,7 +689,7 @@ describe("FormApiCatalogPage", () => {
     await user.click(await within(drawer).findByRole("button", { name: /sys\/custom\.raw_query/ }));
 
     expect(await within(drawer).findByText("已开放参数（0，按展示顺序）")).toBeInTheDocument();
-    expect(within(drawer).getByRole("textbox", { name: "选项文本字段（labelKey）" })).toHaveValue("");
+    expect(within(drawer).getByRole("textbox", { name: "显示字段" })).toHaveValue("");
 
     await user.click(within(drawer).getByRole("button", { name: /保\s*存/ }));
 
@@ -618,11 +722,11 @@ describe("FormApiCatalogPage", () => {
     expect(await screen.findByText("更新后的职员查询说明")).toBeInTheDocument();
   });
 
-  it("displays backend validation errors inline in the drawer when save fails", async () => {
+  it("delegates backend save errors to global error feedback and keeps the drawer open", async () => {
     const user = userEvent.setup();
     const state = makeFakeBackend();
     state.nextError = new BusinessError(2903, "该接口已存在于表单接口目录中");
-    setupPage({ state });
+    const { showErrorMessage } = setupPage({ state });
 
     await screen.findByText("职员列表");
     await user.click(screen.getByRole("button", { name: /新增接口/ }));
@@ -632,7 +736,14 @@ describe("FormApiCatalogPage", () => {
     await user.type(within(drawer).getByLabelText("显示名称"), "重复员工接口");
     await user.click(within(drawer).getByRole("button", { name: /保\s*存/ }));
 
-    expect(await within(drawer).findByText("该接口已存在于表单接口目录中")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(showErrorMessage).toHaveBeenCalledWith("该接口已存在于表单接口目录中");
+    });
+
+    const createCall = state.requestCalls.find(call => call.data.action === "create");
+    expect(createCall?.skipErrorMessage).toBeUndefined();
+    expect(within(drawer).queryByText("该接口已存在于表单接口目录中")).not.toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "新增表单接口" })).toBeInTheDocument();
   });
 
   it("deletes an entry after confirming the popconfirm", async () => {

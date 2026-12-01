@@ -14,6 +14,7 @@ import {
   findFormApiCandidates,
   findFormApiCatalog,
   findFormApiPage,
+  toggleFormApiEnabled,
   updateFormApi
 } from "./index";
 
@@ -119,7 +120,7 @@ describe("sys/form_api API functions", () => {
     });
   });
 
-  it("sends create, update, delete, and find_catalog RPC envelopes", async () => {
+  it("sends create, update, toggle_enabled, delete, and find_catalog RPC envelopes", async () => {
     const apiClient = createTestApiClient();
     const requests: ApiRequest[] = [];
     vi.spyOn(Object.getPrototypeOf(apiClient[HTTP_CLIENT]), "post")
@@ -142,14 +143,23 @@ describe("sys/form_api API functions", () => {
       sortOrder: 20,
       isEnabled: false
     });
+    await toggleFormApiEnabled(apiClient[HTTP_CLIENT], {
+      id: "entry-1",
+      isEnabled: false
+    });
     await deleteFormApi(apiClient[HTTP_CLIENT], { id: "entry-1" });
     await findFormApiCatalog(apiClient[HTTP_CLIENT]);
 
     expect(requests.map(req => `${req.resource}.${req.action}`)).toEqual([
       "sys/form_api.create",
       "sys/form_api.update",
+      "sys/form_api.toggle_enabled",
       "sys/form_api.delete",
       "sys/form_api.find_catalog"
     ]);
+    expect(requests[2]?.params).toEqual({
+      id: "entry-1",
+      isEnabled: false
+    });
   });
 });

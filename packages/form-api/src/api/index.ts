@@ -10,7 +10,8 @@ import type {
   FormApiEntry,
   FormApiOperationDescription,
   FormApiSaveParams,
-  FormApiSearch
+  FormApiSearch,
+  FormApiToggleEnabledParams
 } from "../types";
 
 import { toCrudReadMeta } from "@vef-framework-react/components";
@@ -56,6 +57,23 @@ export async function updateFormApi(
 ): Promise<void> {
   await http.post<null>(API_PATH, {
     data: createApiRequest(RESOURCE, "update", params)
+  });
+}
+
+/**
+ * Toggle whether a form API catalog entry is enabled (`sys/form_api.toggle_enabled`).
+ * Disabling always succeeds regardless of drift status; enabling requires the
+ * referenced operation to remain catalog-eligible (RPC and read-only).
+ */
+export async function toggleFormApiEnabled(
+  http: Readonly<HttpClient>,
+  params: FormApiToggleEnabledParams
+): Promise<void> {
+  await http.post<null>(API_PATH, {
+    data: createApiRequest(RESOURCE, "toggle_enabled", {
+      id: params.id,
+      isEnabled: params.isEnabled
+    })
   });
 }
 
@@ -119,6 +137,7 @@ export interface FormApiClient {
   findPage: QueryFunction<PaginationResult<FormApiEntry>, PaginatedQueryParams<FormApiSearch>>;
   create: MutationFunction<FormApiCreateResult, FormApiSaveParams>;
   update: MutationFunction<void, FormApiSaveParams>;
+  toggleEnabled: MutationFunction<void, FormApiToggleEnabledParams>;
   remove: MutationFunction<void, { id: string }>;
   findCandidates: QueryFunction<PaginationResult<FormApiCandidate>, FormApiCandidateSearch>;
   describeOperation: QueryFunction<FormApiOperationDescription, DescribeFormApiOperationParams>;
@@ -144,6 +163,10 @@ export function useFormApi(): FormApiClient {
       update: apiClient.createMutationFn<void, FormApiSaveParams>(
         "form_api_update",
         http => params => updateFormApi(http, params)
+      ),
+      toggleEnabled: apiClient.createMutationFn<void, FormApiToggleEnabledParams>(
+        "form_api_toggle_enabled",
+        http => params => toggleFormApiEnabled(http, params)
       ),
       remove: apiClient.createMutationFn<void, { id: string }>(
         "form_api_delete",

@@ -192,7 +192,7 @@ export function ParamsEditor({
 
       <Labeled label={`已开放参数（${value.length}，按展示顺序）`}>
         {value.length === 0
-          ? <span css={sectionDescCss}>尚未开放参数。勾选上方接口参数后，可在此设置显示名称、说明与默认值。</span>
+          ? <span css={sectionDescCss}>尚未开放参数。勾选上方接口声明参数或通过开放通道添加后，可在此设置显示名称、说明与默认值。</span>
 
           : (
               <div css={availableParamGridCss}>

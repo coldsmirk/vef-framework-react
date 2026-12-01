@@ -10,10 +10,11 @@ import { FormApiStatusBadge } from "./status";
 import {
   cellPrimaryCss,
   cellSecondaryCss,
+  cellStackCss,
   codeTextCss,
+  endpointCellCss,
   mutedCodeTextCss,
-  tableEndpointCellCss,
-  tableNameCellCss
+  tableCellFillCss
 } from "./styles";
 
 interface BuildColumnsOptions {
@@ -40,7 +41,7 @@ export function buildFormApiColumns({
       width: 230,
       shouldCellUpdate: shouldUpdateByKeys("label", "description"),
       render: (_value, row) => (
-        <div css={tableNameCellCss}>
+        <div css={[cellStackCss, tableCellFillCss]}>
           <span css={cellPrimaryCss} title={row.label}>{row.label}</span>
 
           {row.description
@@ -57,7 +58,7 @@ export function buildFormApiColumns({
         const endpoint = formatEndpoint(row.resource, row.action);
 
         return (
-          <div css={tableEndpointCellCss}>
+          <div css={[endpointCellCss, tableCellFillCss]}>
             <span css={codeTextCss} title={endpoint}>{endpoint}</span>
             <Tag>{row.version || "v1"}</Tag>
           </div>
@@ -76,16 +77,21 @@ export function buildFormApiColumns({
       width: 76,
       align: "center",
       shouldCellUpdate: () => true,
-      render: (_value, row) => (
-        <Switch
-          aria-label={`启用 ${row.label}`}
-          checked={row.isEnabled}
-          disabled={!canManage}
-          loading={togglingId === row.id}
-          size="small"
-          onChange={checked => onToggleEnabled(row, checked)}
-        />
-      )
+      render: (_value, row) => {
+        const cannotEnable = !row.isEnabled
+          && (row.status === "operation_missing" || row.status === "not_read_only");
+
+        return (
+          <Switch
+            aria-label={`启用 ${row.label}`}
+            checked={row.isEnabled}
+            disabled={!canManage || cannotEnable}
+            loading={togglingId === row.id}
+            size="small"
+            onChange={checked => onToggleEnabled(row, checked)}
+          />
+        );
+      }
     },
     {
       title: "排序",

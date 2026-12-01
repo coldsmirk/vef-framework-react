@@ -32,15 +32,19 @@ export const cellStackCss = css({
   display: "flex",
   flexDirection: "column",
   gap: 2,
-  minWidth: 0
+  minWidth: 0,
+  maxWidth: "100%"
 });
 
-export const tableNameCellCss = css({
+/**
+ * Prevents `white-space: nowrap` content inside a `table-layout: auto` (`scroll.x: "max-content"`)
+ * cell from inflating its column beyond the declared column width, while still expanding to fill
+ * the full cell width whenever the column stretches on wider viewports.
+ */
+export const tableCellFillCss = css({
   display: "flex",
-  flexDirection: "column",
-  gap: 2,
-  minWidth: 0,
-  maxWidth: 230
+  width: 0,
+  minWidth: "100%"
 });
 
 export const cellPrimaryCss = css({
@@ -65,14 +69,6 @@ export const endpointCellCss = css({
   gap: 6,
   minWidth: 0,
   maxWidth: "100%"
-});
-
-export const tableEndpointCellCss = css({
-  display: "inline-flex",
-  alignItems: "center",
-  gap: 6,
-  minWidth: 0,
-  maxWidth: 240
 });
 
 export const codeTextCss = css({

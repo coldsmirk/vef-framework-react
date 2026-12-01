@@ -100,6 +100,14 @@ export interface FormApiCreateResult {
 }
 
 /**
+ * Input payload sent in `params` to `sys/form_api.toggle_enabled`.
+ */
+export interface FormApiToggleEnabledParams {
+  id: string;
+  isEnabled: boolean;
+}
+
+/**
  * Uncataloged read-only RPC operation returned by `sys/form_api.find_candidates`.
  */
 export interface FormApiCandidate {

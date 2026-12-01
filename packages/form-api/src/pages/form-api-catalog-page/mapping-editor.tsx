@@ -10,63 +10,64 @@ import {
   sectionDescCss
 } from "./styles";
 
+type MappingFieldKind = "scalar" | "array";
+
 interface MappingFieldSpec {
   key: keyof RemoteOptionMapping;
   label: string;
   placeholder: string;
-  emptyPlaceholder?: string;
-  notFoundText?: string;
-  kind: "scalar" | "array";
+  kind: MappingFieldKind;
 }
+
+const MAPPING_KIND_EMPTY_TEXT: Record<MappingFieldKind, { emptyPlaceholder: string; notFoundText: string }> = {
+  scalar: {
+    emptyPlaceholder: "该接口返回结构中无标量字段",
+    notFoundText: "返回结构中无标量字段"
+  },
+  array: {
+    emptyPlaceholder: "该接口返回结构中无数组字段",
+    notFoundText: "返回结构中无数组字段"
+  }
+};
+
+const MAPPING_DEFAULT_HINT = "留空时默认读取 label / value / disabled / description / children；填写父级字段后按平铺记录建树。";
 
 const MAPPING_FIELDS: readonly MappingFieldSpec[] = [
   {
     key: "labelKey",
-    label: "选项文本字段（labelKey）",
+    label: "显示字段",
     placeholder: "默认 label",
-    emptyPlaceholder: "该接口返回结构中无标量字段",
-    notFoundText: "返回结构中无标量字段",
     kind: "scalar"
   },
   {
     key: "valueKey",
-    label: "选项值字段（valueKey）",
+    label: "取值字段",
     placeholder: "默认 value",
-    emptyPlaceholder: "该接口返回结构中无标量字段",
-    notFoundText: "返回结构中无标量字段",
     kind: "scalar"
   },
   {
     key: "disabledKey",
-    label: "禁用状态字段（disabledKey）",
+    label: "禁用字段",
     placeholder: "默认 disabled",
-    emptyPlaceholder: "该接口返回结构中无标量字段",
-    notFoundText: "返回结构中无标量字段",
     kind: "scalar"
   },
   {
     key: "descriptionKey",
-    label: "补充说明字段（descriptionKey）",
+    label: "描述字段",
     placeholder: "默认 description",
-    emptyPlaceholder: "该接口返回结构中无标量字段",
-    notFoundText: "返回结构中无标量字段",
-    kind: "scalar"
-  },
-  {
-    key: "parentKey",
-    label: "父级键字段（parentKey，平铺建树）",
-    placeholder: "留空不使用平铺建树",
-    emptyPlaceholder: "该接口返回结构中无标量字段",
-    notFoundText: "返回结构中无标量字段",
     kind: "scalar"
   },
   {
     key: "childrenKey",
-    label: "子节点数组字段（childrenKey，嵌套建树）",
-    placeholder: "默认 children（如树形接口的 children）",
-    emptyPlaceholder: "该接口返回结构中无数组字段",
-    notFoundText: "返回结构中无数组字段",
+    label: "子级字段",
+    placeholder: "默认 children",
     kind: "array"
+  },
+  {
+    key: "parentKey",
+    label: "父级字段",
+    placeholder: "可选（平铺建树）",
+    kind: "scalar"
   }
 ];
 
@@ -90,8 +91,9 @@ function MappingKeyField({
   const inputId = useId();
   const candidatePaths = new Set(candidates.map(field => field.path));
   const isUnknown = usePicker && current.length > 0 && !candidatePaths.has(current);
+  const emptyText = MAPPING_KIND_EMPTY_TEXT[spec.kind];
   const placeholder = usePicker && candidates.length === 0
-    ? (spec.emptyPlaceholder ?? spec.placeholder)
+    ? emptyText.emptyPlaceholder
     : spec.placeholder;
 
   return (
@@ -102,7 +104,7 @@ function MappingKeyField({
               allowClear
               aria-label={spec.label}
               id={inputId}
-              notFoundContent={spec.notFoundText}
+              notFoundContent={emptyText.notFoundText}
               placeholder={placeholder}
               showSearch={{ optionFilterProp: ["title"] }}
               status={isUnknown ? "warning" : undefined}
@@ -181,8 +183,8 @@ export function MappingEditor({
     <>
       <span css={sectionDescCss}>
         {hasDeclaredStructure
-          ? "从接口推导出的标量与数组字段中选择选项映射键；留空表示沿用设计器默认键名。"
-          : "接口未声明返回结构或返回开放对象，可自由填写字段路径；留空表示沿用默认键名。"}
+          ? `从接口推导出的标量与数组字段中选择选项映射键；${MAPPING_DEFAULT_HINT}`
+          : `接口未声明返回结构或返回开放对象，可自由填写字段路径；${MAPPING_DEFAULT_HINT}`}
       </span>
 
       <Grid columnGap="small" rowGap="small">

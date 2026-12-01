@@ -5,6 +5,7 @@ export {
   findFormApiCandidates,
   findFormApiCatalog,
   findFormApiPage,
+  toggleFormApiEnabled,
   updateFormApi,
   useFormApi,
   type FormApiClient
@@ -23,5 +24,6 @@ export type {
   FormApiParamConfig,
   FormApiSaveParams,
   FormApiSearch,
-  FormApiStatus
+  FormApiStatus,
+  FormApiToggleEnabledParams
 } from "./types";

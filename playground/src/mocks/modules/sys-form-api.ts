@@ -9,7 +9,8 @@ import type {
   FormApiParamConfig,
   FormApiSaveParams,
   FormApiSearch,
-  FormApiStatus
+  FormApiStatus,
+  FormApiToggleEnabledParams
 } from "@vef-framework-react/form-api";
 import type { DataSourceApi } from "@vef-framework-react/form-editor";
 
@@ -688,6 +689,47 @@ defineMock<FormApiSaveParams, null>(
       mapping: normalizeOptionMapping(params.mapping ?? undefined),
       params: params.params && params.params.length > 0 ? params.params : undefined,
       isEnabled: params.isEnabled ?? existing.isEnabled
+    };
+
+    return null;
+  }
+);
+
+defineMock<FormApiToggleEnabledParams, null>(
+  "sys/form_api",
+  "toggle_enabled",
+  ({ params }) => {
+    const index = store.findIndex(item => item.id === params.id);
+
+    if (index === -1) {
+      throw new MockBusinessError(2001, "记录不存在");
+    }
+
+    const existing = store[index]!;
+
+    if (params.isEnabled) {
+      const { op, status } = evaluateEntry(existing);
+
+      if (status === "operation_missing" || status === "not_read_only") {
+        if (!op) {
+          throw new MockBusinessError(2900, "接口不存在");
+        }
+
+        if (op.kind !== "rpc") {
+          throw new MockBusinessError(2901, "表单接口目录仅支持 RPC 接口");
+        }
+
+        throw new MockBusinessError(2902, "接口未声明只读，不能加入表单接口目录");
+      }
+    }
+
+    const timestamp = new Date().toISOString().replace("T", " ").slice(0, 19);
+
+    store[index] = {
+      ...existing,
+      updatedAt: timestamp,
+      updatedBy: MOCK_USER.name,
+      isEnabled: params.isEnabled
     };
 
     return null;
