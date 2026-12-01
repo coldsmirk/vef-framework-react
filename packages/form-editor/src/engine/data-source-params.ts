@@ -91,7 +91,7 @@ export function schemaHasBoundParams(schema: RuntimeSchema): boolean {
 }
 
 function resolveChannelValues(
-  values: unknown,
+  values: Record<string, DynamicValue> | undefined,
   evaluate: ParamEvaluator
 ): Record<string, unknown> | undefined {
   if (!isRecord(values)) {
@@ -101,7 +101,7 @@ function resolveChannelValues(
   const resolved: Record<string, unknown> = {};
 
   for (const [key, param] of Object.entries(values)) {
-    const value = evaluate(param as DynamicValue);
+    const value = evaluate(param);
 
     if (value !== undefined) {
       resolved[key] = value;

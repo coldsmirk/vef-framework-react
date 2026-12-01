@@ -133,8 +133,7 @@ function mapChannelDynamicValues(
   let changed = false;
   const next: Record<string, DynamicValue> = {};
 
-  for (const [paramKey, raw] of Object.entries(values)) {
-    const param = raw as DynamicValue;
+  for (const [paramKey, param] of Object.entries(values)) {
     const mapped = mapper(param);
 
     if (mapped !== param) {

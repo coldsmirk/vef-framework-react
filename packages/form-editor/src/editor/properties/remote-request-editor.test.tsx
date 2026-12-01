@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
 
-import type { DataSourceApi, DataSourceApiParam, RemoteDataSourceRequest } from "../../types";
+import type { DataSourceApi, DataSourceApiParam, DataSourceApiParamLocation, RemoteDataSourceRequest } from "../../types";
 
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -40,12 +40,14 @@ function RequestHarness({
 }
 
 interface ParamsHarnessProps {
+  channel?: DataSourceApiParamLocation;
   declared?: DataSourceApiParam[];
   initial?: RemoteDataSourceRequest["params"];
   onCommit?: (next: RemoteDataSourceRequest["params"]) => void;
 }
 
 function ParamsHarness({
+  channel = "params",
   declared,
   initial,
   onCommit
@@ -54,6 +56,7 @@ function ParamsHarness({
 
   return (
     <RequestParamsEditor
+      channel={channel}
       declared={declared}
       params={params}
       onChange={next => {
@@ -270,10 +273,249 @@ describe("CatalogRemoteRequestEditor", () => {
         }
       });
     });
+
+    it("renders symmetric extra sections for both params and meta channels", () => {
+      render(
+        <RequestHarness
+          apis={[MIXED_API]}
+          initial={{
+            resource: "org/ward",
+            action: "find_page",
+            params: { scope: { kind: "literal", value: "active" } },
+            meta: { size: { kind: "literal", value: 50 } }
+          }}
+        />
+      );
+
+      expect(screen.getByText("额外请求参数（params）")).toBeInTheDocument();
+      expect(screen.getByText("未在目录中声明的额外请求参数")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /新增参数/ })).toBeInTheDocument();
+
+      expect(screen.getByText("额外请求元数据（meta）")).toBeInTheDocument();
+      expect(screen.getByText("未在目录中声明的额外元数据参数")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /新增元数据/ })).toBeInTheDocument();
+    });
+
+    it("allows adding undeclared entries to both params and meta channels", async () => {
+      const user = userEvent.setup();
+      const onCommit = vi.fn();
+
+      render(
+        <RequestHarness
+          apis={[MIXED_API]}
+          initial={{
+            resource: "org/ward",
+            action: "find_page",
+            params: { scope: { kind: "literal", value: "active" } },
+            meta: { size: { kind: "literal", value: 50 } }
+          }}
+          onCommit={onCommit}
+        />
+      );
+
+      await user.click(screen.getByRole("button", { name: /新增参数/ }));
+      await user.type(screen.getByPlaceholderText("固定值"), "t1");
+      await user.type(screen.getByPlaceholderText("参数名"), "tenantId{Enter}");
+
+      expect(onCommit).toHaveBeenLastCalledWith({
+        resource: "org/ward",
+        action: "find_page",
+        params: {
+          scope: { kind: "literal", value: "active" },
+          tenantId: { kind: "literal", value: "t1" }
+        },
+        meta: {
+          size: { kind: "literal", value: 50 }
+        }
+      });
+
+      await user.click(screen.getByRole("button", { name: /新增元数据/ }));
+      const valueInputs = screen.getAllByPlaceholderText("固定值");
+      await user.type(valueInputs.at(-1) as HTMLElement, "name");
+      await user.type(screen.getByPlaceholderText("元数据名"), "labelColumn{Enter}");
+
+      expect(onCommit).toHaveBeenLastCalledWith({
+        resource: "org/ward",
+        action: "find_page",
+        params: {
+          scope: { kind: "literal", value: "active" },
+          tenantId: { kind: "literal", value: "t1" }
+        },
+        meta: {
+          size: { kind: "literal", value: 50 },
+          labelColumn: { kind: "literal", value: "name" }
+        }
+      });
+    });
+
+    it("shows, edits, and removes existing undeclared entries on both params and meta channels", async () => {
+      const user = userEvent.setup();
+      const onCommit = vi.fn();
+
+      render(
+        <RequestHarness
+          apis={[MIXED_API]}
+          initial={{
+            resource: "org/ward",
+            action: "find_page",
+            params: {
+              scope: { kind: "literal", value: "active" },
+              extraParam: { kind: "literal", value: "p1" }
+            },
+            meta: {
+              size: { kind: "literal", value: 50 },
+              extraMeta: { kind: "literal", value: "m1" }
+            }
+          }}
+          onCommit={onCommit}
+        />
+      );
+
+      expect(screen.getByDisplayValue("extraParam")).toBeInTheDocument();
+      expect(screen.getByDisplayValue("extraMeta")).toBeInTheDocument();
+
+      const extraParamValue = screen.getByDisplayValue("p1");
+      await user.clear(extraParamValue);
+      await user.type(extraParamValue, "p2");
+
+      expect(onCommit).toHaveBeenLastCalledWith({
+        resource: "org/ward",
+        action: "find_page",
+        params: {
+          scope: { kind: "literal", value: "active" },
+          extraParam: { kind: "literal", value: "p2" }
+        },
+        meta: {
+          size: { kind: "literal", value: 50 },
+          extraMeta: { kind: "literal", value: "m1" }
+        }
+      });
+
+      const extraMetaValue = screen.getByDisplayValue("m1");
+      await user.clear(extraMetaValue);
+      await user.type(extraMetaValue, "m2");
+
+      expect(onCommit).toHaveBeenLastCalledWith({
+        resource: "org/ward",
+        action: "find_page",
+        params: {
+          scope: { kind: "literal", value: "active" },
+          extraParam: { kind: "literal", value: "p2" }
+        },
+        meta: {
+          size: { kind: "literal", value: 50 },
+          extraMeta: { kind: "literal", value: "m2" }
+        }
+      });
+
+      await user.click(screen.getByRole("button", { name: "删除参数" }));
+      await user.click(screen.getByRole("button", { name: "删除元数据" }));
+
+      expect(onCommit).toHaveBeenLastCalledWith({
+        resource: "org/ward",
+        action: "find_page",
+        params: { scope: { kind: "literal", value: "active" } },
+        meta: { size: { kind: "literal", value: 50 } }
+      });
+    });
+
+    it("checks extra name collisions per channel independently", async () => {
+      const user = userEvent.setup();
+      const onCommit = vi.fn();
+
+      render(
+        <RequestHarness
+          apis={[MIXED_API]}
+          initial={{
+            resource: "org/ward",
+            action: "find_page",
+            params: { scope: { kind: "literal", value: "active" } },
+            meta: { size: { kind: "literal", value: 50 } }
+          }}
+          onCommit={onCommit}
+        />
+      );
+
+      await user.click(screen.getByRole("button", { name: /新增元数据/ }));
+      const metaNameInput = screen.getByPlaceholderText("元数据名");
+      await user.type(metaNameInput, "keyword");
+
+      expect(screen.getByText("元数据名已存在")).toBeInTheDocument();
+
+      await user.type(metaNameInput, "{Enter}");
+      expect(onCommit).not.toHaveBeenCalled();
+
+      await user.clear(metaNameInput);
+      await user.type(metaNameInput, "scope{Enter}");
+
+      expect(onCommit).toHaveBeenLastCalledWith({
+        resource: "org/ward",
+        action: "find_page",
+        params: { scope: { kind: "literal", value: "active" } },
+        meta: {
+          size: { kind: "literal", value: 50 },
+          scope: { kind: "literal", value: "" }
+        }
+      });
+    });
   });
 });
 
 describe("RequestParamsEditor", () => {
+  describe("channel copy", () => {
+    it("renders params channel wording from the channel copy table", async () => {
+      const user = userEvent.setup();
+
+      render(
+        <ParamsHarness
+          channel="params"
+          initial={{
+            deptId: { kind: "literal", value: "1" },
+            wardId: { kind: "literal", value: "2" }
+          }}
+        />
+      );
+
+      expect(screen.getByText("请求参数")).toBeInTheDocument();
+      expect(screen.getByText("支持固定值、引用字段 / 变量或表达式")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /新增参数/ })).toBeInTheDocument();
+      expect(screen.getAllByPlaceholderText("参数名")).toHaveLength(2);
+      expect(screen.getAllByRole("button", { name: "删除参数" })).toHaveLength(2);
+
+      const [, second] = screen.getAllByPlaceholderText("参数名");
+      await user.clear(second as HTMLElement);
+      await user.type(second as HTMLElement, "deptId");
+
+      expect(screen.getByText("参数名已存在")).toBeInTheDocument();
+    });
+
+    it("renders meta channel wording from the channel copy table", async () => {
+      const user = userEvent.setup();
+
+      render(
+        <ParamsHarness
+          channel="meta"
+          initial={{
+            page: { kind: "literal", value: 1 },
+            size: { kind: "literal", value: 20 }
+          }}
+        />
+      );
+
+      expect(screen.getByText("请求元数据（meta）")).toBeInTheDocument();
+      expect(screen.getByText("查询条件、分页、选项列配置等（CRUD 读接口从此通道读取）")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /新增元数据/ })).toBeInTheDocument();
+      expect(screen.getAllByPlaceholderText("元数据名")).toHaveLength(2);
+      expect(screen.getAllByRole("button", { name: "删除元数据" })).toHaveLength(2);
+
+      const [, second] = screen.getAllByPlaceholderText("元数据名");
+      await user.clear(second as HTMLElement);
+      await user.type(second as HTMLElement, "page");
+
+      expect(screen.getByText("元数据名已存在")).toBeInTheDocument();
+    });
+  });
+
   describe("when parameters are added", () => {
     it("keeps several unnamed rows apart", async () => {
       const user = userEvent.setup();

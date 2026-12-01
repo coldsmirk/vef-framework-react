@@ -3,6 +3,12 @@ import type { DataOption, QueryFunction } from "@vef-framework-react/core";
 import type { DynamicValue } from "./dynamic-value";
 import type { FieldOption } from "./schema";
 
+/**
+ * Request channel carrying a remote parameter: `"params"` (`Request.Params`,
+ * decoded by `api.P` structs) or `"meta"` (`Request.Meta`, decoded by `api.M`
+ * structs and built-in meta types such as `page.Pageable` on CRUD read
+ * endpoints).
+ */
 export type DataSourceApiParamLocation = "params" | "meta";
 
 /**
