@@ -6,6 +6,7 @@ import type {
   ChromeTabItem,
   CodeSetQueryFn,
   FieldOptionSource,
+  FixedRowGroupColumn,
   FlexNode,
   FormDataSource,
   FormField,
@@ -847,25 +848,25 @@ const fixedPreviewMutedChipCss = css({
   fontStyle: "italic"
 });
 
-const subformFixedRowCss = css({
-  display: "flex",
-  alignItems: "stretch",
+// Every body cell rules itself off from the row above; the header row needs
+// no rule of its own, since each header carries its bottom hairline.
+const subformBodyCellCss = css({
   borderTop: `1px solid ${globalCssVars.colorBorderSecondary}`
 });
 
-const subformFixedRowPlainCss = css({
-  display: "flex",
-  alignItems: "stretch"
+// A body cell that spans every column: a group title row, or the empty notice.
+const subformFullRowCss = css({
+  gridColumn: "1 / -1"
 });
 
-const subformFixedCellTopBorderCss = css({
-  borderTop: `1px solid ${globalCssVars.colorBorderSecondary}`
-});
-
+// The merged group cell spans its rows and centers its label vertically, as the
+// runtime table's rowSpan cell does.
 const subformFixedGroupColCss = css({
+  display: "flex",
+  alignItems: "center",
   padding: "8px 12px",
   fontSize: globalCssVars.fontSizeSm,
-  fontWeight: 500,
+  fontWeight: 600,
   color: globalCssVars.colorText,
   background: globalCssVars.colorFillQuaternary,
   lineHeight: 1.5,
@@ -877,8 +878,7 @@ const subformFixedGroupTitleRowCss = css({
   fontSize: globalCssVars.fontSizeSm,
   fontWeight: 600,
   color: globalCssVars.colorText,
-  background: globalCssVars.colorFillQuaternary,
-  borderTop: `1px solid ${globalCssVars.colorBorderSecondary}`
+  background: globalCssVars.colorFillQuaternary
 });
 
 const subformFixedHeaderCellCss = css({
@@ -1217,6 +1217,9 @@ const subformTableScrollCss = css({
 });
 
 const subformTableCss = css({
+  // The column tracks come from `gridTemplateColumns` on the element, built per
+  // table by `subformColumnTrack`.
+  display: "grid",
   // No `overflow: hidden`: each column's floating action bar rises above its
   // header, so clipping would swallow it. `fit-content` with
   // `minWidth: 100%` keeps the outer border wrapped around every column even
@@ -1231,34 +1234,25 @@ const subformTableActiveCss = css({
   background: `color-mix(in srgb, ${globalCssVars.colorPrimary} 4%, transparent)`
 });
 
-const subformTableRowCss = css({
-  display: "flex",
-  alignItems: "stretch"
-});
+const SUBFORM_COLUMN_MIN_WIDTH = 132;
+const SUBFORM_APPEND_COLUMN_WIDTH = 108;
 
-// A column slot: relative so its beside zones straddle its own edges, and a
-// right hairline so the columns read as a ruled table.
+// A cell of the table grid: relative so a column's beside zones straddle its own
+// edges, and a right hairline so the columns read as a ruled table. `minWidth: 0`
+// keeps a wide sample editor from stretching its track past the shared width.
 const subformTableColCss = css({
   position: "relative",
-  flex: "1 1 0",
-  minWidth: 132,
+  minWidth: 0,
   borderRight: `1px solid ${globalCssVars.colorBorderSecondary}`
 });
 
 /**
- * Inline sizing for a table-subform column with a fixed `columnWidth` — pins the
- * slot to that pixel width instead of the auto `flex: 1 1 0` default, mirroring
- * the runtime table column width. Returns `undefined` (auto) when the column
- * carries no width.
+ * The grid track of one table-subform column: its fixed width when the column
+ * sets one, mirroring the runtime table column width, else an equal share of
+ * the free space no narrower than the minimum.
  */
-function subformColumnWidthStyle(width: number | undefined): CSSProperties | undefined {
-  return typeof width === "number"
-    ? {
-        flex: `0 0 ${width}px`,
-        width,
-        minWidth: width
-      }
-    : undefined;
+function subformColumnTrack(width: number | undefined): string {
+  return typeof width === "number" ? `${width}px` : `minmax(${SUBFORM_COLUMN_MIN_WIDTH}px, 1fr)`;
 }
 
 const subformColumnCss = css({
@@ -1308,11 +1302,9 @@ const subformColumnCellCss = css({
 // reads as having room for more columns, mirroring the empty-zone invitation.
 const subformAppendColCss = css({
   display: "flex",
-  flexShrink: 0,
   alignItems: "center",
   justifyContent: "center",
   gap: 4,
-  width: 108,
   padding: 8,
   color: globalCssVars.colorTextTertiary,
   fontSize: globalCssVars.fontSizeSm,
@@ -1402,81 +1394,74 @@ function SubformTablePreview({ subform }: { subform: TableSubform }): ReactEleme
   const isRemotePreview = singlePreview?.kind === "remote";
   const visibleGroups = groupedPreview ? sliceCanvasPreviewGroups(groupedPreview.groups) : [];
 
-  const renderGroupedBody = (): ReactNode => {
-    if (!fixed || !groupedSource) {
-      return null;
-    }
+  const groupColumn = groupedSource?.group.display.kind === "column" ? groupedSource.group.display : undefined;
+  // One set of column tracks for the whole table: the header and every body row
+  // share it, so a column's edges line up from top to bottom by construction,
+  // and a merged group cell can span its rows instead of faking the merge row
+  // by row.
+  const gridStyle: CSSProperties = {
+    gridTemplateColumns: [
+      ...groupColumn ? [subformColumnTrack(groupColumn.width)] : [],
+      ...fixed ? [subformColumnTrack(fixed.item.width)] : [],
+      ...columns.map(field => subformColumnTrack(field.columnWidth)),
+      `${SUBFORM_APPEND_COLUMN_WIDTH}px`
+    ].join(" ")
+  };
 
+  const renderBodyRow = (key: string, label: ReactNode, placeholder: boolean): ReactNode => (
+    <Fragment key={key}>
+      <div aria-hidden css={[subformTableColCss, subformBodyCellCss]}>
+        <div css={placeholder ? subformFixedPlaceholderCss : subformFixedHeaderCellCss}>
+          {label}
+        </div>
+      </div>
+
+      {columns.map(field => (
+        <div key={field.id} aria-hidden css={[subformTableColCss, subformBodyCellCss]}>
+          <div css={subformColumnCellCss}>
+            <SampleCell field={field} />
+          </div>
+        </div>
+      ))}
+
+      <div aria-hidden css={[subformAppendColCss, subformBodyCellCss]} />
+    </Fragment>
+  );
+
+  const renderGroupedBody = (display: FixedRowGroupColumn["display"]): ReactNode => {
     if (visibleGroups.length === 0) {
       return (
-        <div aria-hidden css={subformFixedRowCss}>
-          <div css={subformFixedPlaceholderCss}>暂无分组</div>
+        <div aria-hidden css={[subformFixedPlaceholderCss, subformFullRowCss, subformBodyCellCss]}>
+          暂无分组
         </div>
       );
     }
 
-    const { display } = groupedSource.group;
-
     switch (display.kind) {
       case "column": {
-        return visibleGroups.flatMap(group => group.rows.map((row, rowIndex) => (
-          <div key={`${group.key}-${rowIndex}`} aria-hidden css={subformFixedRowPlainCss}>
+        return visibleGroups.map(group => (
+          <Fragment key={group.key}>
             <div
-              style={subformColumnWidthStyle(display.width)}
-              css={[
-                subformTableColCss,
-                subformFixedGroupColCss,
-                rowIndex === 0 && subformFixedCellTopBorderCss
-              ]}
+              aria-hidden
+              css={[subformTableColCss, subformBodyCellCss, subformFixedGroupColCss]}
+              style={{ gridRow: `span ${group.rows.length}` }}
             >
-              {rowIndex === 0 ? group.label : null}
+              {group.label}
             </div>
 
-            <div css={[subformTableColCss, subformFixedCellTopBorderCss]} style={subformColumnWidthStyle(fixed.item.width)}>
-              <div css={row.placeholder ? subformFixedPlaceholderCss : subformFixedHeaderCellCss}>
-                {row.label}
-              </div>
-            </div>
-
-            {columns.map(field => (
-              <div key={field.id} css={[subformTableColCss, subformFixedCellTopBorderCss]} style={subformColumnWidthStyle(field.columnWidth)}>
-                <div css={subformColumnCellCss}>
-                  <SampleCell field={field} />
-                </div>
-              </div>
-            ))}
-
-            <div css={[subformAppendColCss, subformFixedCellTopBorderCss]} />
-          </div>
-        )));
+            {group.rows.map((row, rowIndex) => renderBodyRow(`${group.key}-${rowIndex}`, row.label, row.placeholder))}
+          </Fragment>
+        ));
       }
 
       case "row": {
         return visibleGroups.map(group => (
           <Fragment key={group.key}>
-            <div aria-hidden css={subformFixedGroupTitleRowCss}>
+            <div aria-hidden css={[subformFixedGroupTitleRowCss, subformFullRowCss, subformBodyCellCss]}>
               {group.label}
             </div>
 
-            {group.rows.map((row, rowIndex) => (
-              <div key={`${group.key}-${rowIndex}`} aria-hidden css={subformFixedRowCss}>
-                <div css={subformTableColCss} style={subformColumnWidthStyle(fixed.item.width)}>
-                  <div css={row.placeholder ? subformFixedPlaceholderCss : subformFixedHeaderCellCss}>
-                    {row.label}
-                  </div>
-                </div>
-
-                {columns.map(field => (
-                  <div key={field.id} css={subformTableColCss} style={subformColumnWidthStyle(field.columnWidth)}>
-                    <div css={subformColumnCellCss}>
-                      <SampleCell field={field} />
-                    </div>
-                  </div>
-                ))}
-
-                <div css={subformAppendColCss} />
-              </div>
-            ))}
+            {group.rows.map((row, rowIndex) => renderBodyRow(`${group.key}-${rowIndex}`, row.label, row.placeholder))}
           </Fragment>
         ));
       }
@@ -1487,88 +1472,76 @@ function SubformTablePreview({ subform }: { subform: TableSubform }): ReactEleme
     }
   };
 
+  const renderBody = (): ReactNode => {
+    if (groupedSource) {
+      return renderGroupedBody(groupedSource.group.display);
+    }
+
+    if (fixed) {
+      return extraRows.map((label, rowIndex) => renderBodyRow(`${rowIndex}-${label}`, label, isRemotePreview));
+    }
+
+    return null;
+  };
+
   return (
     <chrome.Subform title={subform.label ?? "子表单"}>
       <div css={subformTableScrollCss}>
-        <div ref={ref} css={[subformTableCss, isDropTarget && subformTableActiveCss]}>
-          <div css={subformTableRowCss}>
-            {groupedSource?.group.display.kind === "column"
-              ? (
-                  <div css={subformTableColCss} style={subformColumnWidthStyle(groupedSource.group.display.width)}>
-                    <div css={subformColumnCss}>
-                      <div css={[subformColumnHeaderCss, subformColumnHeaderOnlyCss]}>
-                        <span css={subformColumnTitleCss}>{fixedRowGroupTitle(groupedSource.group)}</span>
-                      </div>
+        <div ref={ref} css={[subformTableCss, isDropTarget && subformTableActiveCss]} style={gridStyle}>
+          {groupedSource && groupColumn
+            ? (
+                <div css={subformTableColCss}>
+                  <div css={subformColumnCss}>
+                    <div css={[subformColumnHeaderCss, subformColumnHeaderOnlyCss]}>
+                      <span css={subformColumnTitleCss}>{fixedRowGroupTitle(groupedSource.group)}</span>
                     </div>
                   </div>
-                )
-              : null}
-
-            {fixed
-              ? (
-                  <div css={subformTableColCss} style={subformColumnWidthStyle(fixed.item.width)}>
-                    <div css={subformColumnCss}>
-                      <div css={[subformColumnHeaderCss, Boolean(groupedSource) && subformColumnHeaderOnlyCss]}>
-                        <span css={subformColumnTitleCss}>{itemTitle}</span>
-                      </div>
-
-                      {groupedSource
-                        ? null
-                        : (
-                            <div css={isRemotePreview || previewRows.length === 0 ? subformFixedPlaceholderCss : subformFixedHeaderCellCss}>
-                              {firstRowLabel}
-                            </div>
-                          )}
-                    </div>
-                  </div>
-                )
-              : null}
-
-            {columns.map((field, index) => {
-              const beside = inline[index]?.beside ?? [];
-
-              return (
-                <div key={field.id} css={subformTableColCss} style={subformColumnWidthStyle(field.columnWidth)}>
-                  <CanvasField block={field}>
-                    <SubformColumn field={field} headerOnly={Boolean(groupedSource)} />
-                  </CanvasField>
-
-                  {/* Layer the column-eligibility test over the zone's built-in
-                    self-anchor suppression rather than replacing it. */}
-                  {suppressed ? null : beside.map(zone => <Zone key={zone.id} descriptor={{ ...zone, accept: composeAccept(zone.accept, accept) }} />)}
                 </div>
-              );
-            })}
+              )
+            : null}
 
-            <div aria-hidden css={[subformAppendColCss, Boolean(groupedSource) && subformAppendHeaderCss]}>
-              <EditorIcon name="plus" />
-              <span>拖入列</span>
-            </div>
+          {fixed
+            ? (
+                <div css={subformTableColCss}>
+                  <div css={subformColumnCss}>
+                    <div css={[subformColumnHeaderCss, Boolean(groupedSource) && subformColumnHeaderOnlyCss]}>
+                      <span css={subformColumnTitleCss}>{itemTitle}</span>
+                    </div>
+
+                    {groupedSource
+                      ? null
+                      : (
+                          <div css={isRemotePreview || previewRows.length === 0 ? subformFixedPlaceholderCss : subformFixedHeaderCellCss}>
+                            {firstRowLabel}
+                          </div>
+                        )}
+                  </div>
+                </div>
+              )
+            : null}
+
+          {columns.map((field, index) => {
+            const beside = inline[index]?.beside ?? [];
+
+            return (
+              <div key={field.id} css={subformTableColCss}>
+                <CanvasField block={field}>
+                  <SubformColumn field={field} headerOnly={Boolean(groupedSource)} />
+                </CanvasField>
+
+                {/* Layer the column-eligibility test over the zone's built-in
+                  self-anchor suppression rather than replacing it. */}
+                {suppressed ? null : beside.map(zone => <Zone key={zone.id} descriptor={{ ...zone, accept: composeAccept(zone.accept, accept) }} />)}
+              </div>
+            );
+          })}
+
+          <div aria-hidden css={[subformAppendColCss, Boolean(groupedSource) && subformAppendHeaderCss]}>
+            <EditorIcon name="plus" />
+            <span>拖入列</span>
           </div>
 
-          {groupedSource
-            ? renderGroupedBody()
-            : fixed
-              ? extraRows.map((label, rowIndex) => (
-                  <div key={`${rowIndex}-${label}`} aria-hidden css={subformFixedRowCss}>
-                    <div css={subformTableColCss} style={subformColumnWidthStyle(fixed.item.width)}>
-                      <div css={isRemotePreview ? subformFixedPlaceholderCss : subformFixedHeaderCellCss}>
-                        {label}
-                      </div>
-                    </div>
-
-                    {columns.map(field => (
-                      <div key={field.id} css={subformTableColCss} style={subformColumnWidthStyle(field.columnWidth)}>
-                        <div css={subformColumnCellCss}>
-                          <SampleCell field={field} />
-                        </div>
-                      </div>
-                    ))}
-
-                    <div css={subformAppendColCss} />
-                  </div>
-                ))
-              : null}
+          {renderBody()}
         </div>
       </div>
 

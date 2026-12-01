@@ -495,8 +495,8 @@ describe("Canvas", () => {
         }
       });
 
-      const cell = screen.getByText("年龄").closest("div[style*=\"width\"]");
-      expect(cell).toHaveStyle({ width: "200px" });
+      const table = screen.getByText("年龄").closest("div[style*=\"grid-template-columns\"]");
+      expect(table).toHaveStyle({ gridTemplateColumns: "minmax(132px, 1fr) 200px 108px" });
     });
 
     it("resolves ref-to-static options and unified default placeholders in table sample cells", () => {
@@ -982,6 +982,73 @@ describe("Canvas", () => {
       expect(screen.getByText("人员在岗")).toBeInTheDocument();
       expect(screen.getByText("消防通畅")).toBeInTheDocument();
       expect(screen.queryByText(/新增一行/)).not.toBeInTheDocument();
+    });
+
+    it("merges each group cell across its rows on one column grid shared with the header", () => {
+      setupCanvas({
+        schema: {
+          id: "Form_grouped_merge",
+          version: 2,
+          presentations: {
+            pc: {
+              children: [
+                {
+                  id: "Sub_grouped_merge",
+                  type: "subform",
+                  variant: "table",
+                  key: "checks",
+                  label: "分组检查表",
+                  rows: {
+                    mode: "fixed",
+                    item: { key: "item", width: 160 },
+                    rowSource: {
+                      kind: "grouped",
+                      group: {
+                        key: "category",
+                        display: { kind: "column", width: 120 }
+                      },
+                      groups: [
+                        {
+                          value: "basic",
+                          label: "基础项",
+                          dataSource: {
+                            kind: "static",
+                            options: [
+                              { label: "证照齐全", value: "lic" },
+                              { label: "人员在岗", value: "staff" }
+                            ]
+                          }
+                        },
+                        {
+                          value: "safety",
+                          label: "安全项",
+                          dataSource: {
+                            kind: "static",
+                            options: [{ label: "消防通畅", value: "fire" }]
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  template: [
+                    {
+                      id: "Col_1",
+                      type: "textfield",
+                      key: "owner",
+                      label: "责任人"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      });
+
+      const table = screen.getByText("责任人").closest("div[style*=\"grid-template-columns\"]");
+      expect(table).toHaveStyle({ gridTemplateColumns: "120px 160px minmax(132px, 1fr) 108px" });
+      expect(screen.getByText("基础项")).toHaveStyle({ gridRow: "span 2" });
+      expect(screen.getByText("安全项")).toHaveStyle({ gridRow: "span 1" });
     });
 
     it("renders grouped fixed-row tables in title-row display mode without a group column header", () => {
