@@ -3,12 +3,11 @@ import type { MaybeNullish } from "@vef-framework-react/shared";
 import type { AutoCompleteFieldProps } from "./props";
 
 import { useDisabled } from "@vef-framework-react/core";
-import { isEmpty } from "@vef-framework-react/shared";
 
 import { styles } from "../../../_base";
 import { AutoComplete } from "../../../auto-complete";
 import { useFieldContext } from "../../contexts";
-import { withFormItem } from "../../helpers";
+import { normalizeTextFieldValue, withFormItem } from "../../helpers";
 
 function AutoCompleteComponent({
   disabled,
@@ -30,10 +29,10 @@ function AutoCompleteComponent({
       {...props}
       css={styles.fullWidth}
       disabled={isDisabled}
-      value={value}
+      value={value ?? undefined}
       onBlur={handleBlur}
       onChange={input => {
-        handleChange(preserveEmptyString || !isEmpty(input) ? input : null);
+        handleChange(normalizeTextFieldValue(input, preserveEmptyString));
       }}
     />
   );

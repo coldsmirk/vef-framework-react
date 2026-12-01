@@ -9,7 +9,7 @@ import { tryParseDate } from "@vef-framework-react/shared";
 import { styles } from "../../../_base";
 import { DatePicker } from "../../../date-picker";
 import { useFieldContext } from "../../contexts";
-import { withFormItem } from "../../helpers";
+import { normalizeClearedValue, withFormItem } from "../../helpers";
 
 function DatePickerComponent({
   disabled,
@@ -32,7 +32,7 @@ function DatePickerComponent({
       disabled={isDisabled}
       value={typeof value === "string" ? tryParseDate(value) : value}
       onChange={valueAsObject
-        ? handleChange
+        ? date => handleChange(normalizeClearedValue(date))
         : (_, dateString) => handleChange(dateString || null)}
     />
   );

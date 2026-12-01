@@ -9,7 +9,7 @@ import { tryParseTime } from "@vef-framework-react/shared";
 import { styles } from "../../../_base";
 import { TimePicker } from "../../../time-picker";
 import { useFieldContext } from "../../contexts";
-import { withFormItem } from "../../helpers";
+import { normalizeClearedValue, withFormItem } from "../../helpers";
 
 function TimePickerComponent({
   disabled,
@@ -32,7 +32,7 @@ function TimePickerComponent({
       disabled={isDisabled}
       value={typeof value === "string" ? tryParseTime(value) : value}
       onChange={valueAsObject
-        ? handleChange
+        ? time => handleChange(normalizeClearedValue(time))
         : (_, timeString) => handleChange(timeString || null)}
     />
   );

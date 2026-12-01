@@ -290,6 +290,90 @@ describe("form-modal/FormModal", () => {
         expect(onClose).toHaveBeenCalledTimes(1);
       });
     });
+
+    it("serializes cleared fields as explicit null alongside falsy zero and boolean values", async () => {
+      interface MergePatchValues {
+        title: string | null;
+        category: string | null;
+        sort: number | null;
+        enabled: boolean;
+        untouched?: string;
+      }
+
+      const onSubmit = vi.fn();
+      const user = userEvent.setup();
+
+      render(
+        <FormModal<MergePatchValues>
+          open
+          title="编辑"
+          defaultValues={{
+            title: "draft",
+            category: "news",
+            sort: 5,
+            enabled: true
+          }}
+          onSubmit={onSubmit}
+        >
+          {formApi => (
+            <>
+              <formApi.AppField name="title">
+                {field => <field.Input label="标题" />}
+              </formApi.AppField>
+
+              <formApi.AppField name="category">
+                {field => (
+                  <field.Select
+                    allowClear
+                    label="分类"
+                    options={[{ label: "新闻", value: "news" }]}
+                  />
+                )}
+              </formApi.AppField>
+
+              <formApi.AppField name="sort">
+                {field => <field.InputNumber label="排序" />}
+              </formApi.AppField>
+
+              <formApi.AppField name="enabled">
+                {field => <field.Bool label="启用" />}
+              </formApi.AppField>
+            </>
+          )}
+        </FormModal>,
+        { apiClient }
+      );
+
+      await user.clear(screen.getByRole("textbox"));
+      const clear = document.querySelector(".vef-select-clear");
+
+      if (!(clear instanceof HTMLElement)) {
+        throw new TypeError("select clear button not found");
+      }
+
+      await user.click(clear);
+
+      const spinbutton = screen.getByRole("spinbutton");
+      await user.clear(spinbutton);
+      await user.type(spinbutton, "0");
+
+      await user.click(screen.getByRole("switch"));
+      await user.click(screen.getByRole("button", { name: /提\s*交/ }));
+
+      await waitFor(() => {
+        expect(onSubmit).toHaveBeenCalledTimes(1);
+      });
+
+      const submitted = onSubmit.mock.calls[0]?.[0] as Record<string, unknown>;
+      const wireJson = JSON.stringify(submitted);
+      expect(JSON.parse(wireJson)).toEqual({
+        title: null,
+        category: null,
+        sort: 0,
+        enabled: false
+      });
+      expect("untouched" in submitted).toBe(false);
+    });
   });
 
   describe("reset", () => {

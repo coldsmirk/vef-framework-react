@@ -5,7 +5,7 @@ import { useDisabled } from "@vef-framework-react/core";
 import { styles } from "../../../_base";
 import { Cascader } from "../../../cascader";
 import { useFieldContext } from "../../contexts";
-import { withFormItem } from "../../helpers";
+import { normalizeClearedValue, withFormItem } from "../../helpers";
 
 function CascaderComponent({
   disabled,
@@ -20,13 +20,17 @@ function CascaderComponent({
   const contextDisabled = useDisabled();
   const isDisabled = contextDisabled || disabled;
 
+  const handleCascaderChange = (next: any) => {
+    handleChange(normalizeClearedValue(next));
+  };
+
   return (
     <Cascader
       {...props}
       css={styles.fullWidth}
       disabled={isDisabled}
       value={value}
-      onChange={handleChange}
+      onChange={handleCascaderChange}
     />
   );
 }

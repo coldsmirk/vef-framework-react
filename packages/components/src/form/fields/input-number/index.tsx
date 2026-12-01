@@ -7,7 +7,7 @@ import { useDisabled } from "@vef-framework-react/core";
 import { styles } from "../../../_base";
 import { InputNumber } from "../../../input-number";
 import { useFieldContext } from "../../contexts";
-import { withFormItem } from "../../helpers";
+import { normalizeClearedValue, withFormItem } from "../../helpers";
 
 function InputNumberComponent({
   disabled,
@@ -28,7 +28,7 @@ function InputNumberComponent({
       disabled={isDisabled}
       value={value}
       onBlur={handleBlur}
-      onChange={handleChange}
+      onChange={next => handleChange(normalizeClearedValue(next))}
     />
   );
 }

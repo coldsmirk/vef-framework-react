@@ -11,7 +11,7 @@ import { isArray, isString, tryParseTime } from "@vef-framework-react/shared";
 import { styles } from "../../../_base";
 import { TimePicker } from "../../../time-picker";
 import { useFieldContext } from "../../contexts";
-import { withFormItem } from "../../helpers";
+import { normalizeClearedRangeValue, withFormItem } from "../../helpers";
 
 type FieldValue = MaybeNullish<RangeValue<MaybeNullish<Dayjs | string>>>;
 
@@ -50,8 +50,8 @@ function TimeRangePickerComponent<TValueAsObject extends boolean = false>({
       value={coerceValue(value)}
       onChange={
         valueAsObject
-          ? handleChange
-          : (_, formattedValue) => handleChange(formattedValue)
+          ? times => handleChange(normalizeClearedRangeValue(times))
+          : (_, formattedValue) => handleChange(normalizeClearedRangeValue(formattedValue))
       }
     />
   );

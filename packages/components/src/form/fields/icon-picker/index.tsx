@@ -1,4 +1,4 @@
-import type { MaybeUndefined } from "@vef-framework-react/shared";
+import type { MaybeNullish } from "@vef-framework-react/shared";
 
 import type { IconPickerFieldProps } from "./props";
 
@@ -6,7 +6,7 @@ import { useDisabled } from "@vef-framework-react/core";
 
 import { IconPicker } from "../../../icon-picker";
 import { useFieldContext } from "../../contexts";
-import { withFormItem } from "../../helpers";
+import { normalizeClearedValue, withFormItem } from "../../helpers";
 
 function IconPickerComponent({
   disabled,
@@ -18,7 +18,7 @@ function IconPickerComponent({
     },
     handleBlur,
     handleChange
-  } = useFieldContext<MaybeUndefined<string>>();
+  } = useFieldContext<MaybeNullish<string>>();
   const contextDisabled = useDisabled();
   const isDisabled = contextDisabled || disabled;
 
@@ -28,7 +28,7 @@ function IconPickerComponent({
       disabled={isDisabled}
       value={value}
       onBlur={handleBlur}
-      onChange={next => handleChange(next ?? undefined)}
+      onChange={next => handleChange(normalizeClearedValue(next))}
     />
   );
 }

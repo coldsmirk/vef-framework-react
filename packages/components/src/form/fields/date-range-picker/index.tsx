@@ -11,7 +11,7 @@ import { isArray, isString, tryParseDate } from "@vef-framework-react/shared";
 import { styles } from "../../../_base";
 import { DatePicker } from "../../../date-picker";
 import { useFieldContext } from "../../contexts";
-import { withFormItem } from "../../helpers";
+import { normalizeClearedRangeValue, withFormItem } from "../../helpers";
 
 type FieldValue = MaybeNullish<RangeValue<MaybeNullish<Dayjs | string>>>;
 
@@ -50,8 +50,8 @@ function DateRangePickerComponent<TValueAsObject extends boolean = false>({
       value={coerceValue(value)}
       onChange={
         valueAsObject
-          ? handleChange
-          : (_, formattedValue) => handleChange(formattedValue)
+          ? dates => handleChange(normalizeClearedRangeValue(dates))
+          : (_, formattedValue) => handleChange(normalizeClearedRangeValue(formattedValue))
       }
     />
   );

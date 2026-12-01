@@ -4,7 +4,7 @@ import { useDisabled } from "@vef-framework-react/core";
 
 import { ColorPicker } from "../../../color-picker";
 import { useFieldContext } from "../../contexts";
-import { withFormItem } from "../../helpers";
+import { normalizeClearedValue, withFormItem } from "../../helpers";
 
 function ColorPickerComponent({
   disabled,
@@ -24,7 +24,9 @@ function ColorPickerComponent({
       {...props}
       disabled={isDisabled}
       value={value}
-      onChange={handleChange}
+      onChange={color => {
+        handleChange(color?.cleared ? null : normalizeClearedValue(color));
+      }}
     />
   );
 }

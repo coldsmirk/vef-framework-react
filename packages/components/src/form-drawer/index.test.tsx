@@ -222,6 +222,67 @@ describe("form-drawer/FormDrawer", () => {
       });
       expect(onClose).toHaveBeenCalledTimes(1);
     });
+
+    it("serializes cleared fields as explicit null while keeping absent fields omitted", async () => {
+      interface MergePatchValues {
+        title: string | null;
+        status: string | null;
+        untouched?: string;
+      }
+
+      const onSubmit = vi.fn();
+      const user = userEvent.setup();
+
+      render(
+        <FormDrawer<MergePatchValues>
+          open
+          defaultValues={{ title: "draft", status: "active" }}
+          title="编辑"
+          onSubmit={onSubmit}
+        >
+          {formApi => (
+            <>
+              <formApi.AppField name="title">
+                {field => <field.Input label="标题" />}
+              </formApi.AppField>
+
+              <formApi.AppField name="status">
+                {field => (
+                  <field.Select
+                    allowClear
+                    label="状态"
+                    options={[{ label: "启用", value: "active" }]}
+                  />
+                )}
+              </formApi.AppField>
+            </>
+          )}
+        </FormDrawer>,
+        { apiClient }
+      );
+
+      await user.clear(screen.getByRole("textbox"));
+      const clear = document.querySelector(".vef-select-clear");
+
+      if (!(clear instanceof HTMLElement)) {
+        throw new TypeError("select clear button not found");
+      }
+
+      await user.click(clear);
+      await user.click(screen.getByRole("button", { name: /提\s*交/ }));
+
+      await waitFor(() => {
+        expect(onSubmit).toHaveBeenCalledTimes(1);
+      });
+
+      const submitted = onSubmit.mock.calls[0]?.[0] as Record<string, unknown>;
+      const wireJson = JSON.stringify(submitted);
+      expect(JSON.parse(wireJson)).toEqual({
+        title: null,
+        status: null
+      });
+      expect("untouched" in submitted).toBe(false);
+    });
   });
 
   describe("reset", () => {

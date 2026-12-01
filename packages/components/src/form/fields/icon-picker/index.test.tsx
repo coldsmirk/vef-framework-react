@@ -100,7 +100,7 @@ describe("form/fields/IconPickerField", () => {
       });
     });
 
-    it("clears to undefined in the form value", async () => {
+    it("clears to null in the form value", async () => {
       const user = userEvent.setup();
       let formApi: TestFormApi | undefined;
       render(
@@ -121,7 +121,7 @@ describe("form/fields/IconPickerField", () => {
       await user.click(clear);
 
       await waitFor(() => {
-        expect(formApi?.getFieldValue("icon")).toBeUndefined();
+        expect(formApi?.getFieldValue("icon")).toBeNull();
       });
     });
   });

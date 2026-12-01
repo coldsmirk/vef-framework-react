@@ -1,5 +1,5 @@
 import type { DataOption } from "@vef-framework-react/core";
-import type { MaybeUndefined } from "@vef-framework-react/shared";
+import type { MaybeNullish } from "@vef-framework-react/shared";
 import type { ReactNode } from "react";
 
 import type { FieldComponentProps } from "../..";
@@ -9,7 +9,7 @@ import { useDisabled } from "@vef-framework-react/core";
 
 import { TreeSelect } from "../../../tree-select";
 import { useFieldContext } from "../../contexts";
-import { withFormItem } from "../../helpers";
+import { normalizeClearedValue, withFormItem } from "../../helpers";
 
 function TreeSelectComponent<TValue, TOption extends DataOption>({
   disabled,
@@ -20,7 +20,7 @@ function TreeSelectComponent<TValue, TOption extends DataOption>({
       value
     },
     handleChange
-  } = useFieldContext<MaybeUndefined<TValue>>();
+  } = useFieldContext<MaybeNullish<TValue>>();
   const contextDisabled = useDisabled();
   const isDisabled = contextDisabled || disabled;
 
@@ -28,8 +28,10 @@ function TreeSelectComponent<TValue, TOption extends DataOption>({
     <TreeSelect
       {...props}
       disabled={isDisabled}
-      value={value}
-      onChange={handleChange}
+      value={value as TValue}
+      onChange={next => {
+        handleChange(normalizeClearedValue(next));
+      }}
     />
   );
 }

@@ -309,4 +309,52 @@ describe("form/fields/UploadField", () => {
     expect(await screen.findByText("budget.xlsx")).toBeInTheDocument();
     expect(screen.getByText("draft.pdf")).toBeInTheDocument();
   });
+
+  it("submits null when the sole file is removed from a single-file field", async () => {
+    const onSubmit = vi.fn();
+    const user = userEvent.setup();
+
+    renderUploadField(vi.fn(), {
+      defaultValue: STORAGE_KEY,
+      fieldProps: { maxCount: 1 },
+      onSubmit
+    });
+
+    expect(await screen.findByText("report.docx")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "delete" }));
+    await user.click(screen.getByRole("button", { name: /提\s*交/ }));
+
+    await waitFor(() => {
+      expect(onSubmit).toHaveBeenCalledWith({ attachment: null });
+    });
+  });
+
+  it("submits an empty array when the last file is removed from a multi-file field", async () => {
+    const onSubmit = vi.fn();
+    const user = userEvent.setup();
+
+    render(
+      <FormModal<MultipleAttachmentValues>
+        open
+        defaultValues={{ attachments: [STORAGE_KEY] }}
+        title="编辑附件"
+        onSubmit={onSubmit}
+      >
+        {({ AppField }) => (
+          <AppField name="attachments">
+            {field => <field.Upload label="附件" maxCount={3} />}
+          </AppField>
+        )}
+      </FormModal>,
+      { appContext: { fileBaseUrl: FILE_BASE_URL } }
+    );
+
+    expect(await screen.findByText("report.docx")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "delete" }));
+    await user.click(screen.getByRole("button", { name: /提\s*交/ }));
+
+    await waitFor(() => {
+      expect(onSubmit).toHaveBeenCalledWith({ attachments: [] });
+    });
+  });
 });

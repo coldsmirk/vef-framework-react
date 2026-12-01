@@ -1,5 +1,5 @@
 import type { DataOption } from "@vef-framework-react/core";
-import type { MaybeUndefined } from "@vef-framework-react/shared";
+import type { MaybeNullish } from "@vef-framework-react/shared";
 import type { ReactNode } from "react";
 
 import type { FieldComponentProps } from "../..";
@@ -9,10 +9,11 @@ import { useDisabled } from "@vef-framework-react/core";
 
 import { Select } from "../../../select";
 import { useFieldContext } from "../../contexts";
-import { withFormItem } from "../../helpers";
+import { normalizeClearedValue, withFormItem } from "../../helpers";
 
 function SelectComponent<TValue, TOption extends DataOption>({
   disabled,
+  onChange,
   ...props
 }: SelectFieldProps<TValue, TOption>) {
   const {
@@ -21,7 +22,7 @@ function SelectComponent<TValue, TOption extends DataOption>({
     },
     handleBlur,
     handleChange
-  } = useFieldContext<MaybeUndefined<TValue>>();
+  } = useFieldContext<MaybeNullish<TValue>>();
   const contextDisabled = useDisabled();
   const isDisabled = contextDisabled || disabled;
 
@@ -29,9 +30,12 @@ function SelectComponent<TValue, TOption extends DataOption>({
     <Select
       {...props}
       disabled={isDisabled}
-      value={value}
+      value={value as TValue}
       onBlur={handleBlur}
-      onChange={handleChange}
+      onChange={(next, option) => {
+        handleChange(normalizeClearedValue(next));
+        onChange?.(next, option);
+      }}
     />
   );
 }
