@@ -43,6 +43,12 @@ describe("isValidContextReferencePath", () => {
     expect(isValidContextReferencePath("$user.")).toBe(false);
     expect(isValidContextReferencePath("$user..id")).toBe(false);
     expect(isValidContextReferencePath("$user. id")).toBe(false);
+    expect(isValidContextReferencePath("$user.id ")).toBe(false);
+    expect(isValidContextReferencePath("$user.bad path")).toBe(false);
+    expect(isValidContextReferencePath("$applicant.dept.sub name")).toBe(false);
+    expect(isValidContextReferencePath("$node.a\tb")).toBe(false);
+    expect(isValidContextReferencePath("$globals.a\nb")).toBe(false);
+    expect(isValidContextReferencePath("$user.a\u{3000}b")).toBe(false);
     expect(isValidContextReferencePath("$form.deptId")).toBe(false);
     expect(isValidContextReferencePath("$vars.deptId")).toBe(false);
     expect(isValidContextReferencePath("$steps.step1.id")).toBe(false);

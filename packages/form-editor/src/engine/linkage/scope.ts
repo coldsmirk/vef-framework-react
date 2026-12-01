@@ -57,7 +57,7 @@ export function isValidContextReferencePath(path: string): boolean {
     source.kind === "context"
     && isContextReferenceRoot(source.root)
     && source.path.length > 0
-    && source.path.every(segment => segment.length > 0 && segment.trim() === segment)
+    && source.path.every(segment => segment.length > 0 && !/\s/.test(segment))
   );
 }
 
