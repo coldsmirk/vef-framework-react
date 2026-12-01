@@ -122,7 +122,13 @@ export const formServices: FormServices = {
     const result = await apiClient[HTTP_CLIENT].post<unknown>(
       API_PATH,
       {
-        data: createApiRequest(request.resource, request.action, request.version ?? "v1", request.params ?? {}),
+        data: createApiRequest(
+          request.resource,
+          request.action,
+          request.version ?? "v1",
+          request.params ?? {},
+          request.meta
+        ),
         signal
       }
     );

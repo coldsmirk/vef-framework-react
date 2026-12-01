@@ -34,6 +34,7 @@ const EXPECTED_ERROR_ISSUES: Record<string, { code: ProjectionIssueCode; path: s
   cross_device_kind_conflict: { code: "cross_device_kind_mismatch", path: "amount" },
   cross_device_options_conflict: { code: "cross_device_options_mismatch", path: "city" },
   cross_device_options_label_conflict: { code: "cross_device_options_mismatch", path: "level" },
+  cross_device_options_meta_conflict: { code: "cross_device_options_mismatch", path: "ward" },
   cross_device_options_source_conflict: { code: "cross_device_options_mismatch", path: "gender" },
   cross_device_select_multiplicity: { code: "cross_device_kind_mismatch", path: "tags" },
   cross_device_storage_conflict: { code: "cross_device_storage_mismatch", path: "amount" },

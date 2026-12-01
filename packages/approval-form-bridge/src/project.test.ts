@@ -1977,6 +1977,52 @@ describe("projectFormSchema", () => {
       }));
     });
 
+    it("rejects remote requests whose identical key sits in params on one device and meta on the other", () => {
+      const channelMismatch = projectFormSchema(schemaOf(
+        [
+          {
+            id: "P1",
+            type: "select",
+            key: "ward",
+            dataSource: {
+              kind: "remote",
+              request: {
+                resource: "org/ward",
+                action: "find_options",
+                params: { deptId: { kind: "reference", path: "$form.deptId" } }
+              }
+            }
+          }
+        ],
+        {
+          mobile: {
+            children: [
+              {
+                id: "M1",
+                type: "select",
+                key: "ward",
+                dataSource: {
+                  kind: "remote",
+                  request: {
+                    resource: "org/ward",
+                    action: "find_options",
+                    meta: { deptId: { kind: "reference", path: "$form.deptId" } }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ));
+
+      expect(channelMismatch.valid).toBe(false);
+      expect(channelMismatch.issues).toContainEqual(expect.objectContaining({
+        code: "cross_device_options_mismatch",
+        severity: "error",
+        path: "ward"
+      }));
+    });
+
     it("rejects validation divergences on scalar fields and detail tables without duplicating derived storage errors", () => {
       const maxLenDiff = projectFormSchema(schemaOf(
         [

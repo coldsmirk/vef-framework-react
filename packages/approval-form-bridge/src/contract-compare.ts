@@ -260,6 +260,30 @@ function optionSourceEqual(
     && remoteMappingEqual(a.mapping, b.mapping);
 }
 
+function dynamicValuesEqual(
+  a: Record<string, DynamicValue> | undefined,
+  b: Record<string, DynamicValue> | undefined
+): boolean {
+  const leftEntries = Object.entries(a ?? {});
+  const rightValues = b ?? {};
+
+  if (leftEntries.length !== Object.keys(rightValues).length) {
+    return false;
+  }
+
+  for (const [key, leftValue] of leftEntries) {
+    if (!Object.hasOwn(rightValues, key)) {
+      return false;
+    }
+
+    if (!dynamicParamEqual(leftValue, rightValues[key]!)) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
 function remoteRequestEqual(
   a: RemoteDataSourceRequest | undefined,
   b: RemoteDataSourceRequest | undefined
@@ -272,24 +296,7 @@ function remoteRequestEqual(
     return false;
   }
 
-  const leftEntries = Object.entries(a.params ?? {});
-  const rightParams = b.params ?? {};
-
-  if (leftEntries.length !== Object.keys(rightParams).length) {
-    return false;
-  }
-
-  for (const [key, leftParam] of leftEntries) {
-    if (!Object.hasOwn(rightParams, key)) {
-      return false;
-    }
-
-    if (!dynamicParamEqual(leftParam, rightParams[key]!)) {
-      return false;
-    }
-  }
-
-  return true;
+  return dynamicValuesEqual(a.params, b.params) && dynamicValuesEqual(a.meta, b.meta);
 }
 
 function dynamicParamEqual(a: DynamicValue, b: DynamicValue): boolean {

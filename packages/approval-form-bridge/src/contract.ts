@@ -58,11 +58,11 @@ export type ApprovalOptionSourceKind = "remote" | "codeSet";
  * consumer never chases a `dataSourceId`. Mirrors the Go `FieldOptionSource`.
  *
  * A `remote` source carries `request` and `mapping`, which reuse the
- * form-editor's own types; the Go `RemoteOptionRequest` / `RemoteOptionMapping`
- * mirror them field for field — including `request.params`, carried
- * UNEVALUATED (each parameter a literal or an expression bound to the live
- * form), because neither the backend nor a list-rendering consumer holds the
- * form values an expression reads. `request` is optional only because the
+ * form-editor's own types; the Go `formapi.Request` / `formapi.OptionMapping`
+ * mirror them field for field — including `request.params` and `request.meta`,
+ * carried UNEVALUATED (each parameter a literal, scope-path reference, or
+ * expression bound to the live form), because neither the backend nor a
+ * list-rendering consumer holds the form values an expression reads. `request` is optional only because the
  * projector emits a source whose request the designer left unset rather than
  * silently dropping it; the Go deploy validation rejects that document, so a
  * deployed version always carries one.
