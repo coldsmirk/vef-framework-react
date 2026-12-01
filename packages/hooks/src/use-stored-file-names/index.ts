@@ -1,8 +1,8 @@
 import type { ResolvedFile } from "@vef-framework-react/core";
 
 import {
+  API_PATH,
   resolveFiles,
-  STORAGE_API_PATH,
   STORAGE_FILE_RESOURCE,
   STORAGE_VERSION,
   useApiClient,
@@ -44,7 +44,7 @@ export function useStoredFileNames(keys: readonly string[]): Record<string, Reso
         const { files } = await resolveFiles(
           {
             http,
-            apiPath: STORAGE_API_PATH,
+            apiPath: API_PATH,
             resource: STORAGE_FILE_RESOURCE,
             version: STORAGE_VERSION
           },

@@ -3,8 +3,9 @@ import type { ProtocolContext, ResolveFilesResponse } from "./protocol";
 
 import { describe, expect, it } from "vitest";
 
+import { API_PATH } from "../api/constants";
 import { UploadProtocolError } from "./errors";
-import { DEFAULT_API_PATH, DEFAULT_FILE_RESOURCE, DEFAULT_VERSION, resolveFiles } from "./protocol";
+import { DEFAULT_FILE_RESOURCE, DEFAULT_VERSION, resolveFiles } from "./protocol";
 
 interface PostCall {
   url: string;
@@ -31,7 +32,7 @@ function makeContext(
   return {
     ctx: {
       http,
-      apiPath: DEFAULT_API_PATH,
+      apiPath: API_PATH,
       resource: DEFAULT_FILE_RESOURCE,
       version: DEFAULT_VERSION
     },

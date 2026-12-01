@@ -3,7 +3,8 @@ import type { ListedPart, ProtocolContext } from "../protocol";
 import type { ResumablePersistence, ResumeRecord } from "./persistence";
 import type { ResumeCandidate, ResumeDecision } from "./plan";
 
-import { DEFAULT_API_PATH, DEFAULT_RESOURCE, DEFAULT_VERSION } from "../protocol";
+import { API_PATH } from "../../api/constants";
+import { DEFAULT_RESOURCE, DEFAULT_VERSION } from "../protocol";
 import { resolveResumePlan } from "./plan";
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -100,7 +101,7 @@ function makePersistence(initial?: ResumeRecord): ResumablePersistence & { snaps
 function ctx(http: Readonly<HttpClient>): ProtocolContext {
   return {
     http,
-    apiPath: DEFAULT_API_PATH,
+    apiPath: API_PATH,
     resource: DEFAULT_RESOURCE,
     version: DEFAULT_VERSION
   };

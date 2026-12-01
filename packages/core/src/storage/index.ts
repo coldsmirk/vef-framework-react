@@ -2,7 +2,6 @@ export { UploadAbortedError, UploadError, UploadPartError, UploadProtocolError }
 export {
   abortUpload,
   completeUpload,
-  DEFAULT_API_PATH,
   DEFAULT_FILE_RESOURCE,
   DEFAULT_RESOURCE,
   DEFAULT_VERSION,

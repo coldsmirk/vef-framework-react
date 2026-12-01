@@ -11,11 +11,11 @@ import type {
 } from "@vef-framework-react/core";
 
 import {
+  API_PATH,
   HTTP_CLIENT,
   LocalStoragePersistence,
   PrefixFingerprinter,
   resolveResumePlan,
-  STORAGE_API_PATH,
   STORAGE_RESOURCE,
   STORAGE_VERSION,
   UploadAbortedError,
@@ -237,7 +237,7 @@ export function useUpload(options: UseUploadOptions = {}): UseUploadResult {
 
       const ctx = {
         http,
-        apiPath: opts.apiPath ?? STORAGE_API_PATH,
+        apiPath: opts.apiPath ?? API_PATH,
         resource: opts.resource ?? STORAGE_RESOURCE,
         version: opts.version ?? STORAGE_VERSION
       };

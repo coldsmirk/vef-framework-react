@@ -8,8 +8,9 @@ import type { UploaderOptions, UploadProgress, UploadResult, UploadStatus } from
 
 import { createActor } from "xstate";
 
+import { API_PATH } from "../api/constants";
 import { UploadAbortedError, UploadError, UploadPartError, UploadProtocolError } from "./errors";
-import { abortUpload, completeUpload, DEFAULT_API_PATH, DEFAULT_RESOURCE, DEFAULT_VERSION, initUpload, uploadPart } from "./protocol";
+import { abortUpload, completeUpload, DEFAULT_RESOURCE, DEFAULT_VERSION, initUpload, uploadPart } from "./protocol";
 import { createUploaderMachine } from "./uploader-machine";
 
 const DEFAULT_PART_CONCURRENCY = 3;
@@ -145,7 +146,7 @@ export class Uploader {
 
     this.#ctx = {
       http,
-      apiPath: options.apiPath ?? DEFAULT_API_PATH,
+      apiPath: options.apiPath ?? API_PATH,
       resource: options.resource ?? DEFAULT_RESOURCE,
       version: options.version ?? DEFAULT_VERSION
     };
