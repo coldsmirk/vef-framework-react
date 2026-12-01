@@ -13,6 +13,7 @@ import { getActionDynamicValues, getActionTargetKeys } from "../linkage/action-d
 import { leafSourceFormKey } from "../linkage/scope";
 import { hasConditionTriggeredShow } from "../linkage/shape";
 import { getNodeOptionSources } from "../options";
+import { REQUEST_PARAM_CHANNELS } from "../request-channels";
 import { isRecord } from "../validation";
 import { removeBlock, updateNode } from "./mutate";
 import { pruneDataSourcesKeyReferences, pruneFormLinkageForRootBucket, pruneScopedReferences } from "./reconcile";
@@ -207,15 +208,23 @@ function countClearedOptionSourceReferences(
   source: FieldOptionSource | undefined,
   removedKeys: ReadonlySet<string>
 ): number {
-  if (source?.kind !== "remote" || source.request.params === undefined) {
+  if (source?.kind !== "remote") {
     return 0;
   }
 
   let cleared = 0;
 
-  for (const value of Object.values(source.request.params)) {
-    if (isRemovedReference(value, removedKeys)) {
-      cleared += 1;
+  for (const channel of REQUEST_PARAM_CHANNELS) {
+    const entries = source.request[channel];
+
+    if (entries === undefined) {
+      continue;
+    }
+
+    for (const value of Object.values(entries)) {
+      if (isRemovedReference(value, removedKeys)) {
+        cleared += 1;
+      }
     }
   }
 

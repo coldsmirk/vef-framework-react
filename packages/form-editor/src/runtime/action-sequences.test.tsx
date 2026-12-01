@@ -2693,5 +2693,66 @@ describe("form action sequences runtime", () => {
 
       consoleError.mockRestore();
     });
+
+    it("resolves meta on api_call and discards stale responses when a bound meta field changes in flight", async () => {
+      const user = userEvent.setup();
+      const firstCall = Promise.withResolvers<unknown>();
+      const request = vi.fn().mockReturnValue(firstCall.promise);
+      const schema = schemaOf([
+        textField("keyword", {
+          label: "关键字",
+          linkage: {
+            rules: [
+              {
+                id: "R_meta_lookup",
+                trigger: { kind: "commit" },
+                actions: [
+                  {
+                    type: "api_call",
+                    request: {
+                      resource: "md/staff",
+                      action: "find_page",
+                      meta: {
+                        keyword: { kind: "reference", path: "$form.keyword" },
+                        page: { kind: "literal", value: 1 }
+                      }
+                    },
+                    output: "res"
+                  },
+                  {
+                    type: "set_fields",
+                    assignments: [{ targetKey: "staffName", value: { kind: "reference", path: "$steps.res.name" } }]
+                  }
+                ]
+              }
+            ]
+          }
+        }),
+        textField("staffName", { label: "姓名" })
+      ]);
+
+      renderForm(<FormRenderer schema={schema} services={{ request }} />);
+
+      const keywordInput = screen.getByRole("textbox", { name: "关键字" });
+      await user.type(keywordInput, "S01{Enter}");
+
+      expect(request).toHaveBeenCalledWith(
+        {
+          resource: "md/staff",
+          action: "find_page",
+          meta: { keyword: "S01", page: 1 }
+        },
+        expect.objectContaining({ signal: expect.any(AbortSignal) })
+      );
+
+      // Edit the field without committing while the request is in flight:
+      // when the response settles, the re-resolved meta differs so it must be discarded.
+      await user.type(keywordInput, "2");
+      firstCall.resolve({ name: "Stale Name" });
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(screen.getByRole("textbox", { name: "姓名" })).toHaveValue("");
+    });
   });
 });

@@ -265,5 +265,48 @@ describe("collectRemovalImpact", () => {
       expect(impact.formReferencesCleared).toBe(1);
       expect(impact.clearedDataSourceReferences).toEqual([{ id: "DS_team", label: "小组列表" }]);
     });
+
+    it("reports cleared references inside remote request meta channels", () => {
+      const layer = layerOf([
+        field("deptId", "deptId"),
+        {
+          id: "Field_ward",
+          type: "select",
+          key: "ward",
+          label: "病区",
+          dataSource: {
+            kind: "remote",
+            request: {
+              resource: "org/ward",
+              action: "find_options",
+              meta: { deptId: { kind: "reference", path: "deptId" } }
+            }
+          }
+        }
+      ]);
+
+      const impact = collectRemovalImpact(layer, "Field_deptId", undefined, [
+        {
+          id: "DS_meta",
+          name: "小组元数据",
+          kind: "remote",
+          request: {
+            resource: "org/team",
+            action: "find_options",
+            meta: { deptId: { kind: "reference", path: "deptId" } }
+          }
+        }
+      ]);
+
+      expect(hasRemovalImpact(impact)).toBe(true);
+      expect(impact.clearedDataSourceReferences).toEqual([{ id: "DS_meta", label: "小组元数据" }]);
+      expect(impact.clearedReferences).toEqual([
+        {
+          ownerId: "Field_ward",
+          ownerLabel: "病区",
+          count: 1
+        }
+      ]);
+    });
   });
 });

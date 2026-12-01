@@ -398,6 +398,46 @@ describe("summarizeDataSource", () => {
     }, APIS)).toEqual({ text: "接口 · 部门列表", incomplete: false });
   });
 
+  it("checks required catalog parameters declared in meta against request.meta", () => {
+    const metaApi = [
+      {
+        label: "病区列表",
+        resource: "org/ward",
+        action: "find_options",
+        params: [
+          {
+            in: "meta" as const,
+            name: "deptId",
+            label: "所属部门",
+            required: true
+          }
+        ]
+      }
+    ];
+
+    expect(summarizeDataSource({
+      id: "ds_missing",
+      name: "病区",
+      kind: "remote",
+      request: {
+        resource: "org/ward",
+        action: "find_options",
+        params: { deptId: { kind: "literal", value: "wrong-channel" } }
+      }
+    }, metaApi)).toEqual({ text: "接口 · 病区列表（缺少必填参数）", incomplete: true });
+
+    expect(summarizeDataSource({
+      id: "ds_bound",
+      name: "病区",
+      kind: "remote",
+      request: {
+        resource: "org/ward",
+        action: "find_options",
+        meta: { deptId: { kind: "reference", path: "$form.deptId" } }
+      }
+    }, metaApi)).toEqual({ text: "接口 · 病区列表", incomplete: false });
+  });
+
   it("summarizes custom remote requests and flags incomplete endpoints", () => {
     expect(summarizeDataSource({
       id: "ds1",

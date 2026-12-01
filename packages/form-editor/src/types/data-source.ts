@@ -3,6 +3,8 @@ import type { DataOption, QueryFunction } from "@vef-framework-react/core";
 import type { DynamicValue } from "./dynamic-value";
 import type { FieldOption } from "./schema";
 
+export type DataSourceApiParamLocation = "params" | "meta";
+
 /**
  * An RPC request describing where a selection field's options or an `api_call`
  * action's data come from. The shape matches the framework's
@@ -15,10 +17,11 @@ export interface RemoteDataSourceRequest {
   action: string;
   version?: string;
   /**
-   * Request parameters, each a literal, a scope-path reference, or an
-   * expression bound to the live form. Bound values are evaluated by the form
-   * runtime **before** the request reaches the host service, so
-   * `FormServices.request` always sees concrete values and stays transport-only.
+   * Request parameters (`Request.Params`), each a literal, a scope-path
+   * reference, or an expression bound to the live form. Bound values are
+   * evaluated by the form runtime **before** the request reaches the host
+   * service, so `FormServices.request` always sees concrete values and stays
+   * transport-only.
    *
    * Binding a parameter is what makes a cascading select work — "the teams of
    * the department picked above". The runtime keys its option cache on the
@@ -26,11 +29,19 @@ export interface RemoteDataSourceRequest {
    * unrelated keystroke does not.
    */
   params?: Record<string, DynamicValue>;
+  /**
+   * Request metadata parameters (`Request.Meta`), evaluated symmetrically with
+   * `params` before reaching {@link FormServices.request}. CRUD read endpoints
+   * (`find_page`, `find_all`, `find_one`, `find_options`, `find_tree`,
+   * `find_tree_options`) decode search filters, pagination, and option-column
+   * configuration from `meta`.
+   */
+  meta?: Record<string, DynamicValue>;
 }
 
 /**
- * A request whose parameters have already been evaluated — what the form
- * runtime hands to {@link FormServices.request}. Splitting it from
+ * A request whose parameters and metadata have already been evaluated — what
+ * the form runtime hands to {@link FormServices.request}. Splitting it from
  * {@link RemoteDataSourceRequest} keeps bound-value evaluation the runtime's
  * job: the schema type carries bindings, this one carries data, and nothing
  * downstream has to know a reference or expression ever existed.
@@ -40,6 +51,7 @@ export interface ResolvedDataSourceRequest {
   action: string;
   version?: string;
   params?: Record<string, unknown>;
+  meta?: Record<string, unknown>;
 }
 
 /**
@@ -76,7 +88,13 @@ export interface DataSourceApiField {
  */
 export interface DataSourceApiParam {
   /**
-   * The parameter's name in the request (`params.<name>`).
+   * Which request channel carries this parameter (`"params"` or `"meta"`).
+   * Defaults to `"params"` when omitted.
+   */
+  in?: DataSourceApiParamLocation;
+  /**
+   * The parameter's name inside its request channel (`params.<name>` or
+   * `meta.<name>`).
    */
   name: string;
   /**

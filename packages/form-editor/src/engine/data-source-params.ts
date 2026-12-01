@@ -3,6 +3,7 @@ import type { DynamicValue, FieldLinkage, RemoteDataSourceRequest, ResolvedDataS
 import { getActionRequests } from "./linkage/action-descriptors";
 import { linkageRules, ruleActions } from "./linkage/shape";
 import { getNodeOptionSources } from "./options";
+import { REQUEST_PARAM_CHANNELS } from "./request-channels";
 import { walkNodes } from "./schema/walk";
 import { isRecord } from "./validation";
 
@@ -13,19 +14,28 @@ import { isRecord } from "./validation";
  */
 export type ParamEvaluator = (param: DynamicValue) => unknown;
 
-/**
- * Whether a request binds any parameter to the live form or context (`reference`
- * or `expression`). A request with only literal parameters resolves to itself,
- * letting the runtime skip subscribing to form values for it.
- */
-export function hasBoundParams(request: RemoteDataSourceRequest): boolean {
-  if (!isRecord(request) || !isRecord(request.params)) {
+function channelHasBoundValues(values: unknown): boolean {
+  if (!isRecord(values)) {
     return false;
   }
 
-  return Object.values(request.params).some(
+  return Object.values(values).some(
     param => isRecord(param) && (param.kind === "expression" || param.kind === "reference")
   );
+}
+
+/**
+ * Whether a request binds any parameter in `params` or `meta` to the live form
+ * or context (`reference` or `expression`). A request with only literal
+ * parameters resolves to itself, letting the runtime skip subscribing to form
+ * values for it.
+ */
+export function hasBoundParams(request: RemoteDataSourceRequest): boolean {
+  if (!isRecord(request)) {
+    return false;
+  }
+
+  return REQUEST_PARAM_CHANNELS.some(channel => channelHasBoundValues(request[channel]));
 }
 
 function linkageHasBoundParams(linkage: FieldLinkage | undefined): boolean {
@@ -80,10 +90,31 @@ export function schemaHasBoundParams(schema: RuntimeSchema): boolean {
   return bound;
 }
 
+function resolveChannelValues(
+  values: unknown,
+  evaluate: ParamEvaluator
+): Record<string, unknown> | undefined {
+  if (!isRecord(values)) {
+    return undefined;
+  }
+
+  const resolved: Record<string, unknown> = {};
+
+  for (const [key, param] of Object.entries(values)) {
+    const value = evaluate(param as DynamicValue);
+
+    if (value !== undefined) {
+      resolved[key] = value;
+    }
+  }
+
+  return resolved;
+}
+
 /**
- * Resolve a request's parameters to concrete values, so whoever performs the
- * call (`FormServices.request`) only ever sees plain data and stays
- * transport-only.
+ * Resolve a request's `params` and `meta` channels to concrete values, so
+ * whoever performs the call (`FormServices.request`) only ever sees plain data
+ * and stays transport-only.
  *
  * A parameter resolving to `undefined` is omitted rather than sent — a
  * reference or expression reading an absent key (or any expression when no
@@ -97,27 +128,16 @@ export function resolveRequestParams(
   evaluate: ParamEvaluator
 ): ResolvedDataSourceRequest {
   const {
+    meta,
     params,
     ...rest
   } = request;
-
-  if (!isRecord(params)) {
-    return rest;
-  }
-
-  const resolved: Record<string, unknown> = {};
-  const entries = Object.entries(params);
-
-  for (const [key, param] of entries) {
-    const value = evaluate(param);
-
-    if (value !== undefined) {
-      resolved[key] = value;
-    }
-  }
+  const resolvedParams = resolveChannelValues(params, evaluate);
+  const resolvedMeta = resolveChannelValues(meta, evaluate);
 
   return {
     ...rest,
-    params: resolved
+    ...resolvedParams !== undefined && { params: resolvedParams },
+    ...resolvedMeta !== undefined && { meta: resolvedMeta }
   };
 }

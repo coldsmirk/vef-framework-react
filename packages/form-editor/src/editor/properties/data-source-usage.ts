@@ -15,6 +15,7 @@ import { assertNever } from "../../engine/assert-never";
 import { findDataSourceApi } from "../../engine/data-source-apis";
 import { getActionDataSourceId } from "../../engine/linkage/action-descriptors";
 import { countOptionNodes } from "../../engine/options";
+import { paramChannelOf } from "../../engine/request-channels";
 import { isFixedSubform } from "../../engine/schema/subform";
 import { isLeafField, nodeDisplayName, walkNodes } from "../../engine/schema/walk";
 
@@ -343,7 +344,7 @@ export function summarizeDataSource(source: FormDataSource, apis: readonly DataS
 
   if (api !== undefined) {
     const missingRequiredParam = (api.params ?? []).some(
-      param => param.required === true && isDynamicValueUnbound(source.request.params?.[param.name])
+      param => param.required === true && isDynamicValueUnbound(source.request[paramChannelOf(param)]?.[param.name])
     );
 
     return missingRequiredParam

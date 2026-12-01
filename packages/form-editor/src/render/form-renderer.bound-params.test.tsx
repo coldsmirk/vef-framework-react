@@ -276,4 +276,58 @@ describe("FormRenderer bound data-source params", () => {
 
     expect(request).toHaveBeenCalledTimes(1);
   });
+
+  it("evaluates bound meta parameters and refetches when the bound field changes", async () => {
+    const user = userEvent.setup();
+    const request = vi.fn().mockResolvedValue([{ label: "Ward 1", value: "w1" }]);
+    const metaSelect: SelectField = {
+      ...teamSelect(),
+      id: "Field_ward",
+      key: "ward",
+      label: "ward",
+      dataSource: {
+        kind: "remote",
+        request: {
+          resource: "org/ward",
+          action: "find_options",
+          meta: {
+            deptId: { kind: "reference", path: "deptId" },
+            labelColumn: { kind: "literal", value: "name" }
+          }
+        }
+      }
+    };
+
+    renderRuntime(
+      <FormRenderer
+        evaluators={evaluators}
+        schema={stack(departmentField, metaSelect)}
+        services={{ request }}
+      />
+    );
+
+    await waitFor(() => {
+      expect(request).toHaveBeenCalledWith(
+        {
+          resource: "org/ward",
+          action: "find_options",
+          meta: { deptId: "", labelColumn: "name" }
+        },
+        expect.objectContaining({ signal: expect.any(AbortSignal) })
+      );
+    });
+
+    await user.type(screen.getByRole("textbox", { name: "deptId" }), "D9");
+
+    await waitFor(() => {
+      expect(request).toHaveBeenLastCalledWith(
+        {
+          resource: "org/ward",
+          action: "find_options",
+          meta: { deptId: "D9", labelColumn: "name" }
+        },
+        expect.objectContaining({ signal: expect.any(AbortSignal) })
+      );
+    });
+  });
 });

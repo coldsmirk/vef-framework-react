@@ -902,6 +902,94 @@ describe("reconcile", () => {
         }
       });
     });
+
+    it("renames and prunes key references inside remote request meta channels", () => {
+      const selectWithMeta: Block = {
+        id: "f_ward",
+        type: "select",
+        key: "ward",
+        dataSource: {
+          kind: "remote",
+          request: {
+            resource: "org/ward",
+            action: "find_options",
+            meta: {
+              deptId: { kind: "reference", path: "$form.deptId" },
+              labelColumn: { kind: "literal", value: "name" }
+            }
+          }
+        },
+        linkage: {
+          rules: [
+            {
+              id: "r_api",
+              trigger: { kind: "change" },
+              actions: [
+                {
+                  type: "api_call",
+                  request: {
+                    resource: "org/ward",
+                    action: "find_one",
+                    meta: { deptId: { kind: "reference", path: "$form.deptId" } }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      };
+      const layer = layerOf(tf("f_dept", "deptId"), selectWithMeta);
+
+      const renamed = renameKeyReferences(layer, [], "deptId", "orgId");
+      const renamedField = findNode(renamed, "f_ward");
+      expect(renamedField).toMatchObject({
+        dataSource: {
+          kind: "remote",
+          request: {
+            meta: {
+              deptId: { kind: "reference", path: "$form.orgId" },
+              labelColumn: { kind: "literal", value: "name" }
+            }
+          }
+        },
+        linkage: {
+          rules: [
+            {
+              actions: [
+                {
+                  request: { meta: { deptId: { kind: "reference", path: "$form.orgId" } } }
+                }
+              ]
+            }
+          ]
+        }
+      });
+
+      const pruned = pruneKeyReferences(renamed, [], new Set(["orgId"]));
+      const prunedField = findNode(pruned, "f_ward");
+      expect(prunedField).toMatchObject({
+        dataSource: {
+          kind: "remote",
+          request: {
+            meta: {
+              deptId: { kind: "reference", path: "" },
+              labelColumn: { kind: "literal", value: "name" }
+            }
+          }
+        },
+        linkage: {
+          rules: [
+            {
+              actions: [
+                {
+                  request: { meta: { deptId: { kind: "reference", path: "" } } }
+                }
+              ]
+            }
+          ]
+        }
+      });
+    });
   });
 
   describe("date granularity literal scrubbing", () => {

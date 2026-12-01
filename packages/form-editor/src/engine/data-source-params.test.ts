@@ -12,11 +12,19 @@ function expression(source: string): DynamicValue {
   return { kind: "expression", source };
 }
 
-function request(params?: Record<string, DynamicValue>): RemoteDataSourceRequest {
+function reference(path: string): DynamicValue {
+  return { kind: "reference", path };
+}
+
+function request(
+  params?: Record<string, DynamicValue>,
+  meta?: Record<string, DynamicValue>
+): RemoteDataSourceRequest {
   return {
     resource: "sys/user",
     action: "find_options",
-    ...params && { params }
+    ...params && { params },
+    ...meta && { meta }
   };
 }
 
@@ -50,6 +58,24 @@ describe("hasBoundParams", () => {
 
     expect(hasBoundParams(mixed)).toBe(true);
   });
+
+  it("treats literal-only meta as unbound", () => {
+    const fixed = request({ scope: literal("all") }, { page: literal(1), size: literal(50) });
+
+    expect(hasBoundParams(fixed)).toBe(false);
+  });
+
+  it("reports bound when only meta carries a reference", () => {
+    const metaRef = request(undefined, { deptId: reference("$form.deptId") });
+
+    expect(hasBoundParams(metaRef)).toBe(true);
+  });
+
+  it("reports bound when only meta carries an expression", () => {
+    const metaExpr = request({ scope: literal("all") }, { keyword: expression("$form.query") });
+
+    expect(hasBoundParams(metaExpr)).toBe(true);
+  });
 });
 
 describe("resolveRequestParams", () => {
@@ -66,6 +92,39 @@ describe("resolveRequestParams", () => {
     );
 
     expect(resolved.params).toEqual({ page: 1, deptId: "D1" });
+    expect(resolved.meta).toBeUndefined();
+  });
+
+  it("resolves meta symmetrically and omits undefined meta values", () => {
+    const resolved = resolveRequestParams(
+      request(
+        { scope: literal("active") },
+        {
+          page: literal(1),
+          deptId: reference("$form.deptId"),
+          missing: reference("$form.absent")
+        }
+      ),
+      param => {
+        if (param.kind === "literal") {
+          return param.value;
+        }
+
+        return param.kind === "reference" && param.path === "$form.deptId" ? "D2" : undefined;
+      }
+    );
+
+    expect(resolved.params).toEqual({ scope: "active" });
+    expect(resolved.meta).toEqual({ page: 1, deptId: "D2" });
+    expect(Object.hasOwn(resolved.meta ?? {}, "missing")).toBe(false);
+  });
+
+  it("leaves original meta unmutated when resolving", () => {
+    const original = request(undefined, { deptId: reference("$form.deptId") });
+
+    resolveRequestParams(original, () => "D1");
+
+    expect(original.meta).toEqual({ deptId: reference("$form.deptId") });
   });
 
   it("求值为 undefined 的参数被剔除而不是发成 undefined", () => {
@@ -197,5 +256,27 @@ describe("schemaHasBoundParams", () => {
     ]);
 
     expect(schemaHasBoundParams(schema)).toBe(true);
+  });
+
+  it("detects bound meta on inline remote option sources", () => {
+    const metaBound = request(undefined, { deptId: reference("$form.deptId") });
+    const schema = schemaWith([selectField("f1", { kind: "remote", request: metaBound })]);
+
+    expect(schemaHasBoundParams(schema)).toBe(true);
+  });
+
+  it("detects bound meta on api_call linkage actions", () => {
+    const field = selectField("f1", undefined) as unknown as Record<string, unknown>;
+    field.linkage = {
+      rules: [
+        {
+          id: "Rule_meta",
+          trigger: { kind: "change" },
+          actions: [{ type: "api_call", request: request(undefined, { keyword: reference("$form.keyword") }) }]
+        }
+      ]
+    };
+
+    expect(schemaHasBoundParams(schemaWith([field as never]))).toBe(true);
   });
 });

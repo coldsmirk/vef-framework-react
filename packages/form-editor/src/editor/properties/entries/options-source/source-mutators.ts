@@ -52,6 +52,8 @@ export function optionSourceHasPayload(source: FieldOptionSource): boolean {
     case "remote": {
       return source.request.resource.length > 0
         || source.request.action.length > 0
+        || Object.keys(source.request.params ?? {}).length > 0
+        || Object.keys(source.request.meta ?? {}).length > 0
         || source.mapping !== undefined;
     }
 

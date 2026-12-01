@@ -1,5 +1,7 @@
 import { isPlainObject } from "@vef-framework-react/shared";
 
+import { REQUEST_PARAM_CHANNELS } from "./request-channels";
+
 /**
  * Structured validation issues shared by the schema validator
  * (`engine/schema/validate.ts`) and the linkage validator
@@ -451,8 +453,10 @@ export function validateRemoteRequest(request: unknown, path: string, ruleId?: s
     issues.push(createIssue(`${path}.action`, "request_incomplete", { missing: "动作" }, ruleId));
   }
 
-  if (request.params !== undefined && !isRecord(request.params)) {
-    issues.push(createIssue(`${path}.params`, "request_malformed", undefined, ruleId));
+  for (const channel of REQUEST_PARAM_CHANNELS) {
+    if (request[channel] !== undefined && !isRecord(request[channel])) {
+      issues.push(createIssue(`${path}.${channel}`, "request_malformed", undefined, ruleId));
+    }
   }
 
   return issues;

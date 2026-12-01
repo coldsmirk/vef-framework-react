@@ -135,4 +135,55 @@ describe("ACTION_DESCRIPTORS", () => {
       expect(ACTION_DESCRIPTORS[type]).toBeDefined();
     }
   });
+
+  it("extracts and rewrites request.meta dynamic values symmetrically with request.params", () => {
+    const apiAction: FieldLinkageAction = {
+      type: "api_call",
+      request: {
+        resource: "hr/staff",
+        action: "find_page",
+        params: { scope: { kind: "literal", value: "active" } },
+        meta: {
+          keyword: { kind: "reference", path: "$form.empCode" },
+          page: { kind: "literal", value: 1 }
+        }
+      },
+      output: "res"
+    };
+
+    expect(getActionDynamicValues(apiAction)).toEqual([
+      {
+        path: "request.params.scope",
+        value: { kind: "literal", value: "active" },
+        allowSteps: true
+      },
+      {
+        path: "request.meta.keyword",
+        value: { kind: "reference", path: "$form.empCode" },
+        allowSteps: true
+      },
+      {
+        path: "request.meta.page",
+        value: { kind: "literal", value: 1 },
+        allowSteps: true
+      }
+    ]);
+
+    expect(mapActionDynamicValues(apiAction, value => value)).toBe(apiAction);
+
+    const rewritten = mapActionDynamicValues(apiAction, value => value.kind === "reference"
+      ? { kind: "reference", path: "$form.staffNo" }
+      : value);
+
+    expect(rewritten).toEqual({
+      ...apiAction,
+      request: {
+        ...apiAction.request,
+        meta: {
+          keyword: { kind: "reference", path: "$form.staffNo" },
+          page: { kind: "literal", value: 1 }
+        }
+      }
+    });
+  });
 });

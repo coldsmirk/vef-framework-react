@@ -5,6 +5,7 @@ import type { ValidationIssue } from "../validation";
 import { CONTAINER_TYPES, GAP_SCALES, ROW_COLS } from "../../types";
 import { validateDynamicValue, validateLinkageSchema } from "../linkage";
 import { findDuplicateOptionValues } from "../options";
+import { REQUEST_PARAM_CHANNELS } from "../request-channels";
 import { createIssue, hasErrorIssues, isRecord, isValidIdentifier, validateRemoteRequest } from "../validation";
 import { isValidFixedItemValue } from "./subform";
 
@@ -322,9 +323,9 @@ function validateOptionList(
 }
 
 /**
- * Validate `request.params` on a remote option source (form-global data source,
- * inline field option source, or fixed-row subform source). `$steps` is
- * forbidden here (`allowSteps: false`).
+ * Validate `request.params` and `request.meta` on a remote option source
+ * (form-global data source, inline field option source, or fixed-row subform
+ * source). `$steps` is forbidden here (`allowSteps: false`).
  */
 function validateRemoteOptionParams(
   request: unknown,
@@ -332,18 +333,26 @@ function validateRemoteOptionParams(
   keyedNodes: ReadonlySet<string> | undefined,
   issues: ValidationIssue[]
 ): void {
-  if (!isRecord(request) || !isRecord(request.params)) {
+  if (!isRecord(request)) {
     return;
   }
 
-  for (const [paramKey, paramValue] of Object.entries(request.params)) {
-    validateDynamicValue({
-      allowSteps: false,
-      issues,
-      keyedNodes,
-      value: paramValue,
-      where: `${where}.params.${paramKey}`
-    });
+  for (const channel of REQUEST_PARAM_CHANNELS) {
+    const entries = request[channel];
+
+    if (!isRecord(entries)) {
+      continue;
+    }
+
+    for (const [paramKey, paramValue] of Object.entries(entries)) {
+      validateDynamicValue({
+        allowSteps: false,
+        issues,
+        keyedNodes,
+        value: paramValue,
+        where: `${where}.${channel}.${paramKey}`
+      });
+    }
   }
 }
 

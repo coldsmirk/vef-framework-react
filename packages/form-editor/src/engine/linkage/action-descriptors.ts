@@ -8,6 +8,7 @@ import type {
 
 import { omit } from "@vef-framework-react/shared";
 
+import { REQUEST_PARAM_CHANNELS } from "../request-channels";
 import { mapPreservingIdentity } from "../schema/nodes";
 import { isRecord } from "../validation";
 
@@ -121,22 +122,18 @@ const EMPTY_EFFECT_DESCRIPTOR: { readonly family: "effect" } = {
   family: "effect"
 };
 
-/**
- * Rewrite every `DynamicValue` entry of `request.params`, preserving identity
- * when no param changed. Shared by `api_call` and option-source reconcilers.
- */
-export function mapRemoteRequestDynamicValues(
-  request: RemoteDataSourceRequest,
+function mapChannelDynamicValues(
+  values: Record<string, DynamicValue> | undefined,
   mapper: (value: DynamicValue) => DynamicValue
-): RemoteDataSourceRequest {
-  if (!isRecord(request) || !isRecord(request.params)) {
-    return request;
+): Record<string, DynamicValue> | undefined {
+  if (!isRecord(values)) {
+    return values;
   }
 
   let changed = false;
-  const nextParams: Record<string, DynamicValue> = {};
+  const next: Record<string, DynamicValue> = {};
 
-  for (const [paramKey, raw] of Object.entries(request.params)) {
+  for (const [paramKey, raw] of Object.entries(values)) {
     const param = raw as DynamicValue;
     const mapped = mapper(param);
 
@@ -144,25 +141,60 @@ export function mapRemoteRequestDynamicValues(
       changed = true;
     }
 
-    nextParams[paramKey] = mapped;
+    next[paramKey] = mapped;
   }
 
-  return changed ? { ...request, params: nextParams } : request;
+  return changed ? next : values;
+}
+
+/**
+ * Rewrite every `DynamicValue` entry across `request.params` and
+ * `request.meta`, preserving identity when no entry changed. Shared by
+ * `api_call` and option-source reconcilers.
+ */
+export function mapRemoteRequestDynamicValues(
+  request: RemoteDataSourceRequest,
+  mapper: (value: DynamicValue) => DynamicValue
+): RemoteDataSourceRequest {
+  if (!isRecord(request)) {
+    return request;
+  }
+
+  const nextParams = mapChannelDynamicValues(request.params, mapper);
+  const nextMeta = mapChannelDynamicValues(request.meta, mapper);
+
+  if (nextParams === request.params && nextMeta === request.meta) {
+    return request;
+  }
+
+  return {
+    ...request,
+    ...nextParams !== request.params && { params: nextParams },
+    ...nextMeta !== request.meta && { meta: nextMeta }
+  };
 }
 
 function collectRequestParamSlots(request: unknown, basePath: string, allowSteps: boolean): DynamicValueSlot[] {
-  if (!isRecord(request) || !isRecord(request.params)) {
+  if (!isRecord(request)) {
     return [];
   }
 
   const slots: DynamicValueSlot[] = [];
 
-  for (const [paramKey, value] of Object.entries(request.params)) {
-    slots.push({
-      path: `${basePath}.params.${paramKey}`,
-      value,
-      allowSteps
-    });
+  for (const channel of REQUEST_PARAM_CHANNELS) {
+    const values = request[channel];
+
+    if (!isRecord(values)) {
+      continue;
+    }
+
+    for (const [paramKey, value] of Object.entries(values)) {
+      slots.push({
+        path: `${basePath}.${channel}.${paramKey}`,
+        value,
+        allowSteps
+      });
+    }
   }
 
   return slots;

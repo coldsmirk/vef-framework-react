@@ -1056,6 +1056,39 @@ describe("validateSchema", () => {
       }));
     });
 
+    it("rejects an inline remote source with a non-object request meta", () => {
+      const result = validate(selectWith({
+        kind: "remote",
+        request: {
+          resource: "org/ward",
+          action: "find_options",
+          meta: "bad"
+        }
+      }));
+
+      expect(result.valid).toBe(false);
+      expect(result.issues).toContainEqual(expect.objectContaining({
+        code: "request_malformed",
+        path: "presentations.pc.children[0].dataSource.request.meta"
+      }));
+    });
+
+    it("warns on an unknown field reference inside request meta", () => {
+      const result = validate(selectWith({
+        kind: "remote",
+        request: {
+          resource: "org/ward",
+          action: "find_options",
+          meta: { deptId: { kind: "reference", path: "missingDept" } }
+        }
+      }));
+
+      expect(result.issues).toContainEqual(expect.objectContaining({
+        code: "source_key_unresolved",
+        path: "presentations.pc.children[0].dataSource.request.meta.deptId.path"
+      }));
+    });
+
     it("accepts a code set source naming a dictionary", () => {
       const result = validate(selectWith({ kind: "codeSet", codeSet: "sys.user.gender" }));
 

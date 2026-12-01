@@ -1,7 +1,13 @@
 import type { SelectProps } from "@vef-framework-react/components";
 import type { ChangeEvent, ReactElement, ReactNode } from "react";
 
-import type { DataSourceApi, DataSourceApiParam, DynamicValue, RemoteDataSourceRequest } from "../../types";
+import type {
+  DataSourceApi,
+  DataSourceApiParam,
+  DataSourceApiParamLocation,
+  DynamicValue,
+  RemoteDataSourceRequest
+} from "../../types";
 
 import { css } from "@emotion/react";
 import { Button, globalCssVars, Input, Select } from "@vef-framework-react/components";
@@ -9,6 +15,7 @@ import { omit } from "@vef-framework-react/shared";
 import { useMemo, useState } from "react";
 
 import { endpointKey, findDataSourceApi } from "../../engine/data-source-apis";
+import { paramChannelOf } from "../../engine/request-channels";
 import { EditorIcon } from "../../icons";
 import { useDataSourceApis } from "../data-source-apis";
 import { DynamicValueEditor } from "./dynamic-value-editor";
@@ -219,10 +226,49 @@ function paramsFrom(entries: readonly ParamEntry[]): RequestParams {
 }
 
 /**
+ * A request with one parameter channel (`params` or `meta`) replaced, omitting
+ * the key when there are none.
+ */
+export function withRequestChannel(
+  request: RemoteDataSourceRequest,
+  channel: DataSourceApiParamLocation,
+  values: RequestParams
+): RemoteDataSourceRequest {
+  return values === undefined ? omit(request, [channel]) : { ...request, [channel]: values };
+}
+
+/**
  * A request with its params replaced, omitting the key when there are none.
  */
 export function withRequestParams(request: RemoteDataSourceRequest, params: RequestParams): RemoteDataSourceRequest {
-  return params === undefined ? omit(request, ["params"]) : { ...request, params };
+  return withRequestChannel(request, "params", params);
+}
+
+/**
+ * A request with its meta channel replaced, omitting the key when there are none.
+ */
+export function withRequestMeta(request: RemoteDataSourceRequest, meta: RequestParams): RemoteDataSourceRequest {
+  return withRequestChannel(request, "meta", meta);
+}
+
+function setRequestChannelValue(
+  request: RemoteDataSourceRequest,
+  channel: DataSourceApiParamLocation,
+  name: string,
+  value: DynamicValue
+): RemoteDataSourceRequest {
+  const entries: ParamEntry[] = Object.entries(request[channel] ?? {});
+
+  if (isUnbound(value)) {
+    return withRequestChannel(request, channel, paramsFrom(entries.filter(([existing]) => existing !== name)));
+  }
+
+  const exists = entries.some(([existing]) => existing === name);
+  const next: ParamEntry[] = exists
+    ? entries.map(([existing, current]) => [existing, existing === name ? value : current])
+    : [...entries, [name, value]];
+
+  return withRequestChannel(request, channel, paramsFrom(next));
 }
 
 export interface RequestSectionProps {
@@ -274,15 +320,100 @@ export interface RequestParamsEditorProps {
    * labels, with only the value to bind. Free rows follow either way.
    */
   declared?: readonly DataSourceApiParam[];
+  title?: string;
+  hint?: ReactNode;
+  addLabel?: string;
+  namePlaceholder?: string;
+  removeLabel?: string;
   onChange: (params: RequestParams) => void;
 }
 
+interface ChannelFreeParamsProps {
+  entries: readonly ParamEntry[];
+  excludedNames: ReadonlySet<string>;
+  addLabel?: string;
+  namePlaceholder?: string;
+  removeLabel?: string;
+  showAddButton?: boolean;
+  onCommit: (next: ParamEntry[]) => void;
+}
+
 /**
- * Editor for a request's parameters. Each value is a fixed literal or an
- * expression evaluated against the live form, which is what makes a cascading
- * select work.
+ * Editable undeclared rows (plus optional "新增…" pending-row buffer) for a
+ * single request channel (`params` or `meta`). Shared between custom-mode
+ * channel editors and catalog-mode overflow rows so rename collision checks
+ * and pending-row lifecycles live in one place.
+ */
+function ChannelFreeParams({
+  addLabel = "新增参数",
+  entries,
+  excludedNames,
+  namePlaceholder = "参数名",
+  onCommit,
+  removeLabel = "删除参数",
+  showAddButton = true
+}: ChannelFreeParamsProps): ReactElement {
+  const [pending, setPending] = useState<PendingParamRow[]>([]);
+  const freeEntries = entries.filter(([name]) => !excludedNames.has(name));
+  const isTaken = (name: string): boolean => excludedNames.has(name) || entries.some(([existing]) => existing === name);
+
+  const nameRow = (row: PendingParamRow, name: string): void => {
+    setPending(rows => rows.filter(candidate => candidate.id !== row.id));
+    onCommit([...entries, [name, row.value]]);
+  };
+
+  return (
+    <>
+      {freeEntries.map(([name, value]) => (
+        <FreeParamRow
+          key={name}
+          isTaken={isTaken}
+          name={name}
+          namePlaceholder={namePlaceholder}
+          removeLabel={removeLabel}
+          value={value}
+          onNameCommit={next => onCommit(entries.map(([existing, current]) => [existing === name ? next : existing, current]))}
+          onRemove={() => onCommit(entries.filter(([existing]) => existing !== name))}
+          onValueChange={next => onCommit(entries.map(([existing, current]) => [existing, existing === name ? next : current]))}
+        />
+      ))}
+
+      {pending.map(row => (
+        <FreeParamRow
+          key={row.id}
+          isTaken={isTaken}
+          name=""
+          namePlaceholder={namePlaceholder}
+          removeLabel={removeLabel}
+          value={row.value}
+          onNameCommit={next => nameRow(row, next)}
+          onRemove={() => setPending(rows => rows.filter(candidate => candidate.id !== row.id))}
+          onValueChange={next => setPending(rows => rows.map(candidate => candidate.id === row.id ? { ...candidate, value: next } : candidate))}
+        />
+      ))}
+
+      {showAddButton
+        ? (
+            <Button
+              block
+              icon={<EditorIcon name="plus" />}
+              type="dashed"
+              onClick={() => setPending(rows => [...rows, { id: nextPendingParamRowId(), value: EMPTY_LITERAL }])}
+            >
+              {addLabel}
+            </Button>
+          )
+        : null}
+    </>
+  );
+}
+
+/**
+ * Editor for one request parameter channel (`params` or `meta`). Each value is
+ * a fixed literal, scope-path reference, or expression evaluated against the
+ * live form, which is what makes a cascading select work.
  *
- * The `params` record is the only source of truth for a named parameter. A
+ * The channel record is the only source of truth for a named parameter. A
  * name is draft-buffered and committed on blur / Enter, and only once it is
  * non-blank and held by no other parameter — so a rename in progress can never
  * collapse two rows into one record key (and lose a value) or store a param
@@ -290,25 +421,20 @@ export interface RequestParamsEditorProps {
  * an empty filter is not "no filter".
  */
 export function RequestParamsEditor({
+  addLabel = "新增参数",
   declared = NO_DECLARED_PARAMS,
+  hint = "支持固定值、引用字段 / 变量或表达式",
+  namePlaceholder = "参数名",
   onChange,
-  params
+  params,
+  removeLabel = "删除参数",
+  title = "请求参数"
 }: RequestParamsEditorProps): ReactElement {
-  const [pending, setPending] = useState<PendingParamRow[]>([]);
   const declaredNames = useMemo(() => new Set(declared.map(param => param.name)), [declared]);
   const entries: ParamEntry[] = Object.entries(params ?? {});
-  const freeEntries = entries.filter(([name]) => !declaredNames.has(name));
-
-  const isTaken = (name: string): boolean => declaredNames.has(name) || entries.some(([existing]) => existing === name);
 
   const commit = (next: ParamEntry[]): void => {
     onChange(paramsFrom(next));
-  };
-
-  const setValue = (name: string, value: DynamicValue): void => {
-    const exists = entries.some(([existing]) => existing === name);
-
-    commit(exists ? entries.map(([existing, current]) => [existing, existing === name ? value : current]) : [...entries, [name, value]]);
   };
 
   const setDeclaredValue = (name: string, value: DynamicValue): void => {
@@ -317,17 +443,12 @@ export function RequestParamsEditor({
       return;
     }
 
-    setValue(name, value);
-  };
-
-  const nameRow = (row: PendingParamRow, name: string): void => {
-    setPending(rows => rows.filter(candidate => candidate.id !== row.id));
-    commit([...entries, [name, row.value]]);
+    const exists = entries.some(([existing]) => existing === name);
+    commit(exists ? entries.map(([existing, current]) => [existing, existing === name ? value : current]) : [...entries, [name, value]]);
   };
 
   return (
-    <RequestSection hint="支持固定值、引用字段 / 变量或表达式" title="请求参数">
-
+    <RequestSection hint={hint} title={title}>
       {declared.map(param => (
         <DeclaredParamRow
           key={param.name}
@@ -337,45 +458,103 @@ export function RequestParamsEditor({
         />
       ))}
 
-      {freeEntries.map(([name, value]) => (
-        <FreeParamRow
-          key={name}
-          isTaken={isTaken}
-          name={name}
-          value={value}
-          onNameCommit={next => commit(entries.map(([existing, current]) => [existing === name ? next : existing, current]))}
-          onRemove={() => commit(entries.filter(([existing]) => existing !== name))}
-          onValueChange={next => setValue(name, next)}
-        />
-      ))}
-
-      {pending.map(row => (
-        <FreeParamRow
-          key={row.id}
-          isTaken={isTaken}
-          name=""
-          value={row.value}
-          onNameCommit={next => nameRow(row, next)}
-          onRemove={() => setPending(rows => rows.filter(candidate => candidate.id !== row.id))}
-          onValueChange={next => setPending(rows => rows.map(candidate => candidate.id === row.id ? { ...candidate, value: next } : candidate))}
-        />
-      ))}
-
-      <Button
-        block
-        icon={<EditorIcon name="plus" />}
-        type="dashed"
-        onClick={() => setPending(rows => [...rows, { id: nextPendingParamRowId(), value: EMPTY_LITERAL }])}
-      >
-        新增参数
-      </Button>
+      <ChannelFreeParams
+        addLabel={addLabel}
+        entries={entries}
+        excludedNames={declaredNames}
+        namePlaceholder={namePlaceholder}
+        removeLabel={removeLabel}
+        onCommit={commit}
+      />
     </RequestSection>
+  );
+}
+
+interface CatalogDeclaredParamsEditorProps {
+  declared: readonly DataSourceApiParam[];
+  request: RemoteDataSourceRequest;
+  onChange: (request: RemoteDataSourceRequest) => void;
+}
+
+/**
+ * Channel-aware parameter editor for a picked catalog API. Renders every
+ * declared parameter in catalog display order while reading and writing its
+ * declared channel (`params` or `meta`), and preserves any extra undeclared
+ * entries already present on either channel.
+ */
+function CatalogDeclaredParamsEditor({
+  declared,
+  onChange,
+  request
+}: CatalogDeclaredParamsEditorProps): ReactElement {
+  const { declaredMetaNames, declaredParamNames } = useMemo(() => {
+    const paramNames = new Set<string>();
+    const metaNames = new Set<string>();
+
+    for (const param of declared) {
+      if (paramChannelOf(param) === "meta") {
+        metaNames.add(param.name);
+      } else {
+        paramNames.add(param.name);
+      }
+    }
+
+    return {
+      declaredParamNames: paramNames,
+      declaredMetaNames: metaNames
+    };
+  }, [declared]);
+
+  const paramEntries: ParamEntry[] = Object.entries(request.params ?? {});
+  const metaEntries: ParamEntry[] = Object.entries(request.meta ?? {});
+  const hasFreeMetaEntries = metaEntries.some(([name]) => !declaredMetaNames.has(name));
+
+  return (
+    <>
+      <RequestSection hint="支持固定值、引用字段 / 变量或表达式" title="请求参数">
+        {declared.map(param => {
+          const channel = paramChannelOf(param);
+
+          return (
+            <DeclaredParamRow
+              key={`${channel}:${param.name}`}
+              param={param}
+              value={request[channel]?.[param.name]}
+              onChange={value => onChange(setRequestChannelValue(request, channel, param.name, value))}
+            />
+          );
+        })}
+
+        <ChannelFreeParams
+          entries={paramEntries}
+          excludedNames={declaredParamNames}
+          onCommit={next => onChange(withRequestParams(request, paramsFrom(next)))}
+        />
+      </RequestSection>
+
+      {hasFreeMetaEntries
+        ? (
+            <RequestSection hint="未在目录中声明的额外元数据参数" title="额外请求元数据（meta）">
+              <ChannelFreeParams
+                entries={metaEntries}
+                excludedNames={declaredMetaNames}
+                namePlaceholder="元数据名"
+                removeLabel="删除元数据"
+                showAddButton={false}
+                onCommit={next => onChange(withRequestMeta(request, paramsFrom(next)))}
+              />
+            </RequestSection>
+          )
+        : null}
+    </>
   );
 }
 
 interface FreeParamRowProps {
   name: string;
   value: DynamicValue;
+  namePlaceholder?: string;
+  removeLabel?: string;
   isTaken: (name: string) => boolean;
   onNameCommit: (name: string) => void;
   onValueChange: (value: DynamicValue) => void;
@@ -390,9 +569,11 @@ interface FreeParamRowProps {
 function FreeParamRow({
   isTaken,
   name,
+  namePlaceholder = "参数名",
   onNameCommit,
   onRemove,
   onValueChange,
+  removeLabel = "删除参数",
   value
 }: FreeParamRowProps): ReactElement {
   const [draft, setDraft] = useState<string | null>(null);
@@ -415,8 +596,8 @@ function FreeParamRow({
     <div css={rowCss}>
       <div css={[nameCellCss, nameColumnCss]}>
         <Input
-          aria-label="参数名"
-          placeholder="参数名"
+          aria-label={namePlaceholder}
+          placeholder={namePlaceholder}
           status={collides ? "warning" : undefined}
           value={draft ?? name}
           onBlur={commit}
@@ -437,7 +618,7 @@ function FreeParamRow({
         />
       </div>
 
-      <Button aria-label="删除参数" icon={<EditorIcon name="trash-2" />} type="text" onClick={onRemove} />
+      <Button aria-label={removeLabel} icon={<EditorIcon name="trash-2" />} type="text" onClick={onRemove} />
     </div>
   );
 }
@@ -565,25 +746,43 @@ function buildCatalogApiOptions(apis: readonly DataSourceApi[]): NonNullable<Sel
 
 /**
  * Build the request an API pick produces: copies the API's endpoint and keeps
- * each declared parameter's existing bound value (falling back to its declared
- * default), dropping parameters that belonged to the previous endpoint.
+ * each declared parameter's existing bound value in its declared channel
+ * (`params` or `meta`, falling back to its declared default), dropping
+ * parameters that belonged to the previous endpoint.
  */
 export function buildRequestForApi(
   api: DataSourceApi,
   current: RemoteDataSourceRequest
 ): RemoteDataSourceRequest {
-  const entries = (api.params ?? []).flatMap(param => {
-    const value = current.params?.[param.name] ?? param.defaultValue;
+  const declaredParams = api.params ?? [];
+  const paramEntries: ParamEntry[] = [];
+  const metaEntries: ParamEntry[] = [];
 
-    return value === undefined ? [] : [[param.name, value] as const];
-  });
-  const params: Record<string, DynamicValue> | undefined = entries.length > 0 ? Object.fromEntries(entries) : undefined;
+  for (const param of declaredParams) {
+    const channel = paramChannelOf(param);
+    const value = current[channel]?.[param.name] ?? param.defaultValue;
 
-  return withRequestParams({
+    if (value === undefined) {
+      continue;
+    }
+
+    if (channel === "meta") {
+      metaEntries.push([param.name, value]);
+    } else {
+      paramEntries.push([param.name, value]);
+    }
+  }
+
+  let next: RemoteDataSourceRequest = {
     resource: api.resource,
     action: api.action,
     ...api.version !== undefined && { version: api.version }
-  }, params);
+  };
+
+  next = withRequestParams(next, paramsFrom(paramEntries));
+  next = withRequestMeta(next, paramsFrom(metaEntries));
+
+  return next;
 }
 
 export interface CatalogRemoteRequestEditorProps {
@@ -683,6 +882,16 @@ export function CatalogRemoteRequestEditor({
               <RequestEndpointFields request={request} onChange={onChange} />
               {customExtra}
               <RequestParamsEditor params={request.params} onChange={params => onChange(withRequestParams(request, params))} />
+
+              <RequestParamsEditor
+                addLabel="新增元数据"
+                hint="查询条件、分页、选项列配置等（CRUD 读接口从此通道读取）"
+                namePlaceholder="元数据名"
+                params={request.meta}
+                removeLabel="删除元数据"
+                title="请求元数据（meta）"
+                onChange={meta => onChange(withRequestMeta(request, meta))}
+              />
             </>
           )
         : null}
@@ -700,10 +909,10 @@ export function CatalogRemoteRequestEditor({
                   : null}
               </span>
 
-              <RequestParamsEditor
-                declared={picked.params}
-                params={request.params}
-                onChange={params => onChange(withRequestParams(request, params))}
+              <CatalogDeclaredParamsEditor
+                declared={picked.params ?? NO_DECLARED_PARAMS}
+                request={request}
+                onChange={onChange}
               />
             </>
           )
