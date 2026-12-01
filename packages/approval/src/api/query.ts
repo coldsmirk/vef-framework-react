@@ -11,20 +11,14 @@ import { SYMBOL_PAGINATION, SYMBOL_SORT } from "@vef-framework-react/components"
  * `size` / `sort` in `meta`), these approval actions decode `page` and
  * `pageSize` directly from `params`.
  */
-export function toApprovalPagedParams<TSearch extends AnyObject>(
-  queryParams: PaginatedQueryParams<TSearch>
-): Omit<PaginatedQueryParams<TSearch>, typeof SYMBOL_PAGINATION | typeof SYMBOL_SORT> & {
+export function toApprovalPagedParams<TSearch extends AnyObject>({
+  [SYMBOL_PAGINATION]: pagination,
+  [SYMBOL_SORT]: _sort,
+  ...params
+}: PaginatedQueryParams<TSearch>): Omit<PaginatedQueryParams<TSearch>, typeof SYMBOL_PAGINATION | typeof SYMBOL_SORT> & {
   page?: number;
   pageSize?: number;
 } {
-  const {
-    [SYMBOL_PAGINATION]: pagination,
-    [SYMBOL_SORT]: sort,
-    ...params
-  } = queryParams;
-
-  void sort;
-
   return {
     ...params,
     page: pagination?.page,
