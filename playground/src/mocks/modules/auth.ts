@@ -73,6 +73,7 @@ const MENUS: UserMenu[] = [
     leaf("登录日志", "/sys/login-log", "log-in"),
     leaf("审计日志", "/sys/audit-log", "scroll-text"),
     leaf("系统监控", "/sys/monitor", "activity"),
+    leaf("表单接口目录", "/sys/form-api", "plug-zap"),
     leaf("表单设计器", "/sys/form-editor", "file-pen"),
     leaf("审批流设计器", "/sys/approval-flow-editor", "git-branch"),
     leaf("可编辑表格", "/sys/editable-table-demo", "table"),

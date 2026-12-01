@@ -3,8 +3,9 @@ import type { ReactNode } from "react";
 
 import { createFileRoute } from "@tanstack/react-router";
 import { Page, showSuccessMessage } from "@vef-framework-react/components";
+import { useFormApiCatalog } from "@vef-framework-react/form-api";
 import { FormEditor } from "@vef-framework-react/form-editor";
-import { FORM_CODE_SETS, FORM_DATA_SOURCE_APIS, formServices } from "~apis";
+import { FORM_CODE_SETS, formServices } from "~apis";
 
 import { DEMO_SCHEMA } from "./demo-schema";
 
@@ -38,6 +39,8 @@ const CONTEXT_SOURCES: LinkageContextSource[] = [
 ];
 
 function RouteComponent(): ReactNode {
+  const dataSourceApis = useFormApiCatalog();
+
   return (
     <Page>
       <div style={{
@@ -49,7 +52,7 @@ function RouteComponent(): ReactNode {
         <FormEditor
           codeSets={FORM_CODE_SETS}
           contextSources={CONTEXT_SOURCES}
-          dataSourceApis={FORM_DATA_SOURCE_APIS}
+          dataSourceApis={dataSourceApis}
           evaluationContext={EVALUATION_CONTEXT}
           initialSchema={DEMO_SCHEMA}
           services={formServices}

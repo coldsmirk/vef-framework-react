@@ -29,6 +29,7 @@ import { Route as LayoutSysIntegrationConsoleRouteRouteImport } from "./../pages
 import { Route as LayoutSysIntegrationCodeMapRouteRouteImport } from "./../pages/_layout/sys/integration-code-map/route";
 import { Route as LayoutSysIntegrationAdapterRouteRouteImport } from "./../pages/_layout/sys/integration-adapter/route";
 import { Route as LayoutSysFormEditorRouteRouteImport } from "./../pages/_layout/sys/form-editor/route";
+import { Route as LayoutSysFormApiRouteRouteImport } from "./../pages/_layout/sys/form-api/route";
 import { Route as LayoutSysFilePreviewDemoRouteRouteImport } from "./../pages/_layout/sys/file-preview-demo/route";
 import { Route as LayoutSysEditableTableDemoRouteRouteImport } from "./../pages/_layout/sys/editable-table-demo/route";
 import { Route as LayoutSysDictionaryItemRouteRouteImport } from "./../pages/_layout/sys/dictionary-item/route";
@@ -144,6 +145,11 @@ const LayoutSysFormEditorRouteRoute =
     path: "/sys/form-editor",
     getParentRoute: () => LayoutRouteRoute,
   } as any);
+const LayoutSysFormApiRouteRoute = LayoutSysFormApiRouteRouteImport.update({
+  id: "/sys/form-api",
+  path: "/sys/form-api",
+  getParentRoute: () => LayoutRouteRoute,
+} as any);
 const LayoutSysFilePreviewDemoRouteRoute =
   LayoutSysFilePreviewDemoRouteRouteImport.update({
     id: "/sys/file-preview-demo",
@@ -329,6 +335,7 @@ export interface FileRoutesByFullPath {
   "/sys/dictionary-item": typeof LayoutSysDictionaryItemRouteRoute;
   "/sys/editable-table-demo": typeof LayoutSysEditableTableDemoRouteRoute;
   "/sys/file-preview-demo": typeof LayoutSysFilePreviewDemoRouteRoute;
+  "/sys/form-api": typeof LayoutSysFormApiRouteRoute;
   "/sys/form-editor": typeof LayoutSysFormEditorRouteRoute;
   "/sys/integration-adapter": typeof LayoutSysIntegrationAdapterRouteRoute;
   "/sys/integration-code-map": typeof LayoutSysIntegrationCodeMapRouteRoute;
@@ -373,6 +380,7 @@ export interface FileRoutesByTo {
   "/sys/dictionary-item": typeof LayoutSysDictionaryItemRouteRoute;
   "/sys/editable-table-demo": typeof LayoutSysEditableTableDemoRouteRoute;
   "/sys/file-preview-demo": typeof LayoutSysFilePreviewDemoRouteRoute;
+  "/sys/form-api": typeof LayoutSysFormApiRouteRoute;
   "/sys/form-editor": typeof LayoutSysFormEditorRouteRoute;
   "/sys/integration-adapter": typeof LayoutSysIntegrationAdapterRouteRoute;
   "/sys/integration-code-map": typeof LayoutSysIntegrationCodeMapRouteRoute;
@@ -419,6 +427,7 @@ export interface FileRoutesById {
   "/_layout/sys/dictionary-item": typeof LayoutSysDictionaryItemRouteRoute;
   "/_layout/sys/editable-table-demo": typeof LayoutSysEditableTableDemoRouteRoute;
   "/_layout/sys/file-preview-demo": typeof LayoutSysFilePreviewDemoRouteRoute;
+  "/_layout/sys/form-api": typeof LayoutSysFormApiRouteRoute;
   "/_layout/sys/form-editor": typeof LayoutSysFormEditorRouteRoute;
   "/_layout/sys/integration-adapter": typeof LayoutSysIntegrationAdapterRouteRoute;
   "/_layout/sys/integration-code-map": typeof LayoutSysIntegrationCodeMapRouteRoute;
@@ -465,6 +474,7 @@ export interface FileRouteTypes {
     | "/sys/dictionary-item"
     | "/sys/editable-table-demo"
     | "/sys/file-preview-demo"
+    | "/sys/form-api"
     | "/sys/form-editor"
     | "/sys/integration-adapter"
     | "/sys/integration-code-map"
@@ -509,6 +519,7 @@ export interface FileRouteTypes {
     | "/sys/dictionary-item"
     | "/sys/editable-table-demo"
     | "/sys/file-preview-demo"
+    | "/sys/form-api"
     | "/sys/form-editor"
     | "/sys/integration-adapter"
     | "/sys/integration-code-map"
@@ -554,6 +565,7 @@ export interface FileRouteTypes {
     | "/_layout/sys/dictionary-item"
     | "/_layout/sys/editable-table-demo"
     | "/_layout/sys/file-preview-demo"
+    | "/_layout/sys/form-api"
     | "/_layout/sys/form-editor"
     | "/_layout/sys/integration-adapter"
     | "/_layout/sys/integration-code-map"
@@ -685,6 +697,13 @@ declare module "@tanstack/react-router" {
       path: "/sys/form-editor";
       fullPath: "/sys/form-editor";
       preLoaderRoute: typeof LayoutSysFormEditorRouteRouteImport;
+      parentRoute: typeof LayoutRouteRoute;
+    };
+    "/_layout/sys/form-api": {
+      id: "/_layout/sys/form-api";
+      path: "/sys/form-api";
+      fullPath: "/sys/form-api";
+      preLoaderRoute: typeof LayoutSysFormApiRouteRouteImport;
       parentRoute: typeof LayoutRouteRoute;
     };
     "/_layout/sys/file-preview-demo": {
@@ -928,6 +947,7 @@ interface LayoutRouteRouteChildren {
   LayoutSysDictionaryItemRouteRoute: typeof LayoutSysDictionaryItemRouteRoute;
   LayoutSysEditableTableDemoRouteRoute: typeof LayoutSysEditableTableDemoRouteRoute;
   LayoutSysFilePreviewDemoRouteRoute: typeof LayoutSysFilePreviewDemoRouteRoute;
+  LayoutSysFormApiRouteRoute: typeof LayoutSysFormApiRouteRoute;
   LayoutSysFormEditorRouteRoute: typeof LayoutSysFormEditorRouteRoute;
   LayoutSysIntegrationAdapterRouteRoute: typeof LayoutSysIntegrationAdapterRouteRoute;
   LayoutSysIntegrationCodeMapRouteRoute: typeof LayoutSysIntegrationCodeMapRouteRoute;
@@ -961,6 +981,7 @@ const LayoutRouteRouteChildren: LayoutRouteRouteChildren = {
   LayoutSysDictionaryItemRouteRoute: LayoutSysDictionaryItemRouteRoute,
   LayoutSysEditableTableDemoRouteRoute: LayoutSysEditableTableDemoRouteRoute,
   LayoutSysFilePreviewDemoRouteRoute: LayoutSysFilePreviewDemoRouteRoute,
+  LayoutSysFormApiRouteRoute: LayoutSysFormApiRouteRoute,
   LayoutSysFormEditorRouteRoute: LayoutSysFormEditorRouteRoute,
   LayoutSysIntegrationAdapterRouteRoute: LayoutSysIntegrationAdapterRouteRoute,
   LayoutSysIntegrationCodeMapRouteRoute: LayoutSysIntegrationCodeMapRouteRoute,

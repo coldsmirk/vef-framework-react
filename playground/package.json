@@ -25,6 +25,7 @@
     "@vef-framework-react/calendar": "workspace:*",
     "@vef-framework-react/components": "workspace:*",
     "@vef-framework-react/core": "workspace:*",
+    "@vef-framework-react/form-api": "workspace:*",
     "@vef-framework-react/form-editor": "workspace:*",
     "@vef-framework-react/hooks": "workspace:*",
     "@vef-framework-react/integration": "workspace:*",
