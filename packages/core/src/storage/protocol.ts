@@ -9,7 +9,7 @@ import { UploadProtocolError } from "./errors";
  * Default RPC entrypoint, resource, and version. Match the conventions used
  * by `vef-framework-go`'s storage resource.
  */
-export const DEFAULT_API_PATH = "/api";
+export { API_PATH as DEFAULT_API_PATH } from "../api/constants";
 export const DEFAULT_RESOURCE = "sys/storage";
 export const DEFAULT_VERSION = "v1";
 

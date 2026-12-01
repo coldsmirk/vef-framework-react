@@ -2,9 +2,7 @@ import { createApiClient } from "@vef-framework-react/starter";
 import { refreshAuth } from "~apis";
 import { getAppConfig } from "~helpers";
 
-export { createApiRequest, type ApiRequest } from "@vef-framework-react/core";
-
-export const API_PATH = "/api";
+export { API_PATH, createApiRequest, type ApiRequest } from "@vef-framework-react/core";
 
 export const apiClient = createApiClient({
   http: {

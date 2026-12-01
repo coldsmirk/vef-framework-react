@@ -84,5 +84,6 @@ export type {
 export { createCrudKit } from "./helpers";
 export type { CrudKit } from "./helpers";
 export type { CrudProps } from "./props";
+export { toCrudReadMeta, type CrudReadMeta } from "./query";
 export type { CrudState } from "./store";
 export type * from "./types";

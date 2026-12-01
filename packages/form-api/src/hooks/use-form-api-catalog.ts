@@ -1,4 +1,4 @@
-import type { DataSourceApi } from "../types";
+import type { DataSourceApi } from "@vef-framework-react/form-editor";
 
 import { useQuery } from "@vef-framework-react/core";
 

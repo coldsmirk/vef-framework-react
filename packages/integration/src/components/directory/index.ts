@@ -1,9 +1,7 @@
 import type { Contract, ContractSearch, System } from "../../types";
 
-import { createApiRequest, useApiClient, useQuery } from "@vef-framework-react/core";
+import { API_PATH, createApiRequest, useApiClient, useQuery } from "@vef-framework-react/core";
 import { useMemo } from "react";
-
-import { API_PATH } from "../../api";
 
 interface DirectoryEntry {
   id: string;

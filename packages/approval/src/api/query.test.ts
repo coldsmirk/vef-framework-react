@@ -1,29 +1,34 @@
 import type { PaginatedQueryParams } from "@vef-framework-react/components";
 
-import { SYMBOL_PAGINATION } from "@vef-framework-react/components";
+import { SYMBOL_PAGINATION, SYMBOL_SORT } from "@vef-framework-react/components";
 
-import { toCrudReadMeta } from "./query";
+import { toApprovalPagedParams } from "./query";
 
-describe("toCrudReadMeta", () => {
-  it("folds the filters and the pagination into one meta object", () => {
+describe("toApprovalPagedParams", () => {
+  it("flattens pagination into page and pageSize inside params while stripping ProTable symbols", () => {
     const queryParams = {
-      status: "active",
-      [SYMBOL_PAGINATION]: { page: 2, size: 20 }
+      status: "pending",
+      [SYMBOL_PAGINATION]: { page: 2, size: 20 },
+      [SYMBOL_SORT]: [{ column: "created_at", direction: "desc" as const }]
     } as PaginatedQueryParams<{ status: string }>;
 
-    const meta = toCrudReadMeta(queryParams);
+    const params = toApprovalPagedParams(queryParams);
 
-    expect(meta).toEqual({
-      status: "active",
+    expect(params).toEqual({
+      status: "pending",
       page: 2,
-      size: 20
+      pageSize: 20
     });
-    expect(Object.getOwnPropertySymbols(meta)).toHaveLength(0);
+    expect(Object.getOwnPropertySymbols(params)).toHaveLength(0);
   });
 
-  it("keeps the filters when no pagination is set", () => {
-    const queryParams = { status: "active" } as PaginatedQueryParams<{ status: string }>;
+  it("preserves filters with undefined page and pageSize when pagination is absent", () => {
+    const queryParams = { status: "pending" } as PaginatedQueryParams<{ status: string }>;
 
-    expect(toCrudReadMeta(queryParams)).toEqual({ status: "active" });
+    expect(toApprovalPagedParams(queryParams)).toEqual({
+      status: "pending",
+      page: undefined,
+      pageSize: undefined
+    });
   });
 });

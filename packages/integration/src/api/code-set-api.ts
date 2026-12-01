@@ -2,10 +2,8 @@ import type { QueryFunction } from "@vef-framework-react/core";
 
 import type { CodeCatalog, CodeSetCatalog } from "../types";
 
-import { createApiRequest, useApiClient } from "@vef-framework-react/core";
+import { API_PATH, createApiRequest, useApiClient } from "@vef-framework-react/core";
 import { useMemo } from "react";
-
-import { API_PATH } from "./query";
 
 /**
  * The host canonical code catalog behind the mapping editor: both queries

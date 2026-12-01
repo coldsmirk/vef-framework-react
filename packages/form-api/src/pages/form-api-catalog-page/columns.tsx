@@ -3,6 +3,7 @@ import type { TableColumn } from "@vef-framework-react/components";
 import type { FormApiEntry } from "../../types";
 
 import { Switch, Tag, Text } from "@vef-framework-react/components";
+import { shouldUpdateByKeys } from "@vef-framework-react/shared";
 
 import { formatEndpoint } from "./model";
 import { FormApiStatusBadge } from "./status";
@@ -37,6 +38,7 @@ export function buildFormApiColumns({
       title: "名称",
       dataIndex: "label",
       width: 230,
+      shouldCellUpdate: shouldUpdateByKeys("label", "description"),
       render: (_value, row) => (
         <div css={tableNameCellCss}>
           <span css={cellPrimaryCss} title={row.label}>{row.label}</span>
@@ -50,6 +52,7 @@ export function buildFormApiColumns({
       title: "接口",
       dataIndex: "resource",
       width: 240,
+      shouldCellUpdate: shouldUpdateByKeys("resource", "action", "version"),
       render: (_value, row) => {
         const endpoint = formatEndpoint(row.resource, row.action);
 
@@ -72,6 +75,7 @@ export function buildFormApiColumns({
       dataIndex: "isEnabled",
       width: 76,
       align: "center",
+      shouldCellUpdate: () => true,
       render: (_value, row) => (
         <Switch
           aria-label={`启用 ${row.label}`}

@@ -2,29 +2,29 @@ import type { HttpClient } from "@vef-framework-react/core";
 
 import type { DateRange, Day, PreviewWindowsParams, PreviewWindowsResult } from "../types";
 
-import { createApiRequest, useApiClient } from "@vef-framework-react/core";
+import { API_PATH, createApiRequest, useApiClient } from "@vef-framework-react/core";
 import { useMemo } from "react";
 
 const RESOURCE = "sys/calendar";
 
 export async function findCalendarDays(http: Readonly<HttpClient>, params: DateRange): Promise<Day[]> {
-  const result = await http.post<Day[]>("/api", { data: createApiRequest(RESOURCE, "find_days", params) });
+  const result = await http.post<Day[]>(API_PATH, { data: createApiRequest(RESOURCE, "find_days", params) });
 
   return result.data;
 }
 
 export async function previewWindows(http: Readonly<HttpClient>, params: PreviewWindowsParams): Promise<PreviewWindowsResult> {
-  const result = await http.post<PreviewWindowsResult>("/api", { data: createApiRequest(RESOURCE, "preview_windows", params) });
+  const result = await http.post<PreviewWindowsResult>(API_PATH, { data: createApiRequest(RESOURCE, "preview_windows", params) });
 
   return result.data;
 }
 
 export async function saveCalendarOverrides(http: Readonly<HttpClient>, params: { overrides: Day[] }): Promise<void> {
-  await http.post("/api", { data: createApiRequest(RESOURCE, "save_overrides", params) });
+  await http.post(API_PATH, { data: createApiRequest(RESOURCE, "save_overrides", params) });
 }
 
 export async function deleteCalendarOverrides(http: Readonly<HttpClient>, params: { dates: string[] }): Promise<void> {
-  await http.post("/api", { data: createApiRequest(RESOURCE, "delete_overrides", params) });
+  await http.post(API_PATH, { data: createApiRequest(RESOURCE, "delete_overrides", params) });
 }
 
 export function useCalendarApi() {

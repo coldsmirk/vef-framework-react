@@ -109,13 +109,6 @@ export const drawerContentCss = css({
   gap: 20
 });
 
-export const drawerFooterCss = css({
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "flex-end",
-  gap: 8
-});
-
 export const sectionCardCss = css({
   display: "flex",
   flexDirection: "column",
@@ -143,30 +136,6 @@ export const sectionDescCss = css({
   fontSize: globalCssVars.fontSizeSm,
   color: globalCssVars.colorTextTertiary,
   lineHeight: 1.5
-});
-
-export const formGridCss = css({
-  display: "grid",
-  gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-  gap: 12
-});
-
-export const fieldBlockCss = css({
-  display: "flex",
-  flexDirection: "column",
-  gap: 4,
-  minWidth: 0
-});
-
-export const fieldLabelCss = css({
-  fontSize: globalCssVars.fontSizeSm,
-  fontWeight: 500,
-  color: globalCssVars.colorTextSecondary
-});
-
-export const requiredMarkCss = css({
-  marginLeft: 3,
-  color: globalCssVars.colorError
 });
 
 export const factsStripCss = css({

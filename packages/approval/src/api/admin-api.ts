@@ -21,10 +21,10 @@ import type {
   VoidInstanceParams
 } from "../types";
 
-import { createApiRequest, useApiClient } from "@vef-framework-react/core";
+import { API_PATH, createApiRequest, useApiClient } from "@vef-framework-react/core";
 import { useMemo } from "react";
 
-import { API_PATH, toPagedParams } from "./query";
+import { toApprovalPagedParams } from "./query";
 
 const RESOURCE = "approval/admin";
 
@@ -63,7 +63,7 @@ export function useAdminApprovalApi(): AdminApprovalApi {
           `approval_admin_${name}`,
           ({ post }) => async queryParams => {
             const result = await post<PaginationResult<TRow>>(API_PATH, {
-              data: createApiRequest(RESOURCE, name, toPagedParams(queryParams))
+              data: createApiRequest(RESOURCE, name, toApprovalPagedParams(queryParams))
             });
 
             return result.data;

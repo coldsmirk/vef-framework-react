@@ -1,4 +1,4 @@
-import type { DataSourceApi } from "../types";
+import type { DataSourceApi } from "@vef-framework-react/form-editor";
 
 import { HTTP_CLIENT } from "@vef-framework-react/core";
 

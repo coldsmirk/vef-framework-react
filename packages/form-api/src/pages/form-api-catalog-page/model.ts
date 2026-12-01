@@ -1,32 +1,30 @@
-import type {
-  DataSourceApiParamLocation,
-  FormApiEntry,
-  FormApiParamConfig,
-  FormApiSaveParams,
-  RemoteOptionMapping
-} from "../../types";
+import type { DataSourceApiParamLocation, RemoteOptionMapping } from "@vef-framework-react/form-editor";
+
+import type { FormApiEntry, FormApiParamConfig, FormApiSaveParams } from "../../types";
 
 import { isValidContextReferencePath, normalizeOptionMapping } from "@vef-framework-react/form-editor";
 
-export interface FormApiDraft {
-  id?: string;
+export interface FormApiEndpoint {
   resource: string;
   action: string;
   version: string;
-  label: string;
-  description: string;
-  groupName: string;
-  sortOrder: number;
+}
+
+export interface FormApiFormValues {
+  id?: string;
+  endpoint: FormApiEndpoint | null;
+  label: string | null;
+  description: string | null;
+  groupName: string | null;
+  sortOrder: number | null;
   isEnabled: boolean;
   mapping: RemoteOptionMapping;
   params: FormApiParamConfig[];
 }
 
-export function createEmptyDraft(): FormApiDraft {
+export function createEmptyFormValues(): FormApiFormValues {
   return {
-    resource: "",
-    action: "",
-    version: "v1",
+    endpoint: null,
     label: "",
     description: "",
     groupName: "",
@@ -37,12 +35,14 @@ export function createEmptyDraft(): FormApiDraft {
   };
 }
 
-export function entryToDraft(entry: FormApiEntry): FormApiDraft {
+export function entryToFormValues(entry: FormApiEntry): FormApiFormValues {
   return {
     id: entry.id,
-    resource: entry.resource,
-    action: entry.action,
-    version: entry.version || "v1",
+    endpoint: {
+      resource: entry.resource,
+      action: entry.action,
+      version: entry.version || "v1"
+    },
     label: entry.label,
     description: entry.description ?? "",
     groupName: entry.groupName ?? "",
@@ -75,20 +75,21 @@ export function entryToSaveParams(entry: FormApiEntry, overrides?: Partial<FormA
   };
 }
 
-export function draftToSaveParams(draft: FormApiDraft): FormApiSaveParams {
-  const normalizedMapping = normalizeOptionMapping(draft.mapping);
+export function formValuesToSaveParams(values: FormApiFormValues): FormApiSaveParams {
+  const { endpoint } = values;
+  const normalizedMapping = normalizeOptionMapping(values.mapping);
 
   return {
-    ...draft.id !== undefined && { id: draft.id },
-    resource: draft.resource.trim(),
-    action: draft.action.trim(),
-    version: draft.version.trim() || "v1",
-    label: draft.label.trim(),
-    description: draft.description.trim(),
-    groupName: draft.groupName.trim(),
-    sortOrder: Number.isFinite(draft.sortOrder) ? draft.sortOrder : 0,
+    ...values.id !== undefined && { id: values.id },
+    resource: (endpoint?.resource ?? "").trim(),
+    action: (endpoint?.action ?? "").trim(),
+    version: (endpoint?.version ?? "").trim() || "v1",
+    label: (values.label ?? "").trim(),
+    description: (values.description ?? "").trim(),
+    groupName: (values.groupName ?? "").trim(),
+    sortOrder: typeof values.sortOrder === "number" && Number.isFinite(values.sortOrder) ? values.sortOrder : 0,
     mapping: normalizedMapping ?? null,
-    params: draft.params.map(param => {
+    params: values.params.map(param => {
       const label = param.label?.trim();
       const description = param.description?.trim();
 
@@ -100,24 +101,28 @@ export function draftToSaveParams(draft: FormApiDraft): FormApiSaveParams {
         ...param.defaultValue && { defaultValue: param.defaultValue }
       };
     }),
-    isEnabled: draft.isEnabled
+    isEnabled: values.isEnabled
   };
 }
 
-/**
- * Client-side pre-flight validation before hitting `sys/form_api.create` / `update`.
- * Mirrors the core backend rules so obvious input omissions surface immediately.
- */
-export function validateDraft(draft: FormApiDraft): string | null {
-  if (draft.resource.trim().length === 0 || draft.action.trim().length === 0) {
+export function validateEndpoint({ value }: { value: FormApiEndpoint | null }): string | undefined {
+  if (!value || value.resource.trim().length === 0 || value.action.trim().length === 0) {
     return "请先选择一个候选接口";
   }
 
-  if (draft.label.trim().length === 0) {
+  return undefined;
+}
+
+export function validateLabel({ value }: { value: string | null }): string | undefined {
+  if ((value ?? "").trim().length === 0) {
     return "请输入接口显示名称";
   }
 
-  for (const param of draft.params) {
+  return undefined;
+}
+
+export function validateParams({ value }: { value: FormApiParamConfig[] }): string | undefined {
+  for (const param of value) {
     const dv = param.defaultValue;
 
     if (!dv) {
@@ -133,7 +138,7 @@ export function validateDraft(draft: FormApiDraft): string | null {
     }
   }
 
-  return null;
+  return undefined;
 }
 
 export function paramIdentity(inChannel: DataSourceApiParamLocation, name: string): string {

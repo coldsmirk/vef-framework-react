@@ -5,10 +5,9 @@ import type { System, SystemSearch } from "../../types";
 import type { SystemFormValues } from "./model";
 
 import { createCrudKit } from "@vef-framework-react/components";
-import { createApiRequest, useApiClient } from "@vef-framework-react/core";
+import { API_PATH, createApiRequest, useApiClient } from "@vef-framework-react/core";
 import { useMemo } from "react";
 
-import { API_PATH } from "../../api";
 import { systemFormToParams } from "./model";
 
 /**

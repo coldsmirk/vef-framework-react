@@ -1,8 +1,8 @@
 import type { PaginatedQueryParams } from "@vef-framework-react/components";
 import type { HttpClient, MutationFunction, PaginationResult, QueryFunction } from "@vef-framework-react/core";
+import type { DataSourceApi } from "@vef-framework-react/form-editor";
 
 import type {
-  DataSourceApi,
   DescribeFormApiOperationParams,
   FormApiCandidate,
   FormApiCandidateSearch,
@@ -13,12 +13,9 @@ import type {
   FormApiSearch
 } from "../types";
 
-import { createApiRequest, useApiClient } from "@vef-framework-react/core";
+import { toCrudReadMeta } from "@vef-framework-react/components";
+import { API_PATH, createApiRequest, useApiClient } from "@vef-framework-react/core";
 import { useMemo } from "react";
-
-import { API_PATH, toCrudReadMeta } from "./query";
-
-export { API_PATH, toCrudReadMeta } from "./query";
 
 const RESOURCE = "sys/form_api";
 

@@ -11,10 +11,9 @@ import type {
   ScheduleSearch
 } from "../types";
 
-import { createApiRequest, useApiClient } from "@vef-framework-react/core";
+import { toCrudReadMeta } from "@vef-framework-react/components";
+import { API_PATH, createApiRequest, useApiClient } from "@vef-framework-react/core";
 import { useMemo } from "react";
-
-import { API_PATH, splitQueryParams } from "./query";
 
 const RESOURCE = "sys/cron/schedule";
 
@@ -48,18 +47,17 @@ export function useScheduleApi(): ScheduleApi {
         findPage: apiClient.createQueryFn<PaginationResult<Schedule>, PaginatedQueryParams<ScheduleSearch>>(
           "cron_schedule_find_page",
           ({ post }) => async queryParams => {
-            const { params, pagination } = splitQueryParams(queryParams);
+            const { isEnabled, ...rest } = toCrudReadMeta(queryParams);
             // The framework select carries `isEnabled` as a string; the wire eq
             // filter wants a real boolean, so convert it here (dropped when unset).
-            const { isEnabled, ...rest } = params;
-            const search = isEnabled === "true"
+            const meta = isEnabled === "true"
               ? { ...rest, isEnabled: true }
               : isEnabled === "false"
                 ? { ...rest, isEnabled: false }
                 : rest;
             // A CRUD read takes its filters from `meta`, beside the pagination.
             const result = await post<PaginationResult<Schedule>>(API_PATH, {
-              data: createApiRequest(RESOURCE, "find_page", {}, { ...search, ...pagination })
+              data: createApiRequest(RESOURCE, "find_page", {}, meta)
             });
 
             return result.data;

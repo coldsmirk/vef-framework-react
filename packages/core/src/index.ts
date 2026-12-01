@@ -1,4 +1,5 @@
 export {
+  API_PATH,
   ApiClient,
   createApiClient,
   createApiRequest,

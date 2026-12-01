@@ -14,10 +14,8 @@ import type {
   WithdrawInstanceParams
 } from "../types";
 
-import { createApiRequest, useApiClient } from "@vef-framework-react/core";
+import { API_PATH, createApiRequest, useApiClient } from "@vef-framework-react/core";
 import { useMemo } from "react";
-
-import { API_PATH } from "./query";
 
 const RESOURCE = "approval/instance";
 

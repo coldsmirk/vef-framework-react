@@ -3,10 +3,9 @@ import type { ApiResult, MutationFunction, QueryFunction } from "@vef-framework-
 
 import type { CategoryParams, CategorySearch, FlowCategory } from "../types";
 
-import { createApiRequest, useApiClient } from "@vef-framework-react/core";
+import { toCrudReadMeta } from "@vef-framework-react/components";
+import { API_PATH, createApiRequest, useApiClient } from "@vef-framework-react/core";
 import { useMemo } from "react";
-
-import { API_PATH } from "./query";
 
 const RESOURCE = "approval/category";
 
@@ -34,7 +33,7 @@ export function useCategoryApi(): CategoryApi {
           "approval_category_find_tree",
           ({ post }) => async search => {
             // A CRUD read decodes its search criteria from `meta`, not `params`.
-            const result = await post<FlowCategory[]>(API_PATH, { data: createApiRequest(RESOURCE, "find_tree", {}, search) });
+            const result = await post<FlowCategory[]>(API_PATH, { data: createApiRequest(RESOURCE, "find_tree", {}, toCrudReadMeta(search)) });
 
             return result.data;
           }

@@ -107,6 +107,13 @@ function makeFakeBackend(): FakeBackendState {
         resultDeclared: true
       },
       {
+        resource: "md/org",
+        action: "find_tree",
+        version: "v1",
+        permission: "md.org.query",
+        resultDeclared: true
+      },
+      {
         resource: "sys/custom",
         action: "raw_query",
         version: "v1",
@@ -136,6 +143,7 @@ function makeFakeBackend(): FakeBackendState {
           { path: "id", label: "主键" },
           { path: "name", label: "姓名" }
         ],
+        arrayFields: [],
         resultDeclared: true
       },
       "md/employee.find_page": {
@@ -175,6 +183,23 @@ function makeFakeBackend(): FakeBackendState {
           { path: "name", label: "员工姓名" },
           { path: "dept.name", label: "部门名称" }
         ],
+        arrayFields: [],
+        resultDeclared: true
+      },
+      "md/org.find_tree": {
+        resource: "md/org",
+        action: "find_tree",
+        version: "v1",
+        kind: "rpc",
+        readOnly: true,
+        permission: "md.org.query",
+        params: [],
+        meta: [],
+        fields: [
+          { path: "id", label: "组织 ID" },
+          { path: "name", label: "组织名称" }
+        ],
+        arrayFields: [{ path: "children", label: "下级组织" }],
         resultDeclared: true
       },
       "sys/custom.raw_query": {
@@ -188,6 +213,7 @@ function makeFakeBackend(): FakeBackendState {
         meta: [],
         paramsOpen: true,
         fields: [],
+        arrayFields: [],
         resultDeclared: false
       }
     },
@@ -466,7 +492,8 @@ describe("FormApiCatalogPage", () => {
     await user.type(within(drawer).getByLabelText("显示名称"), "通用自定义查询");
     await user.type(within(drawer).getByLabelText("自定义参数名"), "scene");
     await user.click(within(drawer).getByRole("button", { name: /添\s*加/ }));
-    await user.type(within(drawer).getByLabelText("选项文本字段（labelKey）"), "title");
+    await user.type(within(drawer).getByRole("textbox", { name: "选项文本字段（labelKey）" }), "title");
+    await user.type(within(drawer).getByRole("textbox", { name: "子节点数组字段（childrenKey，嵌套建树）" }), "subItems");
     await user.click(within(drawer).getByRole("button", { name: /保\s*存/ }));
 
     await waitFor(() => {
@@ -474,10 +501,73 @@ describe("FormApiCatalogPage", () => {
       expect(createReq?.params).toEqual(expect.objectContaining({
         resource: "sys/custom",
         action: "raw_query",
-        mapping: { labelKey: "title" },
+        mapping: { labelKey: "title", childrenKey: "subItems" },
         params: [{ in: "params", name: "scene" }]
       }));
     });
+  });
+
+  it("picks childrenKey from declared arrayFields on tree operations", async () => {
+    const user = userEvent.setup();
+    const { state } = setupPage();
+
+    await screen.findByText("职员列表");
+    await user.click(screen.getByRole("button", { name: /新增接口/ }));
+
+    const drawer = await screen.findByRole("dialog", { name: "新增表单接口" });
+    await user.click(await within(drawer).findByRole("button", { name: /md\/org\.find_tree/ }));
+
+    expect(await within(drawer).findByText("推导出的数组字段（只读）")).toBeInTheDocument();
+    expect(within(drawer).getByText("下级组织")).toBeInTheDocument();
+
+    await user.type(within(drawer).getByLabelText("显示名称"), "组织树");
+    await user.click(within(drawer).getByRole("combobox", { name: "子节点数组字段（childrenKey，嵌套建树）" }));
+    await user.click(await screen.findByTitle("下级组织 children"));
+    await user.click(within(drawer).getByRole("button", { name: /保\s*存/ }));
+
+    await waitFor(() => {
+      const createReq = state.requests.find(req => req.action === "create");
+      expect(createReq?.params).toEqual(expect.objectContaining({
+        resource: "md/org",
+        action: "find_tree",
+        label: "组织树",
+        mapping: { childrenKey: "children" }
+      }));
+    });
+  });
+
+  it("blocks submit and shows form validation errors when required endpoint or label is missing", async () => {
+    const user = userEvent.setup();
+    const { state } = setupPage();
+
+    await screen.findByText("职员列表");
+    await user.click(screen.getByRole("button", { name: /新增接口/ }));
+
+    const drawer = await screen.findByRole("dialog", { name: "新增表单接口" });
+    await user.click(within(drawer).getByRole("button", { name: /保\s*存/ }));
+
+    expect(await within(drawer).findByText("请先选择一个候选接口")).toBeInTheDocument();
+    expect(await within(drawer).findByText("请输入接口显示名称")).toBeInTheDocument();
+    expect(state.requests.some(req => req.action === "create")).toBe(false);
+  });
+
+  it("blocks submit and shows an inline error when a parameter default expression is blank", async () => {
+    const user = userEvent.setup();
+    const { state } = setupPage();
+
+    await screen.findByText("职员列表");
+    await user.click(screen.getByRole("button", { name: /新增接口/ }));
+
+    const drawer = await screen.findByRole("dialog", { name: "新增表单接口" });
+    await user.click(await within(drawer).findByRole("button", { name: /md\/employee\.find_page/ }));
+    await user.type(within(drawer).getByLabelText("显示名称"), "员工查询");
+    await user.click(within(drawer).getByLabelText("选择参数 meta.keyword"));
+    await user.click(within(drawer).getByRole("button", { name: /设置默认值/ }));
+    await user.click(within(drawer).getByText("表达式"));
+    await user.click(within(drawer).getByRole("button", { name: /保\s*存/ }));
+
+    expect(await within(drawer).findByText("参数 keyword 的默认表达式不能为空")).toBeInTheDocument();
+    expect(state.requests.some(req => req.action === "create")).toBe(false);
   });
 
   it("resets parameters and mapping when switching to another endpoint during edit", async () => {
@@ -495,7 +585,7 @@ describe("FormApiCatalogPage", () => {
     await user.click(await within(drawer).findByRole("button", { name: /sys\/custom\.raw_query/ }));
 
     expect(await within(drawer).findByText("已开放参数（0，按展示顺序）")).toBeInTheDocument();
-    expect(within(drawer).getByLabelText("选项文本字段（labelKey）")).toHaveValue("");
+    expect(within(drawer).getByRole("textbox", { name: "选项文本字段（labelKey）" })).toHaveValue("");
 
     await user.click(within(drawer).getByRole("button", { name: /保\s*存/ }));
 
@@ -509,6 +599,23 @@ describe("FormApiCatalogPage", () => {
         mapping: null
       }));
     });
+  });
+
+  it("refreshes the name cell in the table when only description changes", async () => {
+    const user = userEvent.setup();
+    setupPage();
+
+    await screen.findByText("职员列表");
+    const editButtons = screen.getAllByRole("button", { name: /编\s*辑/ });
+    await user.click(editButtons[0]!);
+
+    const drawer = await screen.findByRole("dialog", { name: "编辑表单接口" });
+    const descInput = within(drawer).getByLabelText("说明");
+    await user.clear(descInput);
+    await user.type(descInput, "更新后的职员查询说明");
+    await user.click(within(drawer).getByRole("button", { name: /保\s*存/ }));
+
+    expect(await screen.findByText("更新后的职员查询说明")).toBeInTheDocument();
   });
 
   it("displays backend validation errors inline in the drawer when save fails", async () => {

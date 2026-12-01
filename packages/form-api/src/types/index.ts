@@ -145,6 +145,7 @@ export interface FormApiOperationDescription {
   paramsOpen?: boolean;
   metaOpen?: boolean;
   fields: DataSourceApiField[];
+  arrayFields: DataSourceApiField[];
   resultDeclared: boolean;
 }
 
@@ -156,5 +157,3 @@ export interface DescribeFormApiOperationParams {
   action: string;
   version?: string;
 }
-
-export { type DataSourceApi, type DataSourceApiField, type DataSourceApiParam, type DataSourceApiParamLocation, type DynamicValue, type RemoteOptionMapping } from "@vef-framework-react/form-editor";

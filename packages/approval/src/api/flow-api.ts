@@ -17,15 +17,15 @@ import type {
   UpdateFlowParams
 } from "../types";
 
-import { createApiRequest, useApiClient } from "@vef-framework-react/core";
+import { API_PATH, createApiRequest, useApiClient } from "@vef-framework-react/core";
 import { useMemo } from "react";
 
-import { API_PATH, toPagedParams } from "./query";
+import { toApprovalPagedParams } from "./query";
 
 const RESOURCE = "approval/flow";
 
 export async function fetchFlows(post: HttpClient["post"], params: PaginatedQueryParams<FlowSearch>) {
-  const result = await post<PaginationResult<Flow>>(API_PATH, { data: createApiRequest(RESOURCE, "find_flows", toPagedParams(params)) });
+  const result = await post<PaginationResult<Flow>>(API_PATH, { data: createApiRequest(RESOURCE, "find_flows", toApprovalPagedParams(params)) });
   return result.data;
 }
 

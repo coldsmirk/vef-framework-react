@@ -1,14 +1,13 @@
+import type { DataSourceApiParamLocation, DynamicValue } from "@vef-framework-react/form-editor";
 import type { ReactElement } from "react";
 
 import type {
-  DataSourceApiParamLocation,
-  DynamicValue,
   FormApiOperationDescription,
   FormApiOperationParam,
   FormApiParamConfig
 } from "../../types";
 
-import { Button, Checkbox, Icon, Input, Select, Tag, Text } from "@vef-framework-react/components";
+import { Button, Checkbox, Grid, Icon, Input, Labeled, Select, Stack, Tag, Text } from "@vef-framework-react/components";
 import { ContextDynamicValueEditor } from "@vef-framework-react/form-editor";
 import { ArrowDownIcon, ArrowUpIcon, PlusIcon, TrashIcon } from "lucide-react";
 import { useState } from "react";
@@ -20,9 +19,6 @@ import {
   availableParamRightCss,
   availableParamRowCss,
   codeTextCss,
-  fieldBlockCss,
-  fieldLabelCss,
-  formGridCss,
   openAddRowCss,
   sectionDescCss,
   selectedParamCardCss,
@@ -112,9 +108,7 @@ export function ParamsEditor({
   return (
     <>
       {availableParams.length > 0 && (
-        <div css={fieldBlockCss}>
-          <span css={fieldLabelCss}>接口声明参数（勾选要开放给设计器的参数）</span>
-
+        <Labeled label="接口声明参数（勾选要开放给设计器的参数）">
           <div css={availableParamGridCss}>
             {availableParams.map(param => {
               const key = paramIdentity(param.in, param.name);
@@ -142,13 +136,11 @@ export function ParamsEditor({
               );
             })}
           </div>
-        </div>
+        </Labeled>
       )}
 
       {(paramsOpen || metaOpen) && (
-        <div css={fieldBlockCss}>
-          <span css={fieldLabelCss}>开放通道（可手动添加任意参数名）</span>
-
+        <Labeled label="开放通道（可手动添加任意参数名）">
           <div css={openAddRowCss}>
             {paramsOpen && metaOpen
               ? (
@@ -192,15 +184,13 @@ export function ParamsEditor({
           </div>
 
           {customError && <Text type="danger">{customError}</Text>}
-        </div>
+        </Labeled>
       )}
 
       {availableParams.length === 0 && !paramsOpen && !metaOpen && description !== undefined
         && <span css={sectionDescCss}>该接口未声明任何可配置参数。</span>}
 
-      <div css={fieldBlockCss}>
-        <span css={fieldLabelCss}>{`已开放参数（${value.length}，按展示顺序）`}</span>
-
+      <Labeled label={`已开放参数（${value.length}，按展示顺序）`}>
         {value.length === 0
           ? <span css={sectionDescCss}>尚未开放参数。勾选上方接口参数后，可在此设置显示名称、说明与默认值。</span>
 
@@ -253,37 +243,37 @@ export function ParamsEditor({
                         </div>
                       </div>
 
-                      <div css={formGridCss}>
-                        <div css={fieldBlockCss}>
-                          <span css={fieldLabelCss}>显示名称</span>
+                      <Grid columnGap="small" rowGap="small">
+                        <Grid.Item span={12}>
+                          <Labeled label="显示名称">
+                            <Input
+                              aria-label={`参数 ${param.name} 显示名称`}
+                              placeholder={schemaParam?.title || param.name}
+                              value={param.label ?? ""}
+                              onChange={event => updateParamAt(index, current => {
+                                return { ...current, label: event.target.value };
+                              })}
+                            />
+                          </Labeled>
+                        </Grid.Item>
 
-                          <Input
-                            aria-label={`参数 ${param.name} 显示名称`}
-                            placeholder={schemaParam?.title || param.name}
-                            value={param.label ?? ""}
-                            onChange={event => updateParamAt(index, current => {
-                              return { ...current, label: event.target.value };
-                            })}
-                          />
-                        </div>
+                        <Grid.Item span={12}>
+                          <Labeled label="参数说明">
+                            <Input
+                              aria-label={`参数 ${param.name} 说明`}
+                              placeholder="设计器中展示的一行说明（可选）"
+                              value={param.description ?? ""}
+                              onChange={event => updateParamAt(index, current => {
+                                return { ...current, description: event.target.value };
+                              })}
+                            />
+                          </Labeled>
+                        </Grid.Item>
+                      </Grid>
 
-                        <div css={fieldBlockCss}>
-                          <span css={fieldLabelCss}>参数说明</span>
-
-                          <Input
-                            aria-label={`参数 ${param.name} 说明`}
-                            placeholder="设计器中展示的一行说明（可选）"
-                            value={param.description ?? ""}
-                            onChange={event => updateParamAt(index, current => {
-                              return { ...current, description: event.target.value };
-                            })}
-                          />
-                        </div>
-                      </div>
-
-                      <div css={fieldBlockCss}>
+                      <Stack gap={6}>
                         <div css={selectedParamHeaderCss}>
-                          <span css={fieldLabelCss}>默认值</span>
+                          <Text>默认值</Text>
 
                           {param.defaultValue
                             ? (
@@ -326,13 +316,13 @@ export function ParamsEditor({
                             })}
                           />
                         )}
-                      </div>
+                      </Stack>
                     </div>
                   );
                 })}
               </div>
             )}
-      </div>
+      </Labeled>
     </>
   );
 }

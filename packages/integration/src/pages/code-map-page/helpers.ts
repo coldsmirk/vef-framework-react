@@ -5,10 +5,9 @@ import type { CodeMap, CodeMapSearch } from "../../types";
 import type { CodeMapFormValues } from "./model";
 
 import { createCrudKit } from "@vef-framework-react/components";
-import { createApiRequest, useApiClient } from "@vef-framework-react/core";
+import { API_PATH, createApiRequest, useApiClient } from "@vef-framework-react/core";
 import { useMemo } from "react";
 
-import { API_PATH } from "../../api";
 import { codeMapFormToParams } from "./model";
 
 /**

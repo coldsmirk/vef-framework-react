@@ -9,7 +9,7 @@ import type { FormDrawerProps } from "./props";
 import { css } from "@emotion/react";
 import { useMutation } from "@vef-framework-react/core";
 import { isFunction } from "@vef-framework-react/shared";
-import { memo, useCallback, useEffect, useMemo, useRef } from "react";
+import { memo, useCallback, useEffect, useId, useMemo, useRef } from "react";
 
 import { Center } from "../center";
 import { Drawer } from "../drawer";
@@ -127,6 +127,7 @@ export const FormDrawer = memo(<TValues extends object, TData = unknown>({
     wasOpenRef.current = open;
   }, [open, reset]);
 
+  const titleId = useId();
   const drawerStyles = useMemo<GetProp<DrawerProps, "styles">>(
     () => { return { wrapper: { width } }; },
     [width]
@@ -178,13 +179,14 @@ export const FormDrawer = memo(<TValues extends object, TData = unknown>({
   return (
     <Drawer
       destroyOnHidden
+      aria-labelledby={title ? titleId : undefined}
       footer={footer}
       keyboard={false}
       open={open}
       placement={placement}
       resizable={resizable}
       styles={drawerStyles}
-      title={title}
+      title={title ? <span id={titleId}>{title}</span> : undefined}
       onClose={handleCancel}
     >
       <AppForm>

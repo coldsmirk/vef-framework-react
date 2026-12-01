@@ -86,6 +86,7 @@ export { ConfigProvider, useIsDarkMode, type ComponentDefaults, type ConfigProvi
 export {
   createCrudKit,
   Crud,
+  toCrudReadMeta,
   type CrudActionButtonGroupProps,
   type CrudBasicFormScene,
   type CrudBasicSceneFormValues,
@@ -97,6 +98,7 @@ export {
   type CrudKit,
   type CrudOperationButtonGroupProps,
   type CrudProps,
+  type CrudReadMeta,
   type CrudState
 } from "./crud";
 export type { PaginatedQueryParams, QueryParams } from "./crud";

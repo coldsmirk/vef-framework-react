@@ -1,6 +1,5 @@
 import type { PaginationResult } from "@vef-framework-react/core";
 import type {
-  DataSourceApi,
   DescribeFormApiOperationParams,
   FormApiCandidate,
   FormApiCandidateSearch,
@@ -12,6 +11,7 @@ import type {
   FormApiSearch,
   FormApiStatus
 } from "@vef-framework-react/form-api";
+import type { DataSourceApi } from "@vef-framework-react/form-editor";
 
 import { isValidContextReferencePath, normalizeOptionMapping } from "@vef-framework-react/form-editor";
 
@@ -59,6 +59,7 @@ const OPERATIONS: FormApiOperationDescription[] = [
       { path: "value", label: "用户 ID" },
       { path: "description", label: "说明" }
     ],
+    arrayFields: [],
     resultDeclared: true
   },
   {
@@ -83,6 +84,7 @@ const OPERATIONS: FormApiOperationDescription[] = [
       { path: "value", label: "角色 ID" },
       { path: "description", label: "备注" }
     ],
+    arrayFields: [],
     resultDeclared: true
   },
   {
@@ -108,6 +110,7 @@ const OPERATIONS: FormApiOperationDescription[] = [
       { path: "description", label: "说明" },
       { path: "disabled", label: "是否停用" }
     ],
+    arrayFields: [{ path: "children", label: "下级部门" }],
     resultDeclared: true
   },
   {
@@ -134,6 +137,7 @@ const OPERATIONS: FormApiOperationDescription[] = [
       { path: "inactive", label: "是否停用" },
       { path: "remark", label: "备注" }
     ],
+    arrayFields: [],
     resultDeclared: true
   },
   {
@@ -157,6 +161,7 @@ const OPERATIONS: FormApiOperationDescription[] = [
       { path: "label", label: "姓名" },
       { path: "value", label: "职员 ID" }
     ],
+    arrayFields: [],
     resultDeclared: true
   },
   {
@@ -187,6 +192,7 @@ const OPERATIONS: FormApiOperationDescription[] = [
       { path: "status", label: "在职状态" },
       { path: "statusName", label: "状态名称" }
     ],
+    arrayFields: [],
     resultDeclared: true
   },
   {
@@ -207,6 +213,7 @@ const OPERATIONS: FormApiOperationDescription[] = [
     ],
     meta: [],
     fields: [],
+    arrayFields: [],
     resultDeclared: false
   },
   {
@@ -237,6 +244,7 @@ const OPERATIONS: FormApiOperationDescription[] = [
       { path: "label", label: "组织名称" },
       { path: "value", label: "组织 ID" }
     ],
+    arrayFields: [],
     resultDeclared: true
   },
   {
@@ -268,6 +276,7 @@ const OPERATIONS: FormApiOperationDescription[] = [
       { path: "label", label: "区划名称" },
       { path: "value", label: "区划编码" }
     ],
+    arrayFields: [{ path: "children", label: "下级区划" }],
     resultDeclared: true
   },
   {
@@ -281,6 +290,7 @@ const OPERATIONS: FormApiOperationDescription[] = [
     meta: [],
     paramsOpen: true,
     fields: [],
+    arrayFields: [],
     resultDeclared: false
   }
 ];
@@ -565,8 +575,9 @@ function validateSave(body: FormApiSaveParams, excludeId?: string): FormApiOpera
 
   const mapping = normalizeOptionMapping(body.mapping ?? undefined);
 
-  if (mapping && op.resultDeclared && op.fields.length > 0) {
+  if (mapping && op.resultDeclared && (op.fields.length > 0 || op.arrayFields.length > 0)) {
     const fieldPaths = new Set(op.fields.map(field => field.path));
+    const arrayPaths = new Set(op.arrayFields.map(field => field.path));
     const scalarKeys = ["labelKey", "valueKey", "disabledKey", "descriptionKey", "parentKey"] as const;
 
     for (const key of scalarKeys) {
@@ -575,6 +586,10 @@ function validateSave(body: FormApiSaveParams, excludeId?: string): FormApiOpera
       if (target && !fieldPaths.has(target)) {
         throw new MockBusinessError(2910, `选项映射 ${key} 指定的字段 ${target} 不存在于返回记录中`);
       }
+    }
+
+    if (mapping.childrenKey && !arrayPaths.has(mapping.childrenKey)) {
+      throw new MockBusinessError(2910, `选项映射 childrenKey 指定的字段 ${mapping.childrenKey} 不存在于返回数组字段中`);
     }
   }
 

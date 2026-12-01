@@ -2,10 +2,8 @@ import type { QueryFunction } from "@vef-framework-react/core";
 
 import type { IntegrationStatsResult } from "../types";
 
-import { createApiRequest, useApiClient } from "@vef-framework-react/core";
+import { API_PATH, createApiRequest, useApiClient } from "@vef-framework-react/core";
 import { useMemo } from "react";
-
-import { API_PATH } from "./query";
 
 /**
  * The query function for per-node integration invocation statistics.

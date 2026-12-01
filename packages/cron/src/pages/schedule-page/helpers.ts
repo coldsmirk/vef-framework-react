@@ -5,10 +5,10 @@ import type { Schedule, ScheduleSearch } from "../../types";
 import type { ScheduleFormValues } from "./model";
 
 import { createCrudKit } from "@vef-framework-react/components";
-import { createApiRequest, useApiClient, useQuery } from "@vef-framework-react/core";
+import { API_PATH, createApiRequest, useApiClient, useQuery } from "@vef-framework-react/core";
 import { useMemo } from "react";
 
-import { API_PATH, useScheduleApi } from "../../api";
+import { useScheduleApi } from "../../api";
 import { scheduleToParams } from "./model";
 
 const RESOURCE = "sys/cron/schedule";

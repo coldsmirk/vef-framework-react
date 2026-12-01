@@ -3,10 +3,9 @@ import type { ApiResult, MutationFunction, PaginationResult, QueryFunction } fro
 
 import type { Delegation, DelegationParams, DelegationSearch } from "../types";
 
-import { createApiRequest, useApiClient } from "@vef-framework-react/core";
+import { toCrudReadMeta } from "@vef-framework-react/components";
+import { API_PATH, createApiRequest, useApiClient } from "@vef-framework-react/core";
 import { useMemo } from "react";
-
-import { API_PATH, toCrudReadMeta } from "./query";
 
 const RESOURCE = "approval/delegation";
 

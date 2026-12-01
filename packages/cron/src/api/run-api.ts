@@ -3,10 +3,9 @@ import type { PaginationResult, QueryFunction } from "@vef-framework-react/core"
 
 import type { Run, RunIdParams, RunSearch } from "../types";
 
-import { createApiRequest, useApiClient } from "@vef-framework-react/core";
+import { toCrudReadMeta } from "@vef-framework-react/components";
+import { API_PATH, createApiRequest, useApiClient } from "@vef-framework-react/core";
 import { useMemo } from "react";
-
-import { API_PATH, toCrudReadMeta } from "./query";
 
 const RESOURCE = "sys/cron/run";
 
