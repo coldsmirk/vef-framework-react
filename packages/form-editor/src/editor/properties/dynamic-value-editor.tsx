@@ -1,6 +1,8 @@
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 
 import type { DynamicValue, FormDataSource, FormField } from "../../types";
+import type { ReferencePickerProps } from "./reference-scope";
+import type { PrimitiveLiteralType } from "./typed-literal-input";
 
 import { css } from "@emotion/react";
 import { Segmented } from "@vef-framework-react/components";
@@ -57,10 +59,13 @@ function isDynamicValueMode(value: unknown): value is DynamicValueMode {
 export function setDynamicValueMode(
   current: DynamicValue,
   mode: DynamicValueMode,
-  targetField?: FormField
+  targetField?: FormField,
+  literalType?: PrimitiveLiteralType
 ): DynamicValue {
   if (mode === "literal") {
-    return current.kind === "literal" ? current : { kind: "literal", value: defaultLiteralValueForField(targetField) };
+    return current.kind === "literal"
+      ? current
+      : { kind: "literal", value: defaultLiteralValueForField(targetField, literalType) };
   }
 
   if (mode === "reference") {
@@ -81,10 +86,20 @@ export interface DynamicValueEditorProps {
    */
   targetField?: FormField;
   /**
+   * Primitive literal input type when no `targetField` is supplied (defaults
+   * to `"string"`).
+   */
+  literalType?: PrimitiveLiteralType;
+  /**
    * Form-global data sources used to resolve `ref`-to-static option lists for
    * selection target fields.
    */
   dataSources?: readonly FormDataSource[];
+  /**
+   * Optional replacement for the reference input (defaults to
+   * {@link ReferencePicker}, which reads the surrounding form scope).
+   */
+  renderReference?: (props: ReferencePickerProps) => ReactNode;
   onChange: (next: DynamicValue) => void;
 }
 
@@ -99,8 +114,10 @@ export function DynamicValueEditor({
   dataSources,
   expressionPlaceholder,
   literalPlaceholder,
+  literalType,
   onChange,
   referencePlaceholder,
+  renderReference,
   targetField,
   value
 }: DynamicValueEditorProps): ReactElement {
@@ -113,7 +130,7 @@ export function DynamicValueEditor({
           value={value.kind}
           onChange={mode => {
             if (isDynamicValueMode(mode)) {
-              onChange(setDynamicValueMode(value, mode, targetField));
+              onChange(setDynamicValueMode(value, mode, targetField, literalType));
             }
           }}
         />
@@ -124,6 +141,7 @@ export function DynamicValueEditor({
                 <TypedLiteralInput
                   dataSources={dataSources}
                   field={targetField}
+                  literalType={literalType}
                   placeholder={literalPlaceholder}
                   value={value.value}
                   onChange={next => onChange({ kind: "literal", value: next })}
@@ -133,11 +151,19 @@ export function DynamicValueEditor({
           : value.kind === "reference"
             ? (
                 <div css={inputGrowCss}>
-                  <ReferencePicker
-                    placeholder={referencePlaceholder}
-                    value={value.path}
-                    onChange={path => onChange({ kind: "reference", path })}
-                  />
+                  {renderReference
+                    ? renderReference({
+                        placeholder: referencePlaceholder,
+                        value: value.path,
+                        onChange: path => onChange({ kind: "reference", path })
+                      })
+                    : (
+                        <ReferencePicker
+                          placeholder={referencePlaceholder}
+                          value={value.path}
+                          onChange={path => onChange({ kind: "reference", path })}
+                        />
+                      )}
                 </div>
               )
             : (

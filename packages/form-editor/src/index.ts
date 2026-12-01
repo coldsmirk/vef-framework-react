@@ -29,6 +29,10 @@ export {
 } from "./editor/form-editor";
 export { type SchemaValidator } from "./editor/host-validation";
 export {
+  ContextDynamicValueEditor,
+  type ContextDynamicValueEditorProps
+} from "./editor/properties/context-dynamic-value-editor";
+export {
   CheckboxEntry,
   IconEntry,
   KeyEntry,
@@ -78,6 +82,11 @@ export {
   validateLinkageSchema,
   type LinkageValidationResult
 } from "./engine/linkage";
+export {
+  CONTEXT_REFERENCE_ROOTS,
+  isValidContextReferencePath,
+  type ContextReferenceRoot
+} from "./engine/linkage/scope";
 export { normalizeOptionMapping } from "./engine/option-mapping";
 export {
   findDuplicateOptionValues,

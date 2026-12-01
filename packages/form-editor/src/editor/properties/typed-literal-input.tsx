@@ -62,13 +62,30 @@ function resolveStaticFieldOptions(
   return undefined;
 }
 
+export type PrimitiveLiteralType = "string" | "number" | "boolean";
+
+/**
+ * Initial empty literal value matched to a primitive parameter type when no
+ * target `FormField` is present (for example, API catalog parameter defaults).
+ */
+export function defaultLiteralValueForType(literalType: PrimitiveLiteralType | undefined): unknown {
+  if (literalType === "boolean") {
+    return false;
+  }
+
+  return "";
+}
+
 /**
  * Initial empty literal value matched to a target field's native shape when
  * seeding a brand-new assignment for that field.
  */
-export function defaultLiteralValueForField(field: FormField | undefined): unknown {
+export function defaultLiteralValueForField(
+  field: FormField | undefined,
+  literalType?: PrimitiveLiteralType
+): unknown {
   if (field === undefined) {
-    return "";
+    return defaultLiteralValueForType(literalType);
   }
 
   if (field.type === "switch") {
@@ -120,6 +137,12 @@ function parseRangeLiteral(value: unknown, granularity: "year" | "quarter" | "mo
 
 export interface TypedLiteralInputProps {
   field?: FormField;
+  /**
+   * Primitive literal type used when no target `field` is provided (defaults to
+   * `"string"`). Allows standalone surfaces such as the form API catalog editor
+   * to produce typed number or boolean JSON literals.
+   */
+  literalType?: PrimitiveLiteralType;
   dataSources?: readonly FormDataSource[];
   placeholder?: string;
   value: unknown;
@@ -135,11 +158,39 @@ export interface TypedLiteralInputProps {
 export function TypedLiteralInput({
   dataSources,
   field,
+  literalType,
   onChange,
   placeholder = "写入的值",
   value
 }: TypedLiteralInputProps): ReactElement {
   if (field === undefined) {
+    if (literalType === "number") {
+      return (
+        <InputNumber
+          placeholder={placeholder}
+          style={fullWidth}
+          value={parseNumberLiteral(value)}
+          onChange={next => onChange(typeof next === "number" && Number.isFinite(next) ? next : "")}
+        />
+      );
+    }
+
+    if (literalType === "boolean") {
+      const checked = value === true || value === "true" || value === 1 || value === "1";
+
+      return (
+        <Segmented
+          css={segmentedCss}
+          value={checked ? "true" : "false"}
+          options={[
+            { value: "true", label: "是" },
+            { value: "false", label: "否" }
+          ]}
+          onChange={next => onChange(next === "true")}
+        />
+      );
+    }
+
     return (
       <Input
         placeholder={placeholder}

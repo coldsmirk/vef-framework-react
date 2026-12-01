@@ -20,8 +20,45 @@ const CONTEXT_SLOTS = {
 
 export type ContextScopeRoot = keyof typeof CONTEXT_SLOTS;
 
+/**
+ * Form-independent runtime context roots permitted in catalog-level parameter
+ * defaults (mirroring Go `internal/formapi` validation). Excludes `$vars`,
+ * `$form`, and `$steps`, which only exist inside a specific form or rule.
+ */
+export const CONTEXT_REFERENCE_ROOTS = ["$user", "$applicant", "$globals", "$node"] as const;
+
+export type ContextReferenceRoot = (typeof CONTEXT_REFERENCE_ROOTS)[number];
+
 function isContextScopeRoot(value: string): value is ContextScopeRoot {
   return Object.hasOwn(CONTEXT_SLOTS, value);
+}
+
+/**
+ * Reports whether `value` is one of the four form-independent context roots
+ * (`$user`, `$applicant`, `$globals`, `$node`).
+ */
+export function isContextReferenceRoot(value: string): value is ContextReferenceRoot {
+  return (CONTEXT_REFERENCE_ROOTS as readonly string[]).includes(value);
+}
+
+/**
+ * Reports whether `path` is a valid form-independent context reference path:
+ * one of `$user`, `$applicant`, `$globals`, or `$node` followed by at least
+ * one non-empty, whitespace-free dot segment (e.g. `$applicant.departmentId`).
+ */
+export function isValidContextReferencePath(path: string): boolean {
+  if (path.length === 0) {
+    return false;
+  }
+
+  const source = parseLeafSource(path);
+
+  return (
+    source.kind === "context"
+    && isContextReferenceRoot(source.root)
+    && source.path.length > 0
+    && source.path.every(segment => segment.length > 0 && segment.trim() === segment)
+  );
 }
 
 /**
