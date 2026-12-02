@@ -128,8 +128,8 @@ const CODES_LIB: CompletionEntry = {
     {
       label: "entries",
       type: "function",
-      detail: "(codeSet)",
-      info: "返回码表的原始映射条目数组（canonical / external / canonicalAliases / externalAliases）"
+      detail: "(codeSet, direction)",
+      info: "返回该方向码表的原始映射条目数组（canonical / external / canonicalAliases / externalAliases）；direction 必填，'toExternal' 或 'toCanonical'"
     }
   ]
 };
