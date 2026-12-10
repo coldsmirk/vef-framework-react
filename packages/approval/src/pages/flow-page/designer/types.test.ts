@@ -1,6 +1,15 @@
 import type { BusinessBindingConfig } from "../../../types";
 
-import { createEmptyDraft, initiatorsForSubmit, isBindingValid, missingTitleField } from "./types";
+import {
+  createEmptyDraft,
+  formTableNameForSubmit,
+  formTableNameIssue,
+  hasFormTables,
+  initiatorsForSubmit,
+  isBindingValid,
+  missingTitleField,
+  suggestFormTableName
+} from "./types";
 import { voidPolicyIssue } from "./void-policy";
 
 function validBinding(): BusinessBindingConfig {
@@ -137,5 +146,102 @@ describe("initiatorsForSubmit", () => {
   // turned on are still in the draft and must not reach the backend.
   it("drops every rule when the flow is open to everyone", () => {
     expect(initiatorsForSubmit(draftWithRules(true, [["u1"], ["u2"]]))).toEqual([]);
+  });
+});
+
+describe("suggestFormTableName", () => {
+  it("lowercases the code and joins its words with single underscores", () => {
+    expect(suggestFormTableName("Leave-Request v2")).toBe("leave_request_v2");
+  });
+
+  it("drops leading digits and underscores", () => {
+    expect(suggestFormTableName("2024_expense")).toBe("expense");
+  });
+
+  it("cuts to the length limit without a trailing underscore", () => {
+    expect(suggestFormTableName("purchase_requisition_form_x")).toBe("purchase_requisition_for");
+    expect(suggestFormTableName("purchase_requisition_ab_cd")).toBe("purchase_requisition_ab");
+  });
+
+  it("answers empty for a code without a usable character", () => {
+    expect(suggestFormTableName("请假")).toBe("");
+  });
+});
+
+describe("formTableNameIssue", () => {
+  it("accepts lowercase words joined by single underscores", () => {
+    expect(formTableNameIssue("leave_request")).toBeUndefined();
+  });
+
+  it("requires a name", () => {
+    expect(formTableNameIssue("")).toBe("独立表存储需要填写存储表名");
+  });
+
+  it("rejects a name over the length limit", () => {
+    expect(formTableNameIssue("a".repeat(25))).toBe("存储表名不能超过 24 个字符");
+  });
+
+  it("rejects names the backend refuses", () => {
+    for (const name of ["Leave", "1leave", "leave__request", "leave_", "_leave", "leave-request"]) {
+      expect(formTableNameIssue(name)).toBe("存储表名只能使用小写字母、数字和单个下划线，并以字母开头、不以下划线结尾");
+    }
+  });
+});
+
+function tableDraft(patch: Partial<ReturnType<typeof createEmptyDraft>>) {
+  return { ...createEmptyDraft("t1"), ...patch };
+}
+
+describe("formTableNameForSubmit", () => {
+  it("saves the trimmed name under table storage", () => {
+    expect(formTableNameForSubmit(tableDraft({ storageMode: "table", formTableName: " leave " }))).toBe("leave");
+  });
+
+  it("saves no name for a JSON flow without tables, so an abandoned name is not kept", () => {
+    expect(formTableNameForSubmit(tableDraft({ storageMode: "json", formTableName: "leave" }))).toBe("");
+  });
+
+  it("saves no name for a business flow, which always stores JSON", () => {
+    const draft = tableDraft({ storageMode: "table", formTableName: "leave" });
+
+    draft.basic.businessKind = "order";
+
+    expect(formTableNameForSubmit(draft)).toBe("");
+  });
+
+  it("restates the existing tables' name whatever the mode and the input", () => {
+    const formStorage = {
+      flowId: "f1",
+      tableName: "leave",
+      versionId: "v1",
+      isStale: false
+    };
+
+    expect(formTableNameForSubmit(tableDraft({
+      storageMode: "json",
+      formTableName: "",
+      formStorage
+    }))).toBe("leave");
+    expect(formTableNameForSubmit(tableDraft({
+      storageMode: "table",
+      formTableName: "other",
+      formStorage
+    }))).toBe("leave");
+  });
+
+  it("treats a named flow without tables as free to rename", () => {
+    const formStorage = {
+      flowId: "f1",
+      tableName: "leave",
+      isStale: false
+    };
+    const draft = tableDraft({
+      storageMode: "table",
+      formTableName: "leave_v2",
+      formStorage
+    });
+
+    expect(hasFormTables(draft)).toBe(false);
+    expect(formTableNameForSubmit(draft)).toBe("leave_v2");
   });
 });

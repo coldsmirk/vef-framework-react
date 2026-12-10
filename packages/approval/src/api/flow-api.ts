@@ -11,8 +11,12 @@ import type {
   FlowSearch,
   FlowVersion,
   FlowVersionSummary,
+  FormMigrationPreview,
+  FormTableReport,
   KindOptions,
+  PreviewFormMigrationParams,
   PublishVersionParams,
+  RebuildFormTableParams,
   ToggleFlowActiveParams,
   UpdateFlowParams
 } from "../types";
@@ -23,6 +27,13 @@ import { useMemo } from "react";
 import { toApprovalPagedParams } from "./query";
 
 const RESOURCE = "approval/flow";
+
+/**
+ * The time the backend allows the operations that convert every instance of
+ * a flow into its storage tables (`formTableTimeout`): publishing, rebuilding
+ * and previewing a migration.
+ */
+const FORM_TABLE_TIMEOUT_MS = 10 * 60_000;
 
 export async function fetchFlows(post: HttpClient["post"], params: PaginatedQueryParams<FlowSearch>) {
   const result = await post<PaginationResult<Flow>>(API_PATH, { data: createApiRequest(RESOURCE, "find_flows", toApprovalPagedParams(params)) });
@@ -41,6 +52,18 @@ export interface FlowApi {
   update: MutationFunction<Flow, UpdateFlowParams>;
   deploy: MutationFunction<FlowVersion, DeployFlowParams>;
   publishVersion: MutationFunction<unknown, PublishVersionParams>;
+  /**
+   * What deploying a table-storage design would do to the flow's tables:
+   * the changes against the published version and the existing values the
+   * rules fail to convert. Writes nothing; a mutation because the designer
+   * runs it on demand while saving.
+   */
+  previewFormMigration: MutationFunction<FormMigrationPreview, PreviewFormMigrationParams>;
+  /**
+   * Drops the flow's projection tables and builds them again from every
+   * instance.
+   */
+  rebuildFormTable: MutationFunction<FormTableReport, RebuildFormTableParams>;
   toggleActive: MutationFunction<unknown, ToggleFlowActiveParams>;
   getGraph: QueryFunction<FlowGraphBundle, { flowId: string; versionId?: string }>;
   findVersions: QueryFunction<FlowVersionSummary[], { flowId: string }>;
@@ -93,7 +116,29 @@ export function useFlowApi(): FlowApi {
         ),
         publishVersion: apiClient.createMutationFn<unknown, PublishVersionParams>(
           "approval_flow_publish_version",
-          ({ post }) => params => post(API_PATH, { data: createApiRequest(RESOURCE, "publish_version", params) })
+          ({ post }) => params => post(API_PATH, { data: createApiRequest(RESOURCE, "publish_version", params), timeout: FORM_TABLE_TIMEOUT_MS })
+        ),
+        previewFormMigration: apiClient.createMutationFn<FormMigrationPreview, PreviewFormMigrationParams>(
+          "approval_flow_preview_form_migration",
+          ({ post }) => async params => {
+            const result = await post<FormMigrationPreview>(API_PATH, {
+              data: createApiRequest(RESOURCE, "preview_form_migration", params),
+              timeout: FORM_TABLE_TIMEOUT_MS
+            });
+
+            return result.data;
+          }
+        ),
+        rebuildFormTable: apiClient.createMutationFn<FormTableReport, RebuildFormTableParams>(
+          "approval_flow_rebuild_form_table",
+          ({ post }) => async params => {
+            const result = await post<FormTableReport>(API_PATH, {
+              data: createApiRequest(RESOURCE, "rebuild_form_table", params),
+              timeout: FORM_TABLE_TIMEOUT_MS
+            });
+
+            return result.data;
+          }
         ),
         toggleActive: apiClient.createMutationFn<unknown, ToggleFlowActiveParams>(
           "approval_flow_toggle_active",

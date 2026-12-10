@@ -305,3 +305,186 @@ describe("business kind design", () => {
     expect(JSON.stringify(writes[1]?.params?.flowDefinition)).not.toContain("rollbackDataStrategy");
   });
 });
+
+const dueChange = {
+  key: "due",
+  change: "retyped",
+  before: { type: "text" },
+  after: { type: "date" },
+  isRuleRequired: true
+};
+
+/**
+ * A form flow whose published version stores its form in the flow's
+ * tables, answering previews with the given changes.
+ */
+function renderTableDesigner(changes: unknown[]) {
+  const requests: ApiRequest[] = [];
+  const apiClient = mockApprovalApi(req => {
+    requests.push(req);
+
+    switch (req.action) {
+      case "update":
+      case "deploy":
+      case "publish_version": { return { id: "f" }; }
+
+      case "find_versions": { return [{ id: "v", status: "published" }]; }
+
+      case "get_graph": { return {
+        version: {
+          storageMode: "table",
+          formSchema: {
+            version: 2,
+            id: "form",
+            presentations: {
+              pc: {
+                children: [
+                  {
+                    id: "due",
+                    key: "due",
+                    label: "截止日期",
+                    type: "textfield"
+                  }
+                ]
+              }
+            }
+          },
+          formFields: [
+            {
+              key: "due",
+              kind: "input",
+              label: "截止日期"
+            }
+          ],
+          flowSchema: {
+            nodes: [
+              { id: "start", kind: "start" },
+              {
+                id: "a",
+                kind: "approval",
+                data: {}
+              },
+              { id: "end", kind: "end" }
+            ],
+            edges: [
+              {
+                id: "e1",
+                source: "start",
+                target: "a"
+              },
+              {
+                id: "e2",
+                source: "a",
+                target: "end"
+              }
+            ]
+          }
+        },
+        formStorage: {
+          flowId: "f",
+          tableName: "meet",
+          versionId: "v",
+          isStale: false
+        }
+      }; }
+
+      case "preview_form_migration": { return {
+        baseVersionId: "v",
+        changes,
+        instanceCount: 3,
+        failures: []
+      }; }
+
+      case "list_kind_options": { return {
+        assignees: [],
+        ccs: [],
+        initiators: []
+      }; }
+
+      default: { return []; }
+    }
+  });
+  render(<FlowDesignerDrawer open flow={flow} tenantId="t" onClose={vi.fn()} />, { apiClient });
+
+  return {
+    actions: () => requests.map(req => req.action).filter(action => ["preview_form_migration", "update", "deploy", "publish_version"].includes(action)),
+    request: (action: string) => requests.filter(req => req.action === action)
+  };
+}
+
+async function goToSubmit(user: ReturnType<typeof userEvent.setup>) {
+  const nextLabel = await screen.findByText("下一步");
+  const next = nextLabel.closest("button")!;
+
+  await user.click(next);
+  expect(screen.getByLabelText("存储表名")).toBeDisabled();
+  expect(screen.getByLabelText("存储表名")).toHaveValue("meet");
+  await user.click(next);
+  await user.click(next);
+  await user.click(screen.getByText("部署并发布"));
+}
+
+describe("table storage design", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("restates the existing tables' name and deploys without a dialog when only fields are added", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+    const { actions, request } = renderTableDesigner([
+      {
+        key: "note",
+        change: "added",
+        after: { type: "text" },
+        isRuleRequired: false
+      }
+    ]);
+
+    await goToSubmit(user);
+
+    await waitFor(() => expect(actions()).toEqual(["preview_form_migration", "update", "deploy", "publish_version"]));
+    expect(screen.queryByText("迁移已有数据")).not.toBeInTheDocument();
+    expect(request("preview_form_migration")[0]?.params).toMatchObject({ flowId: "f" });
+    expect(request("update")[0]?.params).toMatchObject({ formTableName: "meet" });
+    expect(request("deploy")[0]?.params).toMatchObject({ storageMode: "table" });
+    expect(request("deploy")[0]?.params?.formMigration).toBeUndefined();
+  });
+
+  it("asks how a retyped field converts and deploys the confirmed rule after a dry run", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+    const { actions, request } = renderTableDesigner([dueChange]);
+
+    await goToSubmit(user);
+
+    expect(await screen.findByText("迁移已有数据")).toBeVisible();
+    expect(actions()).toEqual(["preview_form_migration"]);
+    expect(screen.getByText("还有 1 个字段需要选择转换方式")).toBeVisible();
+    const confirm = screen.getByText("确认并保存").closest("button")!;
+    expect(confirm).toBeDisabled();
+
+    await user.click(screen.getByLabelText("转换方式"));
+    await user.click(await screen.findByText("文本转日期"));
+    expect(screen.getByLabelText("日期格式")).toHaveValue("YYYY-MM-DD");
+    expect(screen.getByText("规则已修改，请先试运行")).toBeVisible();
+    expect(confirm).toBeDisabled();
+
+    await user.click(screen.getByText("试运行"));
+    await waitFor(() => expect(confirm).toBeEnabled());
+    const rule = { key: "due", expr: "value == nil || value == \"\" ? nil : date(string(value), \"2006-01-02\")" };
+    expect(request("preview_form_migration")[1]?.params).toMatchObject({ formMigration: { fields: [rule] } });
+
+    await user.click(confirm);
+    await waitFor(() => expect(actions()).toEqual(["preview_form_migration", "preview_form_migration", "update", "deploy", "publish_version"]));
+    expect(request("deploy")[0]?.params).toMatchObject({ formMigration: { fields: [rule] } });
+  });
+
+  it("writes nothing when the user backs out of the migration", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+    const { actions } = renderTableDesigner([dueChange]);
+
+    await goToSubmit(user);
+    await user.click(await screen.findByText(/^取\s*消$/));
+
+    await waitFor(() => expect(screen.queryByText("迁移已有数据")).not.toBeInTheDocument());
+    expect(actions()).toEqual(["preview_form_migration"]);
+    expect(screen.getByText("部署并发布").closest("button")).toBeEnabled();
+  });
+});

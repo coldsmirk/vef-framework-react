@@ -1,7 +1,8 @@
 import type { FlowDefinition } from "@vef-framework-react/approval-flow-editor";
 import type { FormSchema } from "@vef-framework-react/form-editor";
 
-import type { Flow, InitiatorParams } from "../../../types";
+import type { FieldMigration, Flow, FormMigrationPreview, InitiatorParams, StorageMode } from "../../../types";
+import type { MigrationRow } from "./form-migration";
 import type { FlowDraft, FlowDraftBasic } from "./types";
 
 import { validateFlowDefinition } from "@vef-framework-react/approval-flow-editor";
@@ -18,10 +19,33 @@ import { buildCategoryTreeOptions } from "../../category-page/form";
 import { BasicStep } from "./basic-step";
 import { FieldCatalog } from "./field-catalog";
 import { FlowStep } from "./flow-step";
+import { initialRows, needsMigrationDialog, suggestRenames, toFieldMigrations } from "./form-migration";
+import { FormMigrationDialog } from "./form-migration-dialog";
 import { FormStep } from "./form-step";
 import { ReviewStep } from "./review-step";
-import { createEmptyDraft, EMPTY_FLOW_DEFINITION, initiatorsForSubmit, isBindingValid, missingTitleField } from "./types";
+import {
+  createEmptyDraft,
+  EMPTY_FLOW_DEFINITION,
+  formTableNameForSubmit,
+  formTableNameIssue,
+  hasFormTables,
+  initiatorsForSubmit,
+  isBindingValid,
+  missingTitleField,
+  suggestFormTableName
+} from "./types";
 import { useSelectedVoidFlow, voidPolicyIssue } from "./void-policy";
+
+/**
+ * A pending migration question: the dialog's starting state, and the answer
+ * the submit chain waits on — the rules, or undefined when the user backs
+ * out.
+ */
+interface MigrationRequest {
+  rows: MigrationRow[];
+  preview: FormMigrationPreview;
+  resolve: (rules: FieldMigration[] | undefined) => void;
+}
 
 const STEP_ITEMS = [
   { title: "流程设置" },
@@ -64,6 +88,7 @@ function DesignerBody({
   const [versionDescription, setVersionDescription] = useState("");
   const [publishNow, setPublishNow] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [migration, setMigration] = useState<MigrationRequest | null>(null);
 
   // A flow's tenant never changes, and a flow — a shared one too — sits under
   // a category of its own tenant, so the picker offers exactly those.
@@ -90,6 +115,15 @@ function DesignerBody({
     queryFn: flowApi.getGraph,
     queryKey: [flowApi.getGraph.key, { flowId: flow?.id ?? "", versionId: latestVersionId ?? "" }],
     enabled: isEditing && latestVersionId !== undefined
+  });
+  // Table storage migrates data from the published version, whose design
+  // tells a renamed field from a replaced one. Usually the latest version, so
+  // the two queries share one fetch.
+  const publishedVersionId = versions?.find(version => version.status === "published")?.id;
+  const { data: publishedGraph } = useQuery({
+    queryFn: flowApi.getGraph,
+    queryKey: [flowApi.getGraph.key, { flowId: flow?.id ?? "", versionId: publishedVersionId ?? "" }],
+    enabled: isEditing && publishedVersionId !== undefined
   });
   const { data: initiatorRows } = useQuery({
     queryFn: flowApi.findInitiators,
@@ -159,21 +193,25 @@ function DesignerBody({
         return { kind: row.kind, ids: row.ids };
       }),
       storageMode: version?.storageMode ?? "json",
+      formTableName: graph?.formStorage?.tableName ?? "",
+      formStorage: graph?.formStorage,
       formSchema: version?.formSchema ?? null,
       flowDefinition: version?.flowSchema ?? EMPTY_FLOW_DEFINITION
     });
   }, [isEditing, draft, versions, graph, initiatorRows, flow]);
 
   // Every chain step invalidates the flow list, so the table behind the
-  // drawer refreshes on its own once the chain lands.
+  // drawer refreshes on its own once the chain lands; graphs carry the flow's
+  // storage tables, which a save may name and a publish may move.
   const chainMeta = {
     shouldShowSuccessFeedback: false,
-    invalidates: [[flowApi.findFlows.key] as const, [flowApi.findVersions.key] as const]
+    invalidates: [[flowApi.findFlows.key] as const, [flowApi.findVersions.key] as const, [flowApi.getGraph.key] as const]
   };
   const create = useMutation({ mutationFn: flowApi.create, meta: chainMeta });
   const update = useMutation({ mutationFn: flowApi.update, meta: chainMeta });
   const deploy = useMutation({ mutationFn: flowApi.deploy, meta: chainMeta });
   const publishVersion = useMutation({ mutationFn: flowApi.publishVersion, meta: chainMeta });
+  const previewMigration = useMutation({ mutationFn: flowApi.previewFormMigration, meta: { shouldShowSuccessFeedback: false } });
 
   // Client-side pre-checks of the server save gates, driving the step gates.
   const projection = useMemo(
@@ -254,6 +292,28 @@ function DesignerBody({
   const handleDefinitionChange = useCallback((flowDefinition: FlowDefinition) => {
     setDraft(prev => prev ? { ...prev, flowDefinition } : prev);
   }, []);
+  // Choosing table storage proposes a table name from the flow code; a name
+  // already typed is kept.
+  const handleStorageModeChange = useCallback((storageMode: StorageMode) => {
+    setDraft(prev => {
+      if (!prev) {
+        return prev;
+      }
+
+      const formTableName = storageMode === "table" && prev.formTableName.trim() === ""
+        ? suggestFormTableName(prev.basic.code)
+        : prev.formTableName;
+
+      return {
+        ...prev,
+        storageMode,
+        formTableName
+      };
+    });
+  }, []);
+  const handleFormTableNameChange = useCallback((formTableName: string) => {
+    setDraft(prev => prev ? { ...prev, formTableName } : prev);
+  }, []);
 
   if (draft === null) {
     return (
@@ -277,9 +337,13 @@ function DesignerBody({
     && (!basic.businessKind || (kind !== undefined && !missingField))
     && (!basic.businessBinding || Boolean(kind && isBindingValid(basic.businessBinding)))
     && (basic.isAllInitiationAllowed || initiatorsForSubmit(draft).length > 0);
+  // Existing tables keep their name, so only a name still to be saved is checked.
+  const tableNameIssue = !basic.businessKind && draft.storageMode === "table" && !hasFormTables(draft)
+    ? formTableNameIssue(draft.formTableName.trim())
+    : undefined;
   const stepValid = [
     basicValid,
-    Boolean(kind) || (!missingField && (formGate === null || formGate.valid)),
+    Boolean(kind) || (!missingField && !tableNameIssue && (formGate === null || formGate.valid)),
     flowErrors.length === 0,
     true
   ];
@@ -290,11 +354,63 @@ function DesignerBody({
   // them, so the step bodies keep their full height.
   const blockedReasons = [
     voidIssue ?? windowIssue ?? (basic.businessKind && missingField ? `单据标题引用的字段「${missingField}」不在业务字段目录中` : "请先完善流程设置中的必填项"),
-    missingField ? `单据标题引用的字段「${missingField}」不在表单中` : `表单存在 ${formErrorCount} 个错误，可在编辑器底部的问题提示中查看并定位`,
+    missingField ? `单据标题引用的字段「${missingField}」不在表单中` : tableNameIssue ?? `表单存在 ${formErrorCount} 个错误，可在编辑器底部的问题提示中查看并定位`,
     `流程存在 ${flowErrors.length} 个问题，可在画布工具栏的问题提示中查看并定位`,
     undefined
   ];
   const blockedReason = currentStepValid ? undefined : blockedReasons[step];
+
+  /**
+   * Settles how existing data moves into the design being saved, before
+   * anything is written: renames the designer can tell (a field keeps its
+   * node id when its key is edited) are proposed, and any change beyond added
+   * fields goes to the user. Answers the rules to deploy with, or undefined
+   * when the user backs out.
+   */
+  async function settleMigration(flowId: string): Promise<FieldMigration[] | undefined> {
+    const formSchema = currentDraft.formSchema ?? undefined;
+    const baseSchema = publishedGraph?.version?.formSchema;
+
+    // The rows extended by the renames a preview newly suggests; undefined
+    // when it suggests none.
+    const withRenames = (rows: MigrationRow[], current: FormMigrationPreview): MigrationRow[] | undefined => {
+      const renames = Object.entries(suggestRenames(baseSchema, currentDraft.formSchema, current.changes))
+        .filter(([key]) => rows.every(row => row.key !== key));
+
+      return renames.length === 0 ? undefined : [...rows, ...initialRows(Object.fromEntries(renames))];
+    };
+
+    let rows: MigrationRow[] = [];
+    let preview = await previewMigration.mutateAsync({ flowId, formSchema });
+
+    // A detail table's columns are diffed only once the preview reads the
+    // table from its source, so pairing a renamed table may pair its columns
+    // on the next round. Every round adds rows, so the rounds end.
+    for (let next = withRenames(rows, preview); next !== undefined; next = withRenames(rows, preview)) {
+      const fields = toFieldMigrations(next, preview.changes);
+
+      rows = next;
+      preview = await previewMigration.mutateAsync({
+        flowId,
+        formSchema,
+        formMigration: { fields }
+      });
+    }
+
+    if (!needsMigrationDialog(preview)) {
+      return toFieldMigrations(rows, preview.changes);
+    }
+
+    const { promise, resolve } = Promise.withResolvers<FieldMigration[] | undefined>();
+
+    setMigration({
+      rows,
+      preview,
+      resolve
+    });
+
+    return promise;
+  }
 
   async function submit(): Promise<void> {
     setSubmitting(true);
@@ -306,6 +422,22 @@ function DesignerBody({
       // dropped only here, so toggling either switch never loses input.
       const { businessKind, businessBinding } = basic;
       const initiators = initiatorsForSubmit(currentDraft);
+      const formTableName = formTableNameForSubmit(currentDraft);
+      const storageMode = businessKind ? "json" : currentDraft.storageMode;
+
+      // A redesign under table storage moves the flow's existing data, so the
+      // user settles how before the chain writes anything.
+      let migrationRules: FieldMigration[] = [];
+
+      if (currentDraft.flowId !== undefined && storageMode === "table") {
+        const rules = await settleMigration(currentDraft.flowId);
+
+        if (rules === undefined) {
+          return;
+        }
+
+        migrationRules = rules;
+      }
 
       let flowId: string;
 
@@ -327,7 +459,8 @@ function DesignerBody({
           isAllInitiationAllowed: basic.isAllInitiationAllowed,
           instanceTitleTemplate: basic.instanceTitleTemplate,
           initiators,
-          initiationWindow: basic.initiationWindow ?? null
+          initiationWindow: basic.initiationWindow ?? null,
+          formTableName: formTableName || undefined
         });
         flowId = created.id;
       } else {
@@ -345,7 +478,8 @@ function DesignerBody({
           isAllInitiationAllowed: basic.isAllInitiationAllowed,
           instanceTitleTemplate: basic.instanceTitleTemplate,
           initiators,
-          initiationWindow: basic.initiationWindow ?? null
+          initiationWindow: basic.initiationWindow ?? null,
+          formTableName: formTableName || undefined
         });
         flowId = updated.id;
       }
@@ -353,9 +487,10 @@ function DesignerBody({
       const version = await deploy.mutateAsync({
         flowId,
         description: versionDescription.trim() || undefined,
-        storageMode: businessKind ? "json" : currentDraft.storageMode,
+        storageMode,
         flowDefinition: currentDraft.flowDefinition,
-        formSchema: businessKind ? undefined : currentDraft.formSchema ?? undefined
+        formSchema: businessKind ? undefined : currentDraft.formSchema ?? undefined,
+        formMigration: migrationRules.length > 0 ? { fields: migrationRules } : undefined
       });
 
       if (publishNow) {
@@ -392,11 +527,15 @@ function DesignerBody({
       : (
           <FormStep
             key="form"
+            formTableName={draft.formTableName}
+            hasTables={hasFormTables(draft)}
             initialSchema={draft.formSchema ?? undefined}
             registries={plugins.registries}
             storageMode={draft.storageMode}
+            tableNameIssue={tableNameIssue}
+            onFormTableNameChange={handleFormTableNameChange}
             onSchemaChange={handleSchemaChange}
-            onStorageModeChange={storageMode => setDraft(prev => prev ? { ...prev, storageMode } : prev)}
+            onStorageModeChange={handleStorageModeChange}
           />
         ),
     <FlowStep
@@ -481,6 +620,26 @@ function DesignerBody({
               )}
         </Flex>
       </Flex>
+
+      {migration && currentDraft.flowId !== undefined && (
+        <FormMigrationDialog
+          baseFields={publishedGraph?.version?.formFields}
+          draftFields={projection?.formFields}
+          flowId={currentDraft.flowId}
+          formSchema={currentDraft.formSchema}
+          initialPreview={migration.preview}
+          initialRows={migration.rows}
+          tableName={formTableNameForSubmit(currentDraft)}
+          onCancel={() => {
+            migration.resolve(undefined);
+            setMigration(null);
+          }}
+          onConfirm={rules => {
+            migration.resolve(rules);
+            setMigration(null);
+          }}
+        />
+      )}
     </Flex>
   );
 }

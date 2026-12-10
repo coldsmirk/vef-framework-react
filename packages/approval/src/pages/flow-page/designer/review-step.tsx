@@ -18,7 +18,7 @@ import {
 } from "@vef-framework-react/components";
 
 import { FieldCatalog } from "./field-catalog";
-import { initiatorsForSubmit } from "./types";
+import { formTableNameForSubmit, initiatorsForSubmit } from "./types";
 
 export interface ReviewStepProps {
   draft: FlowDraft;
@@ -103,7 +103,14 @@ export function ReviewStep({
             {
               key: "storage",
               label: "存储模式",
-              children: !basic.businessKind && draft.storageMode === "table" ? "独立表存储" : "JSON 存储"
+              children: !basic.businessKind && draft.storageMode === "table"
+                ? (
+                    <Flex align="center" gap="small">
+                      独立表存储
+                      <Text code>{`apv_form_${formTableNameForSubmit(draft)}`}</Text>
+                    </Flex>
+                  )
+                : "JSON 存储"
             }
           ]}
         />

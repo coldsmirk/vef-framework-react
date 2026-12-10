@@ -1,8 +1,18 @@
 import type { TableColumn } from "@vef-framework-react/components";
 
-import type { Flow, FlowVersionSummary } from "../../types";
+import type { Flow, FlowVersionSummary, FormStorage } from "../../types";
 
-import { Drawer, OperationButton, showSuccessMessage, Table, Text } from "@vef-framework-react/components";
+import {
+  Alert,
+  Drawer,
+  Flex,
+  OperationButton,
+  showSuccessMessage,
+  showWarningMessage,
+  Stack,
+  Table,
+  Text
+} from "@vef-framework-react/components";
 import { useMutation, useQuery } from "@vef-framework-react/core";
 
 import { useFlowApi } from "../../api";
@@ -41,11 +51,20 @@ export function FlowVersionsDrawer({
     enabled: open && flow !== null
   });
 
+  // The flow's storage tables ride on its graph; any version's graph carries
+  // them, so the newest one — which every flow with a version has — serves.
+  const latestVersionId = versions?.[0]?.id;
+  const { data: graph } = useQuery({
+    queryFn: api.getGraph,
+    queryKey: [api.getGraph.key, { flowId: flow?.id ?? "", versionId: latestVersionId ?? "" }],
+    enabled: open && flow !== null && latestVersionId !== undefined
+  });
+
   // Publishing also refreshes the flow list behind the drawer (its
-  // current-version column) through query invalidation.
+  // current-version column) and the storage tables it may have moved.
   const publishVersion = useMutation({
     mutationFn: api.publishVersion,
-    meta: { shouldShowSuccessFeedback: false, invalidates: [[api.findFlows.key] as const] }
+    meta: { shouldShowSuccessFeedback: false, invalidates: [[api.findFlows.key] as const, [api.getGraph.key] as const] }
   });
 
   const columns: Array<TableColumn<FlowVersionSummary>> = [
@@ -120,14 +139,100 @@ export function FlowVersionsDrawer({
       title={flow ? `版本历史 · ${flow.name}` : "版本历史"}
       onClose={onClose}
     >
-      <Table<FlowVersionSummary>
-        columns={columns}
-        dataSource={versions ?? []}
-        loading={isLoading}
-        pagination={false}
-        rowKey="id"
-        size="small"
-      />
+      <Stack gap={12}>
+        {graph?.formStorage && (
+          <FormStoragePanel
+            formStorage={graph.formStorage}
+            publishPermission={publishPermission}
+            versions={versions ?? []}
+          />
+        )}
+
+        <Table<FlowVersionSummary>
+          columns={columns}
+          dataSource={versions ?? []}
+          loading={isLoading}
+          pagination={false}
+          rowKey="id"
+          size="small"
+        />
+      </Stack>
     </Drawer>
+  );
+}
+
+interface FormStoragePanelProps {
+  formStorage: FormStorage;
+  versions: FlowVersionSummary[];
+  publishPermission: string;
+}
+
+/**
+ * The flow's storage tables: their name, the version whose structure they
+ * mirror, and a rebuild from every instance — the way out when a publish
+ * stopped before every instance was rewritten, or a conversion rule was
+ * fixed since.
+ */
+function FormStoragePanel({
+  formStorage,
+  versions,
+  publishPermission
+}: FormStoragePanelProps) {
+  const api = useFlowApi();
+  const rebuild = useMutation({
+    mutationFn: api.rebuildFormTable,
+    meta: { shouldShowSuccessFeedback: false, invalidates: [[api.getGraph.key] as const] }
+  });
+
+  const mirrored = versions.find(version => version.id === formStorage.versionId);
+  const hasTables = Boolean(formStorage.versionId);
+
+  return (
+    <Stack gap={8}>
+      <Flex align="center" gap="middle" justify="space-between" wrap="wrap">
+        <Flex align="center" gap="small" wrap="wrap">
+          <Text type="secondary">存储表</Text>
+          <Text code>{`apv_form_${formStorage.tableName}`}</Text>
+
+          <Text type="secondary">
+            {hasTables
+              ? `按 ${mirrored ? `v${mirrored.version}` : "已发布版本"} 的结构建出`
+              : "尚未建出，发布独立表存储的版本时建出"}
+          </Text>
+        </Flex>
+
+        {hasTables && (
+          <OperationButton
+            confirmable
+            confirmDescription="将删除存储表并按所有审批单的数据重新建出，期间报表查询会短暂无数据。确定重建？"
+            requiredPermissions={publishPermission}
+            onClick={async () => {
+              try {
+                const report = await rebuild.mutateAsync({ flowId: formStorage.flowId });
+                const message = `存储表已重建，写入 ${report.instanceCount} 条审批单`;
+
+                if (report.failures.length > 0) {
+                  showWarningMessage(`${message}；${report.failures.length} 个字段有无法转换的值，已写为空`);
+                } else {
+                  showSuccessMessage(message);
+                }
+              } catch {
+                /* surfaced by the http client */
+              }
+            }}
+          >
+            重建存储表
+          </OperationButton>
+        )}
+      </Flex>
+
+      {formStorage.isStale && (
+        <Alert
+          showIcon
+          title="存储表的结构已调整，但审批单数据尚未全部重新写入（上次发布中断）。再次发布未完成的版本，或重建存储表，即可补齐。"
+          type="warning"
+        />
+      )}
+    </Stack>
   );
 }

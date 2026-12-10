@@ -95,6 +95,145 @@ export interface FlowVersion extends FullAudited {
   publishedAt?: string | null;
   publishedBy?: string | null;
   businessBinding?: BusinessBindingConfig | null;
+  /**
+   * How a table-storage version's data derives from its base version's,
+   * captured at deploy; absent for JSON-storage versions.
+   */
+  formMigration?: FormMigration | null;
+}
+
+/**
+ * One conversion rule of a table-storage design, mirroring the Go
+ * `approval.FieldMigration`. `key` names a field of the new design, or
+ * `<tableField>.<column>` for a detail-table column.
+ */
+export interface FieldMigration {
+  key: string;
+  /**
+   * The field of the published version the value comes from; omitted means
+   * the same key. A detail-table rule names a detail table, a column rule a
+   * column of the source row.
+   */
+  from?: string;
+  /**
+   * An expression in the backend's expression language, reading `value` (the
+   * source value) and `row` (the source form data, or the source row of a
+   * detail column); omitted carries the value as it is.
+   */
+  expr?: string;
+  /**
+   * Written when the expression fails or its result does not fit the column;
+   * omitted writes NULL.
+   */
+  default?: unknown;
+}
+
+/**
+ * The conversion recorded on a table-storage version, mirroring the Go
+ * `approval.FormMigration`.
+ */
+export interface FormMigration {
+  /**
+   * The version that was published when this one was deployed.
+   */
+  baseVersionId?: string;
+  fields?: FieldMigration[];
+}
+
+/**
+ * A flow's table-storage state, mirroring the Go `approval.FormStorage`: its
+ * projection tables are `apv_form_<tableName>` and
+ * `apv_form_<tableName>__<field>` for each detail table.
+ */
+export interface FormStorage {
+  flowId: string;
+  tableName: string;
+  /**
+   * The version whose structure the tables mirror; null while no table
+   * exists. The name cannot change while it is set.
+   */
+  versionId?: string | null;
+  /**
+   * The tables have the structure of `versionId` but not every instance was
+   * projected into it yet — a publish or rebuild that stopped part way.
+   */
+  isStale: boolean;
+}
+
+/**
+ * A projection column's dialect-independent type.
+ */
+export interface ColumnShape {
+  type: "string" | "text" | "integer" | "decimal" | "boolean" | "date" | "datetime" | "json";
+  length?: number;
+  scale?: number;
+}
+
+/**
+ * One difference a table-storage design makes against the published version.
+ */
+export interface FormMigrationChange {
+  /**
+   * The field, or `<tableField>.<column>` for a detail-table column.
+   */
+  key: string;
+  change: "added" | "removed" | "renamed" | "retyped";
+  /**
+   * The source a renamed field reads.
+   */
+  from?: string;
+  /**
+   * The source column's shape, present when the shape moved.
+   */
+  before?: ColumnShape;
+  /**
+   * The target column's shape, present for every scalar field and column the
+   * design keeps or adds; a detail table has none.
+   */
+  after?: ColumnShape;
+  /**
+   * The column type changed incompatibly, so the design must say how the
+   * existing values convert (a rule with an expression).
+   */
+  isRuleRequired: boolean;
+}
+
+/**
+ * Values of one field that did not fit their column, with a few samples.
+ */
+export interface ConversionFailure {
+  key: string;
+  count: number;
+  samples?: Array<{ instanceNo: string; value: unknown }>;
+}
+
+/**
+ * What a reprojection wrote, answered by `rebuild_form_table`.
+ */
+export interface FormTableReport {
+  instanceCount: number;
+  failures: ConversionFailure[];
+}
+
+/**
+ * The answer of `approval/flow.preview_form_migration`: the changes against
+ * the published version and the existing values the rules fail to convert.
+ */
+export interface FormMigrationPreview extends FormTableReport {
+  /**
+   * The published version compared against; absent when none is published.
+   */
+  baseVersionId?: string;
+  changes: FormMigrationChange[];
+}
+
+/**
+ * Parameters for `approval/flow.preview_form_migration`.
+ */
+export interface PreviewFormMigrationParams {
+  flowId: string;
+  formSchema?: FormSchema;
+  formMigration?: { fields: FieldMigration[] };
 }
 
 /**
@@ -179,11 +318,18 @@ export interface CreateFlowParams {
   initiationWindow?: WindowRule | null;
   voidPolicy?: VoidPolicy;
   voidFlowCode?: string | null;
+  /**
+   * The name the flow's projection tables derive from under table storage:
+   * lowercase words joined by single underscores, at most 24 characters,
+   * unique across flows.
+   */
+  formTableName?: string;
 }
 
 /**
  * Parameters for `approval/flow.update`. Omitted `labels` clears the stored
- * set (full replace semantics).
+ * set (full replace semantics), and so does an omitted `formTableName`, which
+ * is refused once the flow's tables exist: restate it unchanged.
  */
 export interface UpdateFlowParams {
   businessKind?: string;
@@ -200,6 +346,7 @@ export interface UpdateFlowParams {
   initiationWindow?: WindowRule | null;
   voidPolicy?: VoidPolicy;
   voidFlowCode?: string | null;
+  formTableName?: string;
 }
 
 /**
@@ -213,6 +360,18 @@ export interface DeployFlowParams {
   storageMode?: StorageMode;
   flowDefinition: FlowDefinition;
   formSchema?: FormSchema;
+  /**
+   * How existing data converts into a table-storage design; required for
+   * every incompatible column change the preview reports.
+   */
+  formMigration?: { fields: FieldMigration[] };
+}
+
+/**
+ * Parameters for `approval/flow.rebuild_form_table`.
+ */
+export interface RebuildFormTableParams {
+  flowId: string;
 }
 
 /**
@@ -263,4 +422,8 @@ export interface FlowSearch {
 export interface FlowGraphBundle {
   flow: Flow | null;
   version: FlowVersion | null;
+  /**
+   * The flow's table-storage state; absent while it has no table name.
+   */
+  formStorage?: FormStorage;
 }
