@@ -900,6 +900,26 @@ describe("http/HttpClient", () => {
         expect.objectContaining({ headers: { "X-Trace": "t1" } })
       );
     });
+
+    it("applies a per-request timeout in place of the client default", async () => {
+      const timeouts: unknown[] = [];
+
+      mocks.adapter = config => {
+        timeouts.push(config.timeout);
+        return Promise.resolve(makeResponse({
+          code: 0,
+          message: "ok",
+          data: null
+        }, config));
+      };
+
+      const client = new HttpClient({ baseUrl: "http://test", timeout: 5000 });
+
+      await client.post("/long", { data: {}, timeout: 600_000 });
+      await client.post("/short", { data: {} });
+
+      expect(timeouts).toEqual([600_000, 5000]);
+    });
   });
 
   describe("body encoding", () => {

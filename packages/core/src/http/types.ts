@@ -167,4 +167,9 @@ export interface RequestOptions {
    * The caller displays this request's failure inline. Authentication handling still runs.
    */
   skipErrorMessage?: boolean;
+  /**
+   * This request's timeout in milliseconds, in place of the client's: for an
+   * operation the server is allowed to run longer than an ordinary request.
+   */
+  timeout?: number;
 }
