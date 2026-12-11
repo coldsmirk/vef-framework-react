@@ -1,6 +1,6 @@
 import type { TableColumn } from "@vef-framework-react/components";
 
-import type { Flow, FlowVersionSummary, FormStorage } from "../../types";
+import type { Flow, FlowVersionSummary } from "../../types";
 
 import {
   Alert,
@@ -49,15 +49,6 @@ export function FlowVersionsDrawer({
     queryFn: api.findVersions,
     queryKey: [api.findVersions.key, { flowId: flow?.id ?? "" }],
     enabled: open && flow !== null
-  });
-
-  // The flow's storage tables ride on its graph; any version's graph carries
-  // them, so the newest one — which every flow with a version has — serves.
-  const latestVersionId = versions?.[0]?.id;
-  const { data: graph } = useQuery({
-    queryFn: api.getGraph,
-    queryKey: [api.getGraph.key, { flowId: flow?.id ?? "", versionId: latestVersionId ?? "" }],
-    enabled: open && flow !== null && latestVersionId !== undefined
   });
 
   // Publishing also refreshes the flow list behind the drawer (its
@@ -140,13 +131,7 @@ export function FlowVersionsDrawer({
       onClose={onClose}
     >
       <Stack gap={12}>
-        {graph?.formStorage && (
-          <FormStoragePanel
-            formStorage={graph.formStorage}
-            publishPermission={publishPermission}
-            versions={versions ?? []}
-          />
-        )}
+        {open && flow && <FormStoragePanel flowId={flow.id} publishPermission={publishPermission} />}
 
         <Table<FlowVersionSummary>
           columns={columns}
@@ -161,31 +146,58 @@ export function FlowVersionsDrawer({
   );
 }
 
-interface FormStoragePanelProps {
-  formStorage: FormStorage;
-  versions: FlowVersionSummary[];
+export interface FormStoragePanelProps {
+  flowId: string;
+  /**
+   * Permission code gating the rebuild, the same as publishing's.
+   */
   publishPermission: string;
 }
 
 /**
- * The flow's storage tables: their name, the version whose structure they
+ * A flow's storage tables: their name, the version whose structure they
  * mirror, and a rebuild from every instance — the way out when a publish
- * stopped before every instance was rewritten, or a conversion rule was
- * fixed since.
+ * stopped before every instance was rewritten, a conversion rule was fixed
+ * since, or a table-storage version was published before the flow named its
+ * tables. Renders nothing for a flow that neither names tables nor publishes
+ * a table-storage version.
  */
-function FormStoragePanel({
-  formStorage,
-  versions,
-  publishPermission
-}: FormStoragePanelProps) {
+export function FormStoragePanel({ flowId, publishPermission }: FormStoragePanelProps) {
   const api = useFlowApi();
+  const { data: versions } = useQuery({
+    queryFn: api.findVersions,
+    queryKey: [api.findVersions.key, { flowId }]
+  });
+  // The flow's storage tables ride on its graph; any version's graph carries
+  // them, so the newest one — which every flow with a version has — serves.
+  const latestVersionId = versions?.[0]?.id;
+  const { data: graph } = useQuery({
+    queryFn: api.getGraph,
+    queryKey: [api.getGraph.key, { flowId, versionId: latestVersionId ?? "" }],
+    enabled: latestVersionId !== undefined
+  });
   const rebuild = useMutation({
     mutationFn: api.rebuildFormTable,
     meta: { shouldShowSuccessFeedback: false, invalidates: [[api.getGraph.key] as const] }
   });
 
-  const mirrored = versions.find(version => version.id === formStorage.versionId);
-  const hasTables = Boolean(formStorage.versionId);
+  const formStorage = graph?.formStorage;
+  const published = versions?.find(version => version.status === "published");
+  const publishesTable = published?.storageMode === "table";
+
+  if (!formStorage) {
+    return publishesTable
+      ? (
+          <Alert
+            showIcon
+            title={`当前发布的 v${published.version} 使用独立表存储，但流程尚未填写存储表名，存储表没有建出。重新设计流程，在表单设计中填写存储表名后发布，即可建出。`}
+            type="warning"
+          />
+        )
+      : null;
+  }
+
+  const mirrored = versions?.find(version => version.id === formStorage.versionId);
 
   return (
     <Stack gap={8}>
@@ -195,20 +207,18 @@ function FormStoragePanel({
           <Text code>{`apv_form_${formStorage.tableName}`}</Text>
 
           <Text type="secondary">
-            {hasTables
-              ? `按 ${mirrored ? `v${mirrored.version}` : "已发布版本"} 的结构建出`
-              : "尚未建出，发布独立表存储的版本时建出"}
+            {formStorageState(formStorage.versionId, mirrored, published)}
           </Text>
         </Flex>
 
-        {hasTables && (
+        {publishesTable && (
           <OperationButton
             confirmable
-            confirmDescription="将删除存储表并按所有审批单的数据重新建出，期间报表查询会短暂无数据。确定重建？"
+            confirmDescription="将按当前发布版本的结构重新建出存储表，并写入所有审批单的数据，期间报表查询会短暂无数据。确定重建？"
             requiredPermissions={publishPermission}
             onClick={async () => {
               try {
-                const report = await rebuild.mutateAsync({ flowId: formStorage.flowId });
+                const report = await rebuild.mutateAsync({ flowId });
                 const message = `存储表已重建，写入 ${report.instanceCount} 条审批单`;
 
                 if (report.failures.length > 0) {
@@ -235,4 +245,22 @@ function FormStoragePanel({
       )}
     </Stack>
   );
+}
+
+/**
+ * What the storage tables stand for: the version they mirror, or why there
+ * are none yet.
+ */
+function formStorageState(
+  versionId: string | null | undefined,
+  mirrored: FlowVersionSummary | undefined,
+  published: FlowVersionSummary | undefined
+): string {
+  if (versionId) {
+    return `按 ${mirrored ? `v${mirrored.version}` : "已发布版本"} 的结构建出`;
+  }
+
+  return published?.storageMode === "table"
+    ? `尚未建出，可按当前发布的 v${published.version} 重建`
+    : "尚未建出，发布独立表存储的版本时建出";
 }

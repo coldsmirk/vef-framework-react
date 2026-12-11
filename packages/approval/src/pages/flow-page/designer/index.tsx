@@ -1,8 +1,7 @@
 import type { FlowDefinition } from "@vef-framework-react/approval-flow-editor";
 import type { FormSchema } from "@vef-framework-react/form-editor";
 
-import type { FieldMigration, Flow, FormMigrationPreview, InitiatorParams, StorageMode } from "../../../types";
-import type { MigrationRow } from "./form-migration";
+import type { FieldMigration, Flow, InitiatorParams, StorageMode } from "../../../types";
 import type { FlowDraft, FlowDraftBasic } from "./types";
 
 import { validateFlowDefinition } from "@vef-framework-react/approval-flow-editor";
@@ -19,8 +18,6 @@ import { buildCategoryTreeOptions } from "../../category-page/form";
 import { BasicStep } from "./basic-step";
 import { FieldCatalog } from "./field-catalog";
 import { FlowStep } from "./flow-step";
-import { initialRows, needsMigrationDialog, suggestRenames, toFieldMigrations } from "./form-migration";
-import { FormMigrationDialog } from "./form-migration-dialog";
 import { FormStep } from "./form-step";
 import { ReviewStep } from "./review-step";
 import {
@@ -34,18 +31,8 @@ import {
   missingTitleField,
   suggestFormTableName
 } from "./types";
+import { useFormMigration } from "./use-form-migration";
 import { useSelectedVoidFlow, voidPolicyIssue } from "./void-policy";
-
-/**
- * A pending migration question: the dialog's starting state, and the answer
- * the submit chain waits on — the rules, or undefined when the user backs
- * out.
- */
-interface MigrationRequest {
-  rows: MigrationRow[];
-  preview: FormMigrationPreview;
-  resolve: (rules: FieldMigration[] | undefined) => void;
-}
 
 const STEP_ITEMS = [
   { title: "流程设置" },
@@ -88,7 +75,7 @@ function DesignerBody({
   const [versionDescription, setVersionDescription] = useState("");
   const [publishNow, setPublishNow] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  const [migration, setMigration] = useState<MigrationRequest | null>(null);
+  const migration = useFormMigration();
 
   // A flow's tenant never changes, and a flow — a shared one too — sits under
   // a category of its own tenant, so the picker offers exactly those.
@@ -211,7 +198,6 @@ function DesignerBody({
   const update = useMutation({ mutationFn: flowApi.update, meta: chainMeta });
   const deploy = useMutation({ mutationFn: flowApi.deploy, meta: chainMeta });
   const publishVersion = useMutation({ mutationFn: flowApi.publishVersion, meta: chainMeta });
-  const previewMigration = useMutation({ mutationFn: flowApi.previewFormMigration, meta: { shouldShowSuccessFeedback: false } });
 
   // Client-side pre-checks of the server save gates, driving the step gates.
   const projection = useMemo(
@@ -360,58 +346,6 @@ function DesignerBody({
   ];
   const blockedReason = currentStepValid ? undefined : blockedReasons[step];
 
-  /**
-   * Settles how existing data moves into the design being saved, before
-   * anything is written: renames the designer can tell (a field keeps its
-   * node id when its key is edited) are proposed, and any change beyond added
-   * fields goes to the user. Answers the rules to deploy with, or undefined
-   * when the user backs out.
-   */
-  async function settleMigration(flowId: string): Promise<FieldMigration[] | undefined> {
-    const formSchema = currentDraft.formSchema ?? undefined;
-    const baseSchema = publishedGraph?.version?.formSchema;
-
-    // The rows extended by the renames a preview newly suggests; undefined
-    // when it suggests none.
-    const withRenames = (rows: MigrationRow[], current: FormMigrationPreview): MigrationRow[] | undefined => {
-      const renames = Object.entries(suggestRenames(baseSchema, currentDraft.formSchema, current.changes))
-        .filter(([key]) => rows.every(row => row.key !== key));
-
-      return renames.length === 0 ? undefined : [...rows, ...initialRows(Object.fromEntries(renames))];
-    };
-
-    let rows: MigrationRow[] = [];
-    let preview = await previewMigration.mutateAsync({ flowId, formSchema });
-
-    // A detail table's columns are diffed only once the preview reads the
-    // table from its source, so pairing a renamed table may pair its columns
-    // on the next round. Every round adds rows, so the rounds end.
-    for (let next = withRenames(rows, preview); next !== undefined; next = withRenames(rows, preview)) {
-      const fields = toFieldMigrations(next, preview.changes);
-
-      rows = next;
-      preview = await previewMigration.mutateAsync({
-        flowId,
-        formSchema,
-        formMigration: { fields }
-      });
-    }
-
-    if (!needsMigrationDialog(preview)) {
-      return toFieldMigrations(rows, preview.changes);
-    }
-
-    const { promise, resolve } = Promise.withResolvers<FieldMigration[] | undefined>();
-
-    setMigration({
-      rows,
-      preview,
-      resolve
-    });
-
-    return promise;
-  }
-
   async function submit(): Promise<void> {
     setSubmitting(true);
 
@@ -430,7 +364,14 @@ function DesignerBody({
       let migrationRules: FieldMigration[] = [];
 
       if (currentDraft.flowId !== undefined && storageMode === "table") {
-        const rules = await settleMigration(currentDraft.flowId);
+        const rules = await migration.settle({
+          flowId: currentDraft.flowId,
+          tableName: formTableName,
+          formSchema: currentDraft.formSchema,
+          baseSchema: publishedGraph?.version?.formSchema,
+          baseFields: publishedGraph?.version?.formFields,
+          draftFields: projection?.formFields
+        });
 
         if (rules === undefined) {
           return;
@@ -621,25 +562,7 @@ function DesignerBody({
         </Flex>
       </Flex>
 
-      {migration && currentDraft.flowId !== undefined && (
-        <FormMigrationDialog
-          baseFields={publishedGraph?.version?.formFields}
-          draftFields={projection?.formFields}
-          flowId={currentDraft.flowId}
-          formSchema={currentDraft.formSchema}
-          initialPreview={migration.preview}
-          initialRows={migration.rows}
-          tableName={formTableNameForSubmit(currentDraft)}
-          onCancel={() => {
-            migration.resolve(undefined);
-            setMigration(null);
-          }}
-          onConfirm={rules => {
-            migration.resolve(rules);
-            setMigration(null);
-          }}
-        />
-      )}
+      {migration.dialog}
     </Flex>
   );
 }

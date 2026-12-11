@@ -1,6 +1,6 @@
 import type { ApiRequest } from "@vef-framework-react/core";
 
-import type { Flow, FormStorage } from "../../types";
+import type { Flow, FlowVersionSummary, FormStorage, StorageMode } from "../../types";
 
 import userEvent from "@testing-library/user-event";
 
@@ -21,33 +21,35 @@ const flow: Flow = {
   currentVersion: 2
 };
 
-const versions = [
-  {
-    id: "v2",
-    flowId: "f",
-    version: 2,
-    status: "draft",
-    storageMode: "table",
-    createdAt: "2026-12-10 10:00:00",
-    createdBy: "u"
-  },
-  {
-    id: "v1",
-    flowId: "f",
-    version: 1,
-    status: "published",
-    storageMode: "table",
-    createdAt: "2026-12-01 10:00:00",
-    createdBy: "u"
-  }
-];
+function versions(publishedMode: StorageMode): FlowVersionSummary[] {
+  return [
+    {
+      id: "v2",
+      flowId: "f",
+      version: 2,
+      status: "draft",
+      storageMode: "table",
+      createdAt: "2026-12-10 10:00:00",
+      createdBy: "u"
+    },
+    {
+      id: "v1",
+      flowId: "f",
+      version: 1,
+      status: "published",
+      storageMode: publishedMode,
+      createdAt: "2026-12-01 10:00:00",
+      createdBy: "u"
+    }
+  ];
+}
 
-function renderDrawer(formStorage: FormStorage | undefined, permitted = true) {
+function renderDrawer(formStorage: FormStorage | undefined, publishedMode: StorageMode = "table") {
   const rebuilds: ApiRequest[] = [];
   const graphs: ApiRequest[] = [];
   const apiClient = mockApprovalApi(req => {
     switch (req.action) {
-      case "find_versions": { return versions; }
+      case "find_versions": { return versions(publishedMode); }
 
       case "get_graph": {
         graphs.push(req);
@@ -65,7 +67,7 @@ function renderDrawer(formStorage: FormStorage | undefined, permitted = true) {
 
   render(
     <FlowVersionsDrawer open flow={flow} publishPermission="approval.flow.publish" onClose={vi.fn()} />,
-    { apiClient, appContext: { hasPermission: () => permitted } }
+    { apiClient, appContext: { hasPermission: () => true } }
   );
 
   return { rebuilds, graphs };
@@ -107,19 +109,42 @@ describe("flow storage tables", () => {
     expect(await screen.findByText(/尚未全部重新写入（上次发布中断）/)).toBeVisible();
   });
 
-  it("offers no rebuild before the tables exist", async () => {
+  it("offers no rebuild before a table-storage version is published", async () => {
     renderDrawer({
       flowId: "f",
       tableName: "leave",
       isStale: false
-    });
+    }, "json");
 
     expect(await screen.findByText("尚未建出，发布独立表存储的版本时建出")).toBeVisible();
     expect(screen.queryByText("重建存储表")).not.toBeInTheDocument();
   });
 
-  it("shows nothing of storage for a flow without a table name", async () => {
-    const { graphs } = renderDrawer(undefined);
+  it("builds the missing tables of a published table-storage version", async () => {
+    const user = userEvent.setup();
+    const { rebuilds } = renderDrawer({
+      flowId: "f",
+      tableName: "leave",
+      isStale: false
+    });
+
+    expect(await screen.findByText("尚未建出，可按当前发布的 v1 重建")).toBeVisible();
+
+    await user.click(screen.getByText("重建存储表"));
+    await user.click(await screen.findByText(/^确\s*定$/));
+
+    await waitFor(() => expect(rebuilds).toHaveLength(1));
+  });
+
+  it("asks for a table name when a table-storage version was published without one", async () => {
+    renderDrawer(undefined);
+
+    expect(await screen.findByText(/当前发布的 v1 使用独立表存储，但流程尚未填写存储表名/)).toBeVisible();
+    expect(screen.queryByText("重建存储表")).not.toBeInTheDocument();
+  });
+
+  it("shows nothing of storage for a JSON flow without a table name", async () => {
+    const { graphs } = renderDrawer(undefined, "json");
 
     expect(await screen.findByText("v2")).toBeVisible();
     await waitFor(() => expect(graphs).toEqual([expect.objectContaining({ params: { flowId: "f", versionId: "v2" } })]));
