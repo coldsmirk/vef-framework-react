@@ -456,7 +456,7 @@ describe("projectFormSchema", () => {
       ["inline remote", { kind: "remote", request: { resource: "city", action: "list" } } as const, undefined],
       ["ref to a remote source", { kind: "ref", dataSourceId: "DS2" } as const, [remoteSource]],
       ["dangling ref", { kind: "ref", dataSourceId: "missing" } as const, undefined]
-    ])("omits options and warns for a %s", (_, dataSource, dataSources) => {
+    ])("omits options without an issue for a %s", (_, dataSource, dataSources) => {
       const result = projectFormSchema(schemaOf(
         [
           {
@@ -472,13 +472,7 @@ describe("projectFormSchema", () => {
 
       expect(result.valid).toBe(true);
       expect(result.fields[0]).not.toHaveProperty("options");
-      expect(result.issues).toEqual([
-        expect.objectContaining({
-          code: "options_not_static",
-          severity: "warning",
-          path: "city"
-        })
-      ]);
+      expect(result.issues).toEqual([]);
     });
 
     it("projects a code set source as the option source without warning", () => {
@@ -1839,9 +1833,7 @@ describe("projectFormSchema", () => {
         }
       ));
       expect(remoteDiff.valid).toBe(false);
-      // Shared remote warning is emitted once (PC), plus the options conflict error.
       expect(remoteDiff.issues).toEqual([
-        expect.objectContaining({ code: "options_not_static", path: "dept" }),
         expect.objectContaining({
           code: "cross_device_options_mismatch",
           severity: "error",
@@ -1888,7 +1880,7 @@ describe("projectFormSchema", () => {
         }
       ));
       expect(aligned.valid).toBe(true);
-      expect(aligned.issues).toEqual([expect.objectContaining({ code: "options_not_static", path: "team" })]);
+      expect(aligned.issues).toEqual([]);
 
       const pathMismatch = projectFormSchema(schemaOf(
         [
@@ -2617,15 +2609,15 @@ describe("projectFormSchema", () => {
       const result = projectFormSchema(schemaOf([
         {
           id: "F1",
-          type: "select",
-          key: "city",
-          label: "城市",
-          dataSource: { kind: "remote", request: { resource: "city", action: "list" } }
+          type: "number",
+          key: "amount",
+          label: "金额",
+          columnType: "decimal"
         }
       ]));
 
       expect(result.valid).toBe(true);
-      expect(result.issues).toHaveLength(1);
+      expect(result.issues).toEqual([expect.objectContaining({ severity: "warning" })]);
     });
   });
 });

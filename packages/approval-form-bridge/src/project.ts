@@ -47,7 +47,6 @@ import {
   issueDecimalScaleMissing,
   issueLinkageNotProjected,
   issueNestedSubform,
-  issueOptionsNotStatic,
   issuePatternUnsupported,
   issueTableColumnsEmpty,
   issueTableFixedRowsGroupKeyConflict,
@@ -273,7 +272,7 @@ export function projectFormSchema(schema: FormSchema): ProjectionResult {
         }
 
         // Project into an isolated issue sink so shared warnings
-        // (`options_not_static`, `linkage_not_projected`, `decimal_scale_missing`)
+        // (`linkage_not_projected`, `decimal_scale_missing`)
         // are not reported twice; errors still surface and structural errors
         // short-circuit contract comparison against an incomplete projection.
         const mobileIssues: ProjectionIssue[] = [];
@@ -359,7 +358,11 @@ function projectLeaf(
   warnOnLinkage(field, path, issues);
 
   const label = field.label ?? field.key;
-  const { options, optionSource } = resolveOptionSource(field, path, dataSources, issues);
+  const { options, optionSource } = resolveOptionSourceValue(
+    (field as { dataSource?: FieldOptionSource }).dataSource,
+    dataSources,
+    field
+  );
   const { isRequired, rule } = splitValidation(field);
   const columnType = resolveColumnType(field);
   const { precision } = field as { precision?: number };
@@ -749,51 +752,26 @@ function isValidStaticFixedRowItems(items: ApprovalFieldOption[] | undefined): i
 }
 
 /**
- * Collapse a selection field's option source into exactly one of two
- * projections: the enumerated `{ label, value }` options of a static source,
- * or the descriptor of a code set or remote one. A `ref` is dereferenced first,
- * so the result is always post-dereference and a consumer never chases a
- * `dataSourceId`.
+ * Collapse a {@link FieldOptionSource} into exactly one of two projections:
+ * the enumerated `{ label, value }` options of a static source, or the
+ * descriptor of a code set or remote one. Shared between leaf selection fields
+ * and fixed-row subform sources. Mirrors `resolveOptionSourceValue` in Go
+ * `internal/approval/formeditor/project.go`.
  *
- * A code set does not warn: the backend checks a submitted value against the
- * dictionary itself. A remote source still does: the backend validates a
- * submitted value against `options` alone, so it will accept anything for this
- * field either way — the descriptor tells a consumer how to DISPLAY a stored
- * value, it does not make the value checked. A remote source whose request the designer left unset is
- * emitted rather than dropped, so the Go deploy validation names it instead of
- * the projection silently degrading it to a source-less field. A dangling ref
- * and an unknown kind yield neither.
- */
-function resolveOptionSource(
-  field: KeyedField,
-  path: string,
-  dataSources: Map<string, FormDataSource>,
-  issues: ProjectionIssue[]
-): { options?: ApprovalFieldOption[]; optionSource?: ApprovalFieldOptionSource } {
-  const source = (field as { dataSource?: FieldOptionSource }).dataSource;
-
-  if (source === undefined) {
-    return {};
-  }
-
-  const result = resolveOptionSourceValue(source, dataSources, field);
-
-  if (result.options === undefined && result.optionSource?.kind !== "codeSet") {
-    issues.push(issueOptionsNotStatic(path));
-  }
-
-  return result;
-}
-
-/**
- * Pure dereference + projection of a {@link FieldOptionSource}, shared between
- * leaf selection fields and fixed-row subform sources. Mirrors
- * `resolveOptionSourceValue` in Go `internal/approval/formeditor/project.go`.
+ * A `ref` is dereferenced first, so the result is always post-dereference and
+ * a consumer never chases a `dataSourceId`. Enumerated static options always
+ * strip `disabled`, `description`, and `children` to plain `{ label, value }`
+ * pairs: flat selection fields and fixed-row subforms take top-level items
+ * only, while tree controls flatten in pre-order (filtering to leaves when
+ * `leafOnly` is true).
  *
- * Enumerated static options always strip `disabled`, `description`, and
- * `children` to plain `{ label, value }` pairs: flat selection fields and
- * fixed-row subforms take top-level items only, while tree controls flatten in
- * pre-order (filtering to leaves when `leafOnly` is true).
+ * A remote descriptor tells a consumer how to display a stored value; the
+ * backend never resolves it, so a submitted value is not checked against it,
+ * by design. A remote source whose request the designer left unset is emitted
+ * rather than dropped, so the Go deploy validation names it instead of the
+ * projection silently degrading it to a source-less field. A dangling ref and
+ * an unknown kind yield neither, and raise nothing here: form-editor's
+ * structural validation already reports both.
  */
 function resolveOptionSourceValue(
   source: FieldOptionSource | undefined,

@@ -93,6 +93,21 @@ describe("validateApprovalSchema", () => {
     const result = validateApprovalSchema(schemaOf([
       {
         id: "F1",
+        type: "number",
+        key: "amount",
+        label: "金额",
+        columnType: "decimal"
+      }
+    ]), createApprovalRegistries());
+
+    expect(result.valid).toBe(true);
+    expect(result.issues).toEqual([expect.objectContaining({ code: "decimal_scale_missing", severity: "warning" })]);
+  });
+
+  it("accepts a configured remote option source without issues", () => {
+    const result = validateApprovalSchema(schemaOf([
+      {
+        id: "F1",
         type: "select",
         key: "city",
         label: "城市",
@@ -101,7 +116,22 @@ describe("validateApprovalSchema", () => {
     ]), createApprovalRegistries());
 
     expect(result.valid).toBe(true);
-    expect(result.issues).toEqual([expect.objectContaining({ code: "options_not_static", severity: "warning" })]);
+    expect(result.issues).toEqual([]);
+  });
+
+  it("reports a dangling option-source ref once, through the structural pass", () => {
+    const result = validateApprovalSchema(schemaOf([
+      {
+        id: "F1",
+        type: "select",
+        key: "city",
+        label: "城市",
+        dataSource: { kind: "ref", dataSourceId: "missing" }
+      }
+    ]), createApprovalRegistries());
+
+    expect(result.valid).toBe(true);
+    expect(result.issues).toEqual([expect.objectContaining({ code: "data_source_ref_unknown", severity: "warning" })]);
   });
 });
 

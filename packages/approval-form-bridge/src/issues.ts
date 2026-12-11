@@ -23,7 +23,6 @@ export type ProjectionIssueCode
     | "table_fixed_rows_group_source_invalid"
     | "pattern_unsupported"
     | "decimal_scale_missing"
-    | "options_not_static"
     | "linkage_not_projected"
     | "cross_device_kind_mismatch"
     | "cross_device_options_mismatch"
@@ -207,15 +206,6 @@ export function issueDecimalScaleMissing(path: string): ProjectionIssue {
     code: "decimal_scale_missing",
     severity: "warning",
     message: `字段 "${path}" 的列类型为 decimal 但未配置小数位数(precision),独立表存储将按 0 位小数舍入`
-  };
-}
-
-export function issueOptionsNotStatic(path: string): ProjectionIssue {
-  return {
-    path,
-    code: "options_not_static",
-    severity: "warning",
-    message: `字段 "${path}" 的选项来源无法静态解析,投影结果不含选项(服务端将放行任意选项值)`
   };
 }
 
