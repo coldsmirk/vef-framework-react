@@ -1,6 +1,6 @@
 {
   "name": "@vef-framework-react/form-api",
-  "version": "2.37.1",
+  "version": "2.38.0",
   "private": false,
   "description": "Form API catalog management and designer catalog hook for VEF framework",
   "keywords": [
