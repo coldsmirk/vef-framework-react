@@ -141,7 +141,9 @@ function LicenseImport() {
     onSuccess: async () => {
       setContent("");
       showSuccessMessage("授权已导入");
-      await Promise.all([api.getLicenseStatus.key, api.getLicenseSummary.key].map(key => client.invalidateQueries({ queryKey: [key] })));
+      await Promise.all(
+        [api.getLicenseStatus.key, api.getLicenseSummary.key, api.findGrantedItems.key].map(key => client.invalidateQueries({ queryKey: [key] }))
+      );
     }
   });
 

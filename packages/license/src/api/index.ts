@@ -13,6 +13,12 @@ export async function getLicenseSummary(http: Readonly<HttpClient>): Promise<Lic
   return result.data;
 }
 
+export async function findGrantedItems(http: Readonly<HttpClient>): Promise<string[]> {
+  const result = await http.post<string[]>(API_PATH, { data: createApiRequest(RESOURCE, "find_granted") });
+
+  return result.data;
+}
+
 export async function getLicenseStatus(http: Readonly<HttpClient>): Promise<LicenseStatus> {
   const result = await http.post<LicenseStatus>(API_PATH, { data: createApiRequest(RESOURCE, "get_status") });
 
@@ -31,6 +37,7 @@ export function useLicenseApi() {
   return useMemo(() => {
     return {
       getLicenseSummary: client.createQueryFn<LicenseSummary>("license_get_summary", http => () => getLicenseSummary(http)),
+      findGrantedItems: client.createQueryFn<string[]>("license_find_granted", http => () => findGrantedItems(http)),
       getLicenseStatus: client.createQueryFn<LicenseStatus>("license_get_status", http => () => getLicenseStatus(http)),
       importLicense: client.createMutationFn<LicenseStatus, ImportLicenseParams>("license_import", http => params => importLicense(http, params))
     };
