@@ -19,14 +19,14 @@ VEF Framework is a React 19 application framework published to npm under `@vef-f
 ### Quality (CI gates)
 
 - `pnpm typecheck` — Typecheck all packages
-- `pnpm typecheck:<pkg>` — Typecheck one package (`core` / `components` / `hooks` / `shared` / `dev` / `starter` / `form-editor` / `form-api` / `approval` / `approval-flow-editor` / `calendar`)
+- `pnpm typecheck:<pkg>` — Typecheck one package (`core` / `components` / `hooks` / `shared` / `dev` / `starter` / `form-editor` / `form-api` / `approval` / `approval-flow-editor` / `calendar` / `license`)
 - `pnpm lint` — ESLint `--fix` across the repo
 - `eslint --fix <file>` — Lint a single file
 
 ### Build
 
 - `pnpm build` — Build all packages
-- `pnpm build:<pkg>` — Build one package (`core` / `components` / `hooks` / `shared` / `dev` / `starter` / `calendar` / `form-api`; plus `build:playground`)
+- `pnpm build:<pkg>` — Build one package (`core` / `components` / `hooks` / `shared` / `dev` / `starter` / `calendar` / `form-api` / `license`; plus `build:playground`)
 - `pnpm clean` — Clean all package build outputs
 - `pnpm clean:modules` — Drop all `node_modules` and `pnpm-lock.yaml`
 
@@ -77,6 +77,7 @@ Packages publish under `@vef-framework-react/*` as dual ESM/CJS with TypeScript 
 | **approval-flow-editor** | Visual approval flow editor on @xyflow/react v12 (ReactFlow) + elkjs auto-layout (excluded from test scope — visual canvas)                                                                                                 |
 | **approval-form-bridge** | Projection bridge from form-editor schemas to the Go approval form contract: `projectFormSchema` (one walk → backend `FormDefinition` + flow-editor `formFields`, conservation errors for unprojectable keyed fields), `createApprovalRegistries` (approval profile — no switch / button), `validateApprovalSchema` save gate, and its projection layer alone (`validateApprovalProjection`) for `FormEditor`'s `validate` |
 | **calendar**             | Work calendar year/month views and override management, reusable window-rule editing and summaries, and server-backed window previews and status indicators |
+| **license**              | Offline product licensing on the Go `sys/license` resource: `LicensePage` (status, grants, deployment code, import for `sys.license.import`), `LicenseNotice` layout banner (expiring / grace / unusable), `LicensedTo` for the sign-in page and footer, `useLicenseSummary()` over the public summary, typed API layer and permission tokens (`sys.license.query` / `sys.license.import`) |
 | **form-api**             | Form API catalog management (`FormApiCatalogPage`), typed `sys/form_api` API layer, permission tokens (`sys.form_api.query` / `sys.form_api.manage`), and `useFormApiCatalog()` returning `DataSourceApi[]` for form designers |
 | **approval**             | Ready-to-use approval engine pages on the Go approval module: runtime pages (initiate / task center / my instances with the action-complete instance detail), management pages (flow list + full-screen designer wizard absorbing form-editor + approval-flow-editor, categories, delegations, admin console), `ApprovalProvider` host plugins (org pickers, option / lookup API catalog and `FormServices`, form globals), typed API layer mirroring the Go DTOs, and the progress-annotated flow-graph viewer |
 | **dev**                  | Shared ESLint / Stylelint / Commitlint configs, Vite plugins, TypeScript configs                                                                                                                                            |
