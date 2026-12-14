@@ -21,6 +21,11 @@ export interface BaseLayoutProps extends PropsWithChildren {
    */
   headerClassName?: string;
   /**
+   * A full-width notice between the header and the tabs. It has no fixed
+   * height: it takes what its content renders, and the main content gives way.
+   */
+  banner?: ReactNode;
+  /**
    * The tabs of the layout.
    */
   tabs?: ReactNode;

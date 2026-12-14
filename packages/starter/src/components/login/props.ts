@@ -123,6 +123,11 @@ interface BaseLoginProps {
    */
   description?: string;
   /**
+   * Shown at the foot of the sign-in panel, above the copyright line: the
+   * organization the deployment is licensed to, a support line.
+   */
+  footer?: ReactNode;
+  /**
    * The public key for encrypting credentials (and sensitive challenge
    * responses via `LoginChallengeRendererProps.encrypt`).
    */

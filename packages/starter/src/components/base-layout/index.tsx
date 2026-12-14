@@ -8,6 +8,7 @@ import { useBaseLayout } from "./use-base-layout";
 export function BaseLayout(props: BaseLayoutProps): JSX.Element {
   const {
     isHeaderVisible,
+    isBannerVisible,
     isTabsVisible,
     isSidebarVisible,
     isFooterVisible,
@@ -17,6 +18,7 @@ export function BaseLayout(props: BaseLayoutProps): JSX.Element {
   const {
     header,
     headerClassName,
+    banner,
     tabs,
     tabsClassName,
     sidebar,
@@ -36,6 +38,12 @@ export function BaseLayout(props: BaseLayoutProps): JSX.Element {
     ? [styles.sidebar, styles.sidebarBelowHeader]
     : [styles.sidebar];
 
+  // The banner sits below the header in every menu layout, so it clears the
+  // sidebar whenever one is shown, as the tabs do.
+  const bannerStyles = isSidebarVisible
+    ? [styles.banner, styles.sidebarGap]
+    : [styles.banner];
+
   const tabsStyles = isSidebarVisible
     ? [styles.tabs, styles.sidebarGap]
     : [styles.tabs];
@@ -54,6 +62,12 @@ export function BaseLayout(props: BaseLayoutProps): JSX.Element {
         <header className={headerClassName} css={headerStyles}>
           {header}
         </header>
+      )}
+
+      {isBannerVisible && (
+        <section css={bannerStyles}>
+          {banner}
+        </section>
       )}
 
       {isTabsVisible && (

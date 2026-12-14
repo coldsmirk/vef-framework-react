@@ -63,6 +63,7 @@ export function Login({
   logo,
   title = DEFAULT_TITLE,
   description = DEFAULT_DESCRIPTION,
+  footer,
   publicKey,
   onLogin,
   onResolveChallenge,
@@ -203,7 +204,10 @@ export function Login({
               </>
             )}
 
-        <Copyright />
+        <div css={styles.footer}>
+          {footer}
+          <Copyright />
+        </div>
       </div>
     </Group>
   );

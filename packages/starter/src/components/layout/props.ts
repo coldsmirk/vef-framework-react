@@ -52,6 +52,13 @@ export interface LayoutProps extends PropsWithChildren {
    */
   headerActions?: ReactNode;
   /**
+   * A full-width notice between the header and the tabs, for a state every
+   * page shares, such as a license about to expire. It takes the height of
+   * what it renders and the page area below gives way, so a component that
+   * renders nothing leaves no gap.
+   */
+  banner?: ReactNode;
+  /**
    * Extra items appended to the user dropdown menu. They render before the
    * built-in items (e.g. logout), with an automatic divider in between.
    */

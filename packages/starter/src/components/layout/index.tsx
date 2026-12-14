@@ -15,6 +15,7 @@ export function Layout({
   title,
   logo,
   headerActions,
+  banner,
   userMenuItems,
   onUserMenuClick,
   onLogout,
@@ -103,6 +104,7 @@ export function Layout({
         {({ css }) => (
           <BaseLayout
             // footer={<Footer />}
+            banner={banner}
             isMainContentMaximum={isMainContentMaximum}
             sidebarClassName={css(styles.sidebar, isSidebarDark && styles.sidebarDark)}
             tabs={isTabsVisible ? <Tabs /> : undefined}

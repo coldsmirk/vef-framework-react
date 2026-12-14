@@ -406,12 +406,19 @@ export const date = css({
   opacity: 0.8
 });
 
-export const copyright = css({
+export const footer = css({
   position: "absolute",
   right: 0,
   bottom: globalCssVars.spacingLg,
   left: 0,
-  textAlign: "center",
+  display: "flex",
+  flexDirection: "column",
+  alignItems: "center",
+  gap: globalCssVars.spacingSm,
+  textAlign: "center"
+});
+
+export const copyright = css({
   fontSize: globalCssVars.fontSizeSm,
   letterSpacing: "0.01em",
   color: globalCssVars.colorTextTertiary,

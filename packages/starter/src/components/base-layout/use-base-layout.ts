@@ -7,6 +7,7 @@ import { useMemo } from "react";
 
 interface UseBaseLayoutResult {
   isHeaderVisible: boolean;
+  isBannerVisible: boolean;
   isTabsVisible: boolean;
   isSidebarVisible: boolean;
   isFooterVisible: boolean;
@@ -16,6 +17,7 @@ interface UseBaseLayoutResult {
 export function useBaseLayout({
   header,
   headerHeight = 56,
+  banner,
   tabs,
   tabsHeight = 44,
   footer,
@@ -27,6 +29,7 @@ export function useBaseLayout({
   isMainContentMaximum = false
 }: BaseLayoutProps): UseBaseLayoutResult {
   const isHeaderVisible = !isMainContentMaximum && !isNullish(header);
+  const isBannerVisible = !isNullish(banner);
   const isTabsVisible = !isNullish(tabs);
   const isSidebarVisible = !isMainContentMaximum && !isNullish(sidebar);
   const isFooterVisible = !isMainContentMaximum && !isNullish(footer);
@@ -43,6 +46,7 @@ export function useBaseLayout({
 
   return {
     isHeaderVisible,
+    isBannerVisible,
     isTabsVisible,
     isSidebarVisible,
     isFooterVisible,

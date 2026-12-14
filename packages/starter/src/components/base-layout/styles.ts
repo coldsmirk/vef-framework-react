@@ -21,6 +21,10 @@ export const header = css({
   contain: "style size"
 }, paddingMotion);
 
+export const banner = css({
+  flex: "none"
+}, paddingMotion);
+
 export const tabs = css({
   flex: "none",
   height: "var(--vef-layout-tabs-height)",
