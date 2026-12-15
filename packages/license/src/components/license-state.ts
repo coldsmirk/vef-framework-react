@@ -15,18 +15,39 @@ export const LICENSE_STATE_LABELS: Readonly<Record<LicenseState, string>> = {
   expired: "已到期"
 };
 
-export const LICENSE_STATE_COLORS: Readonly<Record<LicenseState, string>> = {
-  missing: "default",
-  invalid: "error",
-  product_mismatch: "error",
-  deployment_mismatch: "error",
-  maintenance_expired: "error",
-  clock_rollback: "error",
+/**
+ * How a state reads at a glance: in force, worth attention before it lapses,
+ * lapsed but still working, stopped, or never licensed.
+ */
+export type LicenseTone = "success" | "attention" | "warning" | "danger" | "neutral";
+
+export const LICENSE_STATE_TONES: Readonly<Record<LicenseState, LicenseTone>> = {
+  missing: "neutral",
+  invalid: "danger",
+  product_mismatch: "danger",
+  deployment_mismatch: "danger",
+  maintenance_expired: "danger",
+  clock_rollback: "danger",
   active: "success",
-  expiring: "warning",
-  grace: "orange",
-  expired: "error"
+  expiring: "attention",
+  grace: "warning",
+  expired: "danger"
 };
+
+const TONE_TAG_COLORS: Readonly<Record<LicenseTone, string>> = {
+  success: "success",
+  attention: "gold",
+  warning: "warning",
+  danger: "error",
+  neutral: "default"
+};
+
+/**
+ * The antd tag color of each state, following its tone.
+ */
+export const LICENSE_STATE_COLORS = Object.freeze(Object.fromEntries(
+  Object.entries(LICENSE_STATE_TONES).map(([state, tone]) => [state, TONE_TAG_COLORS[tone]])
+)) as Readonly<Record<LicenseState, string>>;
 
 /**
  * Whether licensed features work in this state.
