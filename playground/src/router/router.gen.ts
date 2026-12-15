@@ -22,6 +22,7 @@ import { Route as LayoutIndexRouteRouteImport } from "./../pages/_layout/index/r
 import { Route as LayoutSysSerialNoRuleRouteRouteImport } from "./../pages/_layout/sys/serial-no-rule/route";
 import { Route as LayoutSysMonitorRouteRouteImport } from "./../pages/_layout/sys/monitor/route";
 import { Route as LayoutSysLoginLogRouteRouteImport } from "./../pages/_layout/sys/login-log/route";
+import { Route as LayoutSysLicenseRouteRouteImport } from "./../pages/_layout/sys/license/route";
 import { Route as LayoutSysIntegrationSystemRouteRouteImport } from "./../pages/_layout/sys/integration-system/route";
 import { Route as LayoutSysIntegrationRouteRouteRouteImport } from "./../pages/_layout/sys/integration-route/route";
 import { Route as LayoutSysIntegrationContractRouteRouteImport } from "./../pages/_layout/sys/integration-contract/route";
@@ -101,6 +102,11 @@ const LayoutSysMonitorRouteRoute = LayoutSysMonitorRouteRouteImport.update({
 const LayoutSysLoginLogRouteRoute = LayoutSysLoginLogRouteRouteImport.update({
   id: "/sys/login-log",
   path: "/sys/login-log",
+  getParentRoute: () => LayoutRouteRoute,
+} as any);
+const LayoutSysLicenseRouteRoute = LayoutSysLicenseRouteRouteImport.update({
+  id: "/sys/license",
+  path: "/sys/license",
   getParentRoute: () => LayoutRouteRoute,
 } as any);
 const LayoutSysIntegrationSystemRouteRoute =
@@ -343,6 +349,7 @@ export interface FileRoutesByFullPath {
   "/sys/integration-contract": typeof LayoutSysIntegrationContractRouteRoute;
   "/sys/integration-route": typeof LayoutSysIntegrationRouteRouteRoute;
   "/sys/integration-system": typeof LayoutSysIntegrationSystemRouteRoute;
+  "/sys/license": typeof LayoutSysLicenseRouteRoute;
   "/sys/login-log": typeof LayoutSysLoginLogRouteRoute;
   "/sys/monitor": typeof LayoutSysMonitorRouteRoute;
   "/sys/serial-no-rule": typeof LayoutSysSerialNoRuleRouteRoute;
@@ -388,6 +395,7 @@ export interface FileRoutesByTo {
   "/sys/integration-contract": typeof LayoutSysIntegrationContractRouteRoute;
   "/sys/integration-route": typeof LayoutSysIntegrationRouteRouteRoute;
   "/sys/integration-system": typeof LayoutSysIntegrationSystemRouteRoute;
+  "/sys/license": typeof LayoutSysLicenseRouteRoute;
   "/sys/login-log": typeof LayoutSysLoginLogRouteRoute;
   "/sys/monitor": typeof LayoutSysMonitorRouteRoute;
   "/sys/serial-no-rule": typeof LayoutSysSerialNoRuleRouteRoute;
@@ -435,6 +443,7 @@ export interface FileRoutesById {
   "/_layout/sys/integration-contract": typeof LayoutSysIntegrationContractRouteRoute;
   "/_layout/sys/integration-route": typeof LayoutSysIntegrationRouteRouteRoute;
   "/_layout/sys/integration-system": typeof LayoutSysIntegrationSystemRouteRoute;
+  "/_layout/sys/license": typeof LayoutSysLicenseRouteRoute;
   "/_layout/sys/login-log": typeof LayoutSysLoginLogRouteRoute;
   "/_layout/sys/monitor": typeof LayoutSysMonitorRouteRoute;
   "/_layout/sys/serial-no-rule": typeof LayoutSysSerialNoRuleRouteRoute;
@@ -482,6 +491,7 @@ export interface FileRouteTypes {
     | "/sys/integration-contract"
     | "/sys/integration-route"
     | "/sys/integration-system"
+    | "/sys/license"
     | "/sys/login-log"
     | "/sys/monitor"
     | "/sys/serial-no-rule";
@@ -527,6 +537,7 @@ export interface FileRouteTypes {
     | "/sys/integration-contract"
     | "/sys/integration-route"
     | "/sys/integration-system"
+    | "/sys/license"
     | "/sys/login-log"
     | "/sys/monitor"
     | "/sys/serial-no-rule";
@@ -573,6 +584,7 @@ export interface FileRouteTypes {
     | "/_layout/sys/integration-contract"
     | "/_layout/sys/integration-route"
     | "/_layout/sys/integration-system"
+    | "/_layout/sys/license"
     | "/_layout/sys/login-log"
     | "/_layout/sys/monitor"
     | "/_layout/sys/serial-no-rule";
@@ -648,6 +660,13 @@ declare module "@tanstack/react-router" {
       path: "/sys/login-log";
       fullPath: "/sys/login-log";
       preLoaderRoute: typeof LayoutSysLoginLogRouteRouteImport;
+      parentRoute: typeof LayoutRouteRoute;
+    };
+    "/_layout/sys/license": {
+      id: "/_layout/sys/license";
+      path: "/sys/license";
+      fullPath: "/sys/license";
+      preLoaderRoute: typeof LayoutSysLicenseRouteRouteImport;
       parentRoute: typeof LayoutRouteRoute;
     };
     "/_layout/sys/integration-system": {
@@ -955,6 +974,7 @@ interface LayoutRouteRouteChildren {
   LayoutSysIntegrationContractRouteRoute: typeof LayoutSysIntegrationContractRouteRoute;
   LayoutSysIntegrationRouteRouteRoute: typeof LayoutSysIntegrationRouteRouteRoute;
   LayoutSysIntegrationSystemRouteRoute: typeof LayoutSysIntegrationSystemRouteRoute;
+  LayoutSysLicenseRouteRoute: typeof LayoutSysLicenseRouteRoute;
   LayoutSysLoginLogRouteRoute: typeof LayoutSysLoginLogRouteRoute;
   LayoutSysMonitorRouteRoute: typeof LayoutSysMonitorRouteRoute;
   LayoutSysSerialNoRuleRouteRoute: typeof LayoutSysSerialNoRuleRouteRoute;
@@ -990,6 +1010,7 @@ const LayoutRouteRouteChildren: LayoutRouteRouteChildren = {
     LayoutSysIntegrationContractRouteRoute,
   LayoutSysIntegrationRouteRouteRoute: LayoutSysIntegrationRouteRouteRoute,
   LayoutSysIntegrationSystemRouteRoute: LayoutSysIntegrationSystemRouteRoute,
+  LayoutSysLicenseRouteRoute: LayoutSysLicenseRouteRoute,
   LayoutSysLoginLogRouteRoute: LayoutSysLoginLogRouteRoute,
   LayoutSysMonitorRouteRoute: LayoutSysMonitorRouteRoute,
   LayoutSysSerialNoRuleRouteRoute: LayoutSysSerialNoRuleRouteRoute,

@@ -18,6 +18,7 @@ import "./sys-audit-log";
 import "./sys-config";
 import "./sys-config-definition";
 import "./sys-form-api";
+import "./sys-license";
 import "./sys-login-log";
 import "./sys-menu";
 import "./sys-monitor";
