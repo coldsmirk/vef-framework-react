@@ -11,6 +11,7 @@ const FIELD_LABELS: Record<ApprovalFormField["kind"], string> = {
   daterange: "日期区间",
   select: "选项",
   upload: "附件",
+  boolean: "是 / 否",
   table: "明细表"
 };
 

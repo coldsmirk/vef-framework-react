@@ -1039,7 +1039,7 @@ describe("projectFormSchema", () => {
       ]);
     });
 
-    it("reports an unmappable template column under the table path", () => {
+    it("reports an unknown template column under the table path", () => {
       const result = projectFormSchema(schemaOf([
         {
           id: "Sub",
@@ -1056,10 +1056,10 @@ describe("projectFormSchema", () => {
             },
             {
               id: "C2",
-              type: "switch",
+              type: "rating",
               key: "flag",
-              label: "开关"
-            }
+              label: "评分"
+            } as unknown as Block
           ]
         }
       ]));
@@ -1067,7 +1067,7 @@ describe("projectFormSchema", () => {
       expect(result.valid).toBe(false);
       expect(result.issues).toEqual([
         expect.objectContaining({
-          code: "unmappable_field_type",
+          code: "unknown_field_type_unprojectable",
           severity: "error",
           path: "items.flag"
         })
@@ -1413,16 +1413,6 @@ describe("projectFormSchema", () => {
 
   describe("conservation", () => {
     it.each<[string, Block, string]>([
-      [
-        "switch",
-        {
-          id: "F1",
-          type: "switch",
-          key: "bound",
-          label: "开关"
-        },
-        "unmappable_field_type"
-      ],
       [
         "unknown",
         {
@@ -2241,20 +2231,20 @@ describe("projectFormSchema", () => {
         [
           {
             id: "P1",
-            type: "switch",
+            type: "rating",
             key: "flag",
-            label: "开关"
-          }
+            label: "评分"
+          } as unknown as Block
         ],
         {
           mobile: {
             children: [
               {
                 id: "M1",
-                type: "switch",
+                type: "rating",
                 key: "flag",
-                label: "开关"
-              }
+                label: "评分"
+              } as unknown as Block
             ]
           }
         }
@@ -2263,9 +2253,9 @@ describe("projectFormSchema", () => {
       expect(result.issues).toHaveLength(1);
     });
 
-    it("errors on a second-device unmappable sighting of an already-projected key", () => {
-      // pc textfield "a" projects; the mobile switch on the SAME key must still
-      // error — classification runs before the cross-device dedupe, so the
+    it("errors on a second-device unknown sighting of an already-projected key", () => {
+      // pc textfield "a" projects; the mobile unknown widget on the SAME key
+      // must still error — classification runs before the cross-device dedupe, so the
       // conflicting type is not silently skipped (the losing device would
       // submit a value the deployed definition rejects). Mirrors the Go parser.
       const result = projectFormSchema(schemaOf(
@@ -2282,10 +2272,10 @@ describe("projectFormSchema", () => {
             children: [
               {
                 id: "M1",
-                type: "switch",
+                type: "rating",
                 key: "a",
-                label: "开关"
-              }
+                label: "评分"
+              } as unknown as Block
             ]
           }
         }
@@ -2294,25 +2284,25 @@ describe("projectFormSchema", () => {
       expect(result.valid).toBe(false);
       expect(result.issues).toEqual([
         expect.objectContaining({
-          code: "unmappable_field_type",
+          code: "unknown_field_type_unprojectable",
           severity: "error",
           path: "a"
         })
       ]);
     });
 
-    it("errors and projects nothing when the unmappable widget is sighted first", () => {
-      // pc switch "a" errors and records the key unprojectable; the mobile
-      // textfield on the same key is deduped away — one issue, no field,
-      // matching the Go parser's abort-on-first-error.
+    it("errors and projects nothing when the unknown widget is sighted first", () => {
+      // pc unknown widget "a" errors and records the key unprojectable; the
+      // mobile textfield on the same key is deduped away — one issue, no
+      // field, matching the Go parser's abort-on-first-error.
       const result = projectFormSchema(schemaOf(
         [
           {
             id: "P1",
-            type: "switch",
+            type: "rating",
             key: "a",
-            label: "开关"
-          }
+            label: "评分"
+          } as unknown as Block
         ],
         {
           mobile: {
@@ -2332,11 +2322,52 @@ describe("projectFormSchema", () => {
       expect(result.fields).toEqual([]);
       expect(result.issues).toEqual([
         expect.objectContaining({
-          code: "unmappable_field_type",
+          code: "unknown_field_type_unprojectable",
           severity: "error",
           path: "a"
         })
       ]);
+    });
+  });
+
+  describe("boolean fields", () => {
+    it("projects a switch and a checkbox to the boolean kind and column", () => {
+      const result = projectFormSchema(schemaOf([
+        {
+          id: "F1",
+          type: "switch",
+          key: "urgent",
+          label: "是否加急"
+        },
+        {
+          id: "F2",
+          type: "checkbox",
+          key: "consent",
+          label: "知情同意",
+          text: "已告知",
+          validate: { required: true }
+        }
+      ]));
+
+      expect(result.valid).toBe(true);
+      expect(result.fields).toEqual([
+        {
+          key: "urgent",
+          kind: "boolean",
+          label: "是否加急",
+          sortOrder: 0,
+          columnType: "boolean"
+        },
+        {
+          key: "consent",
+          kind: "boolean",
+          label: "知情同意",
+          isRequired: true,
+          sortOrder: 1,
+          columnType: "boolean"
+        }
+      ]);
+      expect(result.formFields.map(field => [field.key, field.kind])).toEqual([["urgent", "boolean"], ["consent", "boolean"]]);
     });
   });
 

@@ -15,6 +15,7 @@ export type ApprovalFieldKind
     | "datetime"
     | "daterange"
     | "upload"
+    | "boolean"
     | "table";
 
 /**

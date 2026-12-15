@@ -43,6 +43,15 @@ const BUILT_IN_SUBJECT_PRINCIPALS: Record<string, PrincipalKind> = {
 const IDENTITY_OPERATORS = new Set<ConditionOperator>(["eq", "ne", "in", "not_in"]);
 
 /**
+ * The two answers of a boolean field. antd's Select keys options by string or
+ * number, so the choice travels as text and is stored as a real boolean.
+ */
+const BOOLEAN_VALUE_OPTIONS = [
+  { label: "是", value: "true" },
+  { label: "否", value: "false" }
+];
+
+/**
  * Coerce a heterogeneous option value to a Select-compatible primitive.
  */
 function asSelectValue(value: unknown): string | number {
@@ -337,6 +346,19 @@ export const ConditionRuleItem: FC<ConditionRuleItemProps> = ({
           placeholder="请选择"
           value={condition.value === null || condition.value === undefined ? undefined : asSelectValue(condition.value)}
           onChange={value => onChange({ ...condition, value })}
+        />
+      );
+    }
+
+    if (kind === "boolean") {
+      return (
+        <Select
+          aria-label="条件值"
+          disabled={readonly}
+          options={BOOLEAN_VALUE_OPTIONS}
+          placeholder="请选择"
+          value={typeof condition.value === "boolean" ? String(condition.value) : undefined}
+          onChange={value => onChange({ ...condition, value: value === "true" })}
         />
       );
     }

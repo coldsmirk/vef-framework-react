@@ -849,7 +849,7 @@ describe("validateFlowDefinition aggregate conditions", () => {
   });
 });
 
-function scalarFieldFlow(subject: string, operator: string) {
+function scalarFieldFlow(subject: string, operator: string, value: unknown = "go") {
   return conditionFlowWith([
     {
       id: "b1",
@@ -862,7 +862,7 @@ function scalarFieldFlow(subject: string, operator: string) {
               kind: "field" as const,
               subject,
               operator: operator as never,
-              value: "go",
+              value,
               expression: ""
             }
           ]
@@ -916,8 +916,24 @@ describe("validateFlowDefinition field condition operator compatibility", () => 
       kind: "select",
       label: "同名字段",
       isMultiple: true
+    },
+    {
+      key: "urgent",
+      kind: "boolean",
+      label: "是否加急"
     }
   ];
+
+  it("accepts eq and ne against true or false on a boolean field", () => {
+    expect(codesOf(scalarFieldFlow("urgent", "eq", false), fields)).toEqual([]);
+    expect(codesOf(scalarFieldFlow("urgent", "ne", true), fields)).toEqual([]);
+  });
+
+  it("rejects a non-boolean value or an emptiness operator on a boolean field", () => {
+    expect(codesOf(scalarFieldFlow("urgent", "eq", "true"), fields)).toContain("condition_value_not_boolean");
+    expect(codesOf(scalarFieldFlow("urgent", "eq", undefined), fields)).toContain("condition_value_not_boolean");
+    expect(codesOf(scalarFieldFlow("urgent", "is_empty"), fields)).toContain("condition_operator_not_allowed");
+  });
 
   it("rejects eq and in on a multi-value select field", () => {
     expect(codesForScalar("skills", "eq", fields))

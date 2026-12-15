@@ -5,8 +5,7 @@
  * should surface but may accept.
  */
 export type ProjectionIssueCode
-  = | "unmappable_field_type"
-    | "unknown_field_type_unprojectable"
+  = | "unknown_field_type_unprojectable"
     | "nested_subform_unsupported"
     | "table_columns_empty"
     | "table_rows_mode_invalid"
@@ -45,15 +44,6 @@ export interface ProjectionIssue {
   code: ProjectionIssueCode;
   severity: "error" | "warning";
   message: string;
-}
-
-export function issueUnmappableFieldType(path: string, type: string): ProjectionIssue {
-  return {
-    path,
-    code: "unmappable_field_type",
-    severity: "error",
-    message: `字段 "${path}" 的控件类型 "${type}" 无法映射到审批表单契约(值形状与服务端校验不兼容)`
-  };
 }
 
 export function issueUnknownFieldType(path: string, type: string): ProjectionIssue {

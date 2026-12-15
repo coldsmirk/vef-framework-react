@@ -26,6 +26,15 @@ describe("createApprovalRegistries", () => {
     expect(mobile.has("subform")).toBe(true);
   });
 
+  it("offers both boolean widgets, which project to the boolean kind", () => {
+    const { pc, mobile } = createApprovalRegistries();
+
+    for (const type of ["switch", "checkbox"]) {
+      expect(pc.has(type)).toBe(true);
+      expect(mobile.has(type)).toBe(true);
+    }
+  });
+
   it("keeps the container chrome of each device", () => {
     const { pc, mobile } = createApprovalRegistries();
 

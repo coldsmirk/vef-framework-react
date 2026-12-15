@@ -71,6 +71,11 @@ describe("condition-operators", () => {
     expect(getOperatorsForField({ kind: "upload" })).toEqual(["is_empty", "is_not_empty"]);
   });
 
+  it("returns equality operators only for boolean fields", () => {
+    expect(getOperatorsForField({ kind: "boolean" })).toEqual(["eq", "ne"]);
+    expect(isOperatorValidForField({ kind: "boolean" }, "is_empty")).toBe(false);
+  });
+
   it("returns no scalar operators for table fields", () => {
     expect(getOperatorsForField({ kind: "table" })).toEqual([]);
   });

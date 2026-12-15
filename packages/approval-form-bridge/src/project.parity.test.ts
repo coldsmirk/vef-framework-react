@@ -23,6 +23,7 @@ import { projectFormSchema } from "./project";
  * intentional.
  */
 const EXPECTED_ERROR_ISSUES: Record<string, { code: ProjectionIssueCode; path: string }> = {
+  cross_device_boolean_kind_conflict: { code: "cross_device_kind_mismatch", path: "urgent" },
   cross_device_date_granularity: { code: "cross_device_kind_mismatch", path: "period" },
   cross_device_fixed_rows_group_key_conflict: { code: "cross_device_table_rows_mismatch", path: "checks" },
   cross_device_fixed_rows_group_label_conflict: { code: "cross_device_table_rows_mismatch", path: "checks" },
@@ -44,7 +45,6 @@ const EXPECTED_ERROR_ISSUES: Record<string, { code: ProjectionIssueCode; path: s
   cross_device_table_validation_conflict: { code: "cross_device_validation_mismatch", path: "items" },
   cross_device_tree_leaf_only_conflict: { code: "cross_device_options_mismatch", path: "region" },
   cross_device_tree_mapping_conflict: { code: "cross_device_options_mismatch", path: "dept" },
-  cross_device_unmappable: { code: "unmappable_field_type", path: "a" },
   cross_device_validation_conflict: { code: "cross_device_validation_mismatch", path: "phone" },
   nested_subform: { code: "nested_subform_unsupported", path: "items.parts" },
   subform_fixed_group_key_conflict_column: { code: "table_fixed_rows_group_key_conflict", path: "checks" },
@@ -63,9 +63,7 @@ const EXPECTED_ERROR_ISSUES: Record<string, { code: ProjectionIssueCode; path: s
   subform_fixed_source_kind_invalid: { code: "table_fixed_rows_source_kind_invalid", path: "checks" },
   subform_fixed_source_remote_incomplete: { code: "table_fixed_rows_source_invalid", path: "checks" },
   table_columns_empty: { code: "table_columns_empty", path: "items" },
-  unknown_type: { code: "unknown_field_type_unprojectable", path: "score" },
-  unmappable_column: { code: "unmappable_field_type", path: "items.flag" },
-  unmappable_switch: { code: "unmappable_field_type", path: "flag" }
+  unknown_type: { code: "unknown_field_type_unprojectable", path: "score" }
 };
 
 /**

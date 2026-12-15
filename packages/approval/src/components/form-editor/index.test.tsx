@@ -86,7 +86,9 @@ describe("ApprovalFormEditor", () => {
       const sidebar = await screen.findByRole("complementary", { name: "侧边栏" });
 
       expect(within(sidebar).getByText("文本框")).toBeInTheDocument();
-      expect(within(sidebar).queryByText("开关")).not.toBeInTheDocument();
+      expect(within(sidebar).getByText("开关")).toBeInTheDocument();
+      expect(within(sidebar).getByText("勾选框")).toBeInTheDocument();
+      expect(within(sidebar).queryByText("按钮")).not.toBeInTheDocument();
     });
 
     it("designs with registries passed explicitly", async () => {
@@ -98,7 +100,7 @@ describe("ApprovalFormEditor", () => {
 
       const sidebar = await screen.findByRole("complementary", { name: "侧边栏" });
 
-      expect(within(sidebar).getByText("开关")).toBeInTheDocument();
+      expect(within(sidebar).getByText("按钮")).toBeInTheDocument();
     });
   });
 });

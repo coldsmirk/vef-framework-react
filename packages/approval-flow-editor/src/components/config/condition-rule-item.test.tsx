@@ -487,3 +487,40 @@ describe("ConditionRuleItem date, datetime, and daterange fields", () => {
     expect(screen.queryByText("大于")).not.toBeInTheDocument();
   });
 });
+
+describe("ConditionRuleItem boolean subjects", () => {
+  const BOOLEAN_PLUGINS: EditorPlugins = {
+    formFields: [
+      {
+        key: "urgent",
+        kind: "boolean",
+        label: "是否加急"
+      }
+    ]
+  };
+
+  it("picks 是 or 否 and stores a real boolean", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    renderRule({
+      condition: condition({ subject: "urgent" }),
+      plugins: BOOLEAN_PLUGINS,
+      onChange
+    });
+
+    await user.click(screen.getByRole("combobox", { name: "条件值" }));
+    await user.click(await screen.findByText("否"));
+
+    expect(onChange, "the 否 answer is stored as false, not the string \"false\"")
+      .toHaveBeenCalledWith(expect.objectContaining({ value: false }));
+  });
+
+  it("shows the stored answer", () => {
+    renderRule({
+      condition: condition({ subject: "urgent", value: true }),
+      plugins: BOOLEAN_PLUGINS
+    });
+
+    expect(screen.getByTitle("是"), "a stored true reads as 是").toBeInTheDocument();
+  });
+});

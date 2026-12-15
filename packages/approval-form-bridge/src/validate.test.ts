@@ -38,21 +38,23 @@ describe("validateApprovalSchema", () => {
   });
 
   it("merges structural and projection issues in one pass", () => {
-    // switch stays registered in the DEFAULT registries, so the structural
-    // pass accepts it — only the projection layer rejects it. This pins the
-    // gate's value for hosts that run a custom (non-approval) registry.
+    // A lookahead compiles in JavaScript, so the designer's structural pass
+    // accepts it — only the projection layer rejects it, since the Go
+    // backend's RE2 has no lookaround. This pins the gate's value for hosts
+    // that run a custom (non-approval) registry.
     const registries = { pc: createDefaultRegistry(), mobile: createDefaultMobileRegistry() };
     const result = validateApprovalSchema(schemaOf([
       {
         id: "F1",
-        type: "switch",
-        key: "flag",
-        label: "开关"
+        type: "textfield",
+        key: "code",
+        label: "编码",
+        validate: { pattern: String.raw`^(?=A)\w+$` }
       }
     ]), registries);
 
     expect(result.valid).toBe(false);
-    expect(result.issues).toEqual([expect.objectContaining({ code: "unmappable_field_type", severity: "error" })]);
+    expect(result.issues).toEqual([expect.objectContaining({ code: "pattern_unsupported", severity: "error" })]);
   });
 
   it("rejects a nested subform that the designer itself accepts", () => {
@@ -140,16 +142,17 @@ describe("validateApprovalProjection", () => {
     const issues = validateApprovalProjection(schemaOf([
       {
         id: "F1",
-        type: "switch",
-        key: "flag",
-        label: "开关"
+        type: "textfield",
+        key: "code",
+        label: "编码",
+        validate: { pattern: String.raw`^(?=A)\w+$` }
       }
     ]));
 
     expect(issues).toEqual([
       expect.objectContaining({
-        code: "unmappable_field_type",
-        path: "flag",
+        code: "pattern_unsupported",
+        path: "code",
         severity: "error"
       })
     ]);

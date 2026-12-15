@@ -308,7 +308,7 @@ export interface ConditionDefinition {
 /**
  * Field kind for form field metadata
  */
-export type FieldKind = "input" | "textarea" | "select" | "number" | "date" | "datetime" | "daterange" | "upload" | "table";
+export type FieldKind = "input" | "textarea" | "select" | "number" | "date" | "datetime" | "daterange" | "upload" | "boolean" | "table";
 
 /**
  * Option for select-type form fields

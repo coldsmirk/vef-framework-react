@@ -103,6 +103,7 @@ export type FlowValidationCode
     | "condition_subject_required"
     | "invalid_condition_operator"
     | "condition_operator_not_allowed"
+    | "condition_value_not_boolean"
     | "condition_expression_required"
     | "invalid_condition_kind"
     | "branch_conditions_required"
@@ -1185,6 +1186,15 @@ function validateBranchCondition(
           errors.push({
             code: "condition_operator_not_allowed",
             message: `分支「${branch.label || branch.id}」的条件字段「${field.label || field.key}」不支持运算符「${OPERATOR_LABELS[condition.operator as ConditionOperator] ?? condition.operator}」`,
+            nodeId,
+            branchId: branch.id
+          });
+        } else if (field?.kind === "boolean" && typeof condition.value !== "boolean") {
+          // Mirrors the backend's boolean-value check: the stored answer is a
+          // JSON boolean, so a "true" string would never match it.
+          errors.push({
+            code: "condition_value_not_boolean",
+            message: `分支「${branch.label || branch.id}」的条件字段「${field.label || field.key}」需要选择「是」或「否」`,
             nodeId,
             branchId: branch.id
           });

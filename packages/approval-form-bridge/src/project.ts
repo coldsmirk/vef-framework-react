@@ -61,8 +61,7 @@ import {
   issueTableFixedRowsSourceInvalid,
   issueTableFixedRowsSourceKindInvalid,
   issueTableRowsModeInvalid,
-  issueUnknownFieldType,
-  issueUnmappableFieldType
+  issueUnknownFieldType
 } from "./issues";
 
 /**
@@ -96,17 +95,16 @@ type KeyedField = FormField & KeyedNode;
  * Designer widget type → approval field kind, for every widget whose runtime
  * value satisfies the Go kind's submit validation (string for input /
  * textarea / date / datetime, `[start, end]` pair for daterange, JSON number
- * for number, scalar-or-array for select).
- *
- * `switch` (boolean) is deliberately absent: it surfaces as an
- * `unmappable_field_type` error instead (and the approval registry profile
- * excludes it up front).
+ * for number, scalar-or-array for select, `true` / `false` for switch and
+ * checkbox).
  */
 const KIND_BY_TYPE: Record<string, ApprovalFieldKind> = {
   textfield: "input",
   "code-editor": "textarea",
   textarea: "textarea",
   number: "number",
+  switch: "boolean",
+  checkbox: "boolean",
   select: "select",
   "multi-select": "select",
   "tree-select": "select",
@@ -129,12 +127,6 @@ const MULTI_VALUE_SELECT_TYPES: ReadonlySet<string> = new Set([
   "multi-select",
   "tree-multi-select"
 ]);
-
-/**
- * Widget types that bind a value the approval contract cannot carry (as
- * opposed to unknown consumer-registered types).
- */
-const UNMAPPABLE_TYPES: ReadonlySet<string> = new Set(["switch"]);
 
 interface ProjectedField {
   approval: ProjectedApprovalField;
@@ -173,8 +165,8 @@ export function projectFormSchema(schema: FormSchema): ProjectionResult {
 
   // key → the PC-side projection, or null when PC's sighting was unprojectable
   // (a failed classify, or an empty / nested / invalid subform). Classification
-  // runs BEFORE per-device dedupe so an unmappable / unknown widget errors on
-  // every device; cross-device contract comparison compares two successfully
+  // runs BEFORE per-device dedupe so an unknown widget errors on every
+  // device; cross-device contract comparison compares two successfully
   // projected sightings.
   const pcProjected = new Map<string, ProjectedApprovalField | null>();
 
@@ -315,8 +307,8 @@ export function projectFormSchema(schema: FormSchema): ProjectionResult {
 
 /**
  * The projection-blocking fault of a root-scope keyed node's widget type: an
- * unmappable (switch) or unknown type. A subform (table) and every mapped leaf
- * widget pass (return `undefined`). Run BEFORE the cross-device dedupe so a
+ * unknown type. A subform (table) and every mapped leaf widget pass (return
+ * `undefined`). Run BEFORE the cross-device dedupe so a
  * type conflict raises identically no matter which device sees the key first —
  * mirrors the Go parser's `classifyWidget` (internal/approval/formeditor,
  * project.go), whose walk (parser.go) classifies before the seen check.
@@ -326,9 +318,7 @@ function classifyWidget(node: Block & KeyedNode): ProjectionIssue | undefined {
     return undefined;
   }
 
-  return UNMAPPABLE_TYPES.has(node.type)
-    ? issueUnmappableFieldType(node.key, node.type)
-    : issueUnknownFieldType(node.key, node.type);
+  return issueUnknownFieldType(node.key, node.type);
 }
 
 /**
@@ -346,11 +336,7 @@ function projectLeaf(
   const kind = KIND_BY_TYPE[field.type];
 
   if (kind === undefined) {
-    issues.push(
-      UNMAPPABLE_TYPES.has(field.type)
-        ? issueUnmappableFieldType(path, field.type)
-        : issueUnknownFieldType(path, field.type)
-    );
+    issues.push(issueUnknownFieldType(path, field.type));
 
     return undefined;
   }

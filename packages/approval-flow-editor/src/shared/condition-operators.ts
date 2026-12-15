@@ -45,6 +45,9 @@ const OPERATORS_BY_KIND: Record<FieldKind, readonly ConditionOperator[]> = {
   daterange: ["is_empty", "is_not_empty"],
   select: ["eq", "ne", "in", "not_in", "is_empty", "is_not_empty"],
   upload: ["is_empty", "is_not_empty"],
+  // A boolean is never empty (an unanswered one is stored as false), so it
+  // compares by equality alone.
+  boolean: ["eq", "ne"],
   // Table subjects always compare through an aggregate; the rule item
   // narrows the operator set to AGGREGATE_OPERATORS instead of this map.
   table: []
