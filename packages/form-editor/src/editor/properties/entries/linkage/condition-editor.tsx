@@ -6,13 +6,14 @@ import type {
   LinkageConditionLeaf
 } from "../../../../types";
 
-import { Button, Input, Segmented, Select } from "@vef-framework-react/components";
+import { Button, Segmented, Select } from "@vef-framework-react/components";
 import { useState } from "react";
 
+import { parseLeafSource } from "../../../../engine/linkage/scope";
 import { EditorIcon } from "../../../../icons";
 import { ReferencePicker, useReferenceScope } from "../../reference-scope";
 import { SwitchConfirm } from "../../switch-confirm";
-import { coerceToString } from "../coerce";
+import { ConditionValueInput } from "../../typed-literal-input";
 import { ExpressionInput } from "./expression-input";
 import {
   appendChild,
@@ -384,6 +385,10 @@ const LeafConditionEditor: FC<LeafConditionEditorProps> = ({
   onRemove
 }) => {
   const showValueInput = operatorNeedsValue(condition.operator);
+  const { dataSources, fieldsByKey } = useReferenceScope();
+  const source = parseLeafSource(condition.sourceKey);
+  // Only a whole form value has the field's shape; a path into it does not.
+  const sourceField = source.kind === "form" && source.path.length === 0 ? fieldsByKey?.get(source.key) : undefined;
 
   return (
     <div css={[conditionRowCss, showValueInput && conditionRowWithValueCss]}>
@@ -412,12 +417,14 @@ const LeafConditionEditor: FC<LeafConditionEditorProps> = ({
 
       {showValueInput
         ? (
-            <Input
-              css={conditionValueCss}
-              placeholder="比较值"
-              value={coerceToString(condition.value)}
-              onChange={event => onChange({ ...condition, value: event.target.value })}
-            />
+            <div css={conditionValueCss}>
+              <ConditionValueInput
+                dataSources={dataSources}
+                field={sourceField}
+                value={condition.value}
+                onChange={value => onChange({ ...condition, value })}
+              />
+            </div>
           )
         : null}
 

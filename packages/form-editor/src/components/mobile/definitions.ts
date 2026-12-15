@@ -3,6 +3,7 @@ import type { FC } from "react";
 import type {
   AlertBlockField,
   ButtonField,
+  CheckboxField,
   CheckboxGroupField,
   DateField,
   DateRangeField,
@@ -26,6 +27,7 @@ import type {
 
 import { defineFieldDefinition } from "../../types";
 import { buttonDefinition } from "../button";
+import { checkboxFieldDefinition } from "../checkbox-field";
 import { checkboxGroupFieldDefinition } from "../checkbox-group-field";
 import { flexDefinition, gridDefinition, matrixTableDefinition, sectionDefinition, subformDefinition, tabsDefinition } from "../containers";
 import { dateFieldDefinition, dateRangeFieldDefinition, datetimeFieldDefinition } from "../date-field";
@@ -42,6 +44,7 @@ import { treeSelectFieldDefinition } from "../tree-select-field";
 import { uploadFieldDefinition } from "../upload-field";
 import { MobileAlertBlock } from "./alert-block";
 import { MobileButton } from "./button";
+import { MobileCheckbox } from "./checkbox";
 import { MobileCheckboxGroupInput } from "./checkbox-group";
 import { MobileDateInput } from "./date";
 import { MobileDateRangeInput } from "./daterange";
@@ -87,6 +90,7 @@ export const mobileFieldDefinitions: FieldDefinition[] = [
   mobileDefinition<TextareaField, string>(textareaFieldDefinition, MobileTextarea),
   mobileDefinition<NumberField, number | undefined>(numberFieldDefinition, MobileNumber),
   mobileDefinition<SwitchField, boolean>(switchFieldDefinition, MobileSwitch),
+  mobileDefinition<CheckboxField, boolean>(checkboxFieldDefinition, MobileCheckbox),
   mobileDefinition<SelectField, string | number | undefined>(selectFieldDefinition, MobileSelectInput),
   mobileDefinition<MultiSelectField, Array<string | number>>(multiSelectFieldDefinition, MobileMultiSelectInput),
   mobileDefinition<TreeSelectField, string | number | undefined>(treeSelectFieldDefinition, MobileTreeSelectInput),

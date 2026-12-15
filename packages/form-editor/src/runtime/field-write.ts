@@ -133,7 +133,11 @@ export function normalizeFieldValue(
     }
 
     case "switch": {
-      return normalizeSwitchValue(value);
+      return normalizeBooleanValue(value);
+    }
+
+    case "checkbox": {
+      return normalizeBooleanValue(value);
     }
 
     case "date": {
@@ -242,7 +246,7 @@ function normalizeNumberValue(value: unknown): number | undefined {
   return undefined;
 }
 
-function normalizeSwitchValue(value: unknown): boolean {
+function normalizeBooleanValue(value: unknown): boolean {
   if (typeof value === "boolean") {
     return value;
   }

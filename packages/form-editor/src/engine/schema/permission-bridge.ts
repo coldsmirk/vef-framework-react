@@ -11,12 +11,12 @@ import { selectableOptionsForField } from "../options";
  *
  * For approval-backend integrations use `projectFormSchema` from
  * `@vef-framework-react/approval-form-bridge` instead — its mapping is the
- * authoritative one there. This table intentionally stays lossy (switch
- * collapses into a nearest kind, subforms are excluded, unknown types fall back
- * to "input") because a permission row only needs a rough label, while the
- * bridge must reject what the backend cannot carry.
+ * authoritative one there. This table intentionally stays lossy (subforms are
+ * excluded, unknown types fall back to "input") because a permission row only
+ * needs a rough label, while the bridge must reject what the backend cannot
+ * carry.
  */
-export type FieldKind = "input" | "textarea" | "select" | "number" | "date" | "datetime" | "daterange" | "upload";
+export type FieldKind = "input" | "textarea" | "select" | "number" | "date" | "datetime" | "daterange" | "upload" | "boolean";
 
 /**
  * A form field flattened to the shape the approval flow editor consumes through
@@ -38,7 +38,8 @@ const KIND_BY_TYPE: Record<string, FieldKind> = {
   "code-editor": "textarea",
   textarea: "textarea",
   number: "number",
-  switch: "input",
+  switch: "boolean",
+  checkbox: "boolean",
   select: "select",
   "multi-select": "select",
   "tree-select": "select",

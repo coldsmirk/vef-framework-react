@@ -21,6 +21,8 @@ describe("createDefaultRegistry", () => {
     expect(registry.has("tree-multi-select")).toBe(true);
     expect(registry.has("radio")).toBe(true);
     expect(registry.has("checkbox-group")).toBe(true);
+    expect(registry.has("switch")).toBe(true);
+    expect(registry.has("checkbox")).toBe(true);
   });
 
   it("leaves property entries to the editor layer", () => {

@@ -1,4 +1,4 @@
-import type { Block, FieldOption, FieldOptionSource, TreeMultiSelectField, TreeSelectField } from "../types";
+import type { Block, FieldOption, FieldOptionSource, FormDataSource, TreeMultiSelectField, TreeSelectField } from "../types";
 
 import { omit } from "@vef-framework-react/shared";
 
@@ -291,4 +291,33 @@ export function getNodeOptionSources(node: Block): FieldOptionSource[] {
   }
 
   return "dataSource" in node && node.dataSource !== undefined ? [node.dataSource] : [];
+}
+
+/**
+ * Resolve statically known options for a selection field: inline static lists
+ * or a `ref` pointing at a static form-global data source. Remote and code-set
+ * sources cannot be enumerated synchronously at design time and degrade to
+ * free entry.
+ */
+export function resolveStaticFieldOptions(
+  source: FieldOptionSource | undefined,
+  dataSources: readonly FormDataSource[] | undefined
+): readonly FieldOption[] | undefined {
+  if (source === undefined) {
+    return undefined;
+  }
+
+  if (source.kind === "static") {
+    return source.options.length > 0 ? source.options : undefined;
+  }
+
+  if (source.kind === "ref") {
+    const referenced = dataSources?.find(candidate => candidate.id === source.dataSourceId);
+
+    if (referenced?.kind === "static" && referenced.options.length > 0) {
+      return referenced.options;
+    }
+  }
+
+  return undefined;
 }

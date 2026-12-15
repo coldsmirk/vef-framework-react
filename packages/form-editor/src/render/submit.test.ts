@@ -1,4 +1,4 @@
-import type { Block, SectionNode, SubformNode, TextfieldField } from "../types";
+import type { Block, CheckboxField, SectionNode, SubformNode, SwitchField, TextfieldField } from "../types";
 
 import {
   blankSubformRow,
@@ -408,6 +408,46 @@ describe("collectSubmitErrors", () => {
     });
 
     expect(errors).toEqual({});
+  });
+
+  describe("boolean fields", () => {
+    const consent: CheckboxField = {
+      id: "Field_consent",
+      type: "checkbox",
+      key: "consent",
+      validate: { required: true }
+    };
+    const urgent: SwitchField = {
+      id: "Field_urgent",
+      type: "switch",
+      key: "urgent"
+    };
+
+    function errorsFor(values: Record<string, unknown>, fieldPermissions?: Record<string, "required">): Record<string, string> {
+      return collectSubmitErrors({
+        blocks: [consent, urgent],
+        disabled: false,
+        evaluators: undefined,
+        evaluationContext: undefined,
+        fieldPermissions,
+        namePrefix: "",
+        values
+      });
+    }
+
+    it("requires a required checkbox to be checked, false being an answer", () => {
+      expect(errorsFor({ consent: false, urgent: false })).toEqual({ consent: "请勾选此项" });
+      expect(errorsFor({ consent: true, urgent: false })).toEqual({});
+    });
+
+    it("leaves an optional boolean alone whatever its answer", () => {
+      expect(errorsFor({ consent: true, urgent: false })).toEqual({});
+    });
+
+    it("reads a required clamp on a switch as must be on", () => {
+      expect(errorsFor({ consent: true, urgent: false }, { urgent: "required" })).toEqual({ urgent: "请开启此项" });
+      expect(errorsFor({ consent: true, urgent: true }, { urgent: "required" })).toEqual({});
+    });
   });
 
   describe("field permissions", () => {

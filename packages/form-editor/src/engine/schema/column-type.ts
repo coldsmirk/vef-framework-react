@@ -43,6 +43,7 @@ export interface ColumnDefinition {
  */
 const COLUMN_TYPE_BY_WIDGET: Record<string, ColumnDataType> = {
   switch: "boolean",
+  checkbox: "boolean",
   datetime: "datetime",
   "checkbox-group": "json",
   "multi-select": "json",

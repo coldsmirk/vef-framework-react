@@ -1,4 +1,5 @@
 export { buttonDefinition } from "./components/button";
+export { checkboxFieldDefinition } from "./components/checkbox-field";
 export { checkboxGroupFieldDefinition } from "./components/checkbox-group-field";
 export { codeEditorDefinition } from "./components/code-editor";
 export { flexDefinition, gridDefinition, matrixTableDefinition, sectionDefinition, subformDefinition, tabsDefinition } from "./components/containers";

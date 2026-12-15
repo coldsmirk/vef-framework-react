@@ -165,6 +165,10 @@ function defaultColumnMinWidth(field: KeyedFormField): number {
       return 72;
     }
 
+    case "checkbox": {
+      return field.text === undefined ? 72 : 160;
+    }
+
     case "number": {
       return 120;
     }

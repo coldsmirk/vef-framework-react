@@ -344,11 +344,27 @@ function characterLength(value: string): number {
 }
 
 /**
+ * The required-failure text of a boolean field: a checkbox must be checked, a
+ * switch turned on.
+ */
+const BOOLEAN_REQUIRED_MESSAGES = {
+  checkbox: "请勾选此项",
+  switch: "请开启此项"
+} as const;
+
+/**
  * The value-level check shared by the live validators and the submit gate.
  * Required catches an absent value; the constraint rules then apply only to a
  * value that is actually present (an empty optional field is not "too short").
+ *
+ * A boolean field (switch / checkbox) is never empty — `false` is an answer —
+ * so required means it must be on, matching the Go backend's boolean contract.
  */
 export function validateKeyedFieldValue(field: KeyedFormField, required: boolean, value: unknown): string | undefined {
+  if (field.type === "switch" || field.type === "checkbox") {
+    return required && value !== true ? BOOLEAN_REQUIRED_MESSAGES[field.type] : undefined;
+  }
+
   if (required && isEmptyRuntimeValue(value)) {
     return REQUIRED_MESSAGE;
   }

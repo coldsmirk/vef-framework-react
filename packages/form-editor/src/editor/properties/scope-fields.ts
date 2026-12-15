@@ -90,18 +90,24 @@ export function useScopeFieldOptions(fields: FormField[]): SourceFieldOption[] {
  * only where a reference picker is mounted and never re-renders closed rule
  * rows.
  */
-export function useFieldOptionsReferenceScope(fieldOptions: readonly SourceFieldOption[]): ReferenceScope {
+export function useFieldOptionsReferenceScope(
+  fieldOptions: readonly SourceFieldOption[],
+  fieldsByKey?: ReadonlyMap<string, FormField>
+): ReferenceScope {
   const variables = useFormEditorStore(state => state.schema.variables) ?? NO_VARIABLES;
+  const dataSources = useFormEditorStore(state => state.schema.dataSources);
   const contextSources = useContextSources();
 
   return useMemo(
     () => {
       return {
         fieldOptions,
+        fieldsByKey,
+        dataSources,
         variables,
         contextSources
       };
     },
-    [fieldOptions, variables, contextSources]
+    [fieldOptions, fieldsByKey, dataSources, variables, contextSources]
   );
 }

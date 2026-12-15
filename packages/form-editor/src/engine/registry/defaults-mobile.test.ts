@@ -6,6 +6,7 @@ const MOBILE_FIELD_TYPES = [
   "textarea",
   "number",
   "switch",
+  "checkbox",
   "select",
   "multi-select",
   "tree-select",

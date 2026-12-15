@@ -152,6 +152,10 @@ export function SampleCell({ field }: { field: KeyedFormField }): ReactElement {
       return <Switch disabled />;
     }
 
+    case "checkbox": {
+      return <Checkbox disabled>{field.text}</Checkbox>;
+    }
+
     case "date": {
       return (
         <DatePicker

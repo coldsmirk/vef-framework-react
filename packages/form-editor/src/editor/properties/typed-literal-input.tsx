@@ -1,7 +1,7 @@
 import type { Dayjs } from "@vef-framework-react/shared";
 import type { ReactElement } from "react";
 
-import type { FieldOption, FieldOptionSource, FormDataSource, FormField } from "../../types";
+import type { FieldOptionSource, FormDataSource, FormField } from "../../types";
 
 import { css } from "@emotion/react";
 import { DatePicker, Input, InputNumber, Segmented, Select } from "@vef-framework-react/components";
@@ -15,6 +15,7 @@ import {
 
 import {
   indexOptionsByValue,
+  resolveStaticFieldOptions,
   toTopLevelOptions
 } from "../../engine/options";
 import { antdPickerForGranularity } from "../../engine/schema/date-granularity";
@@ -24,6 +25,7 @@ import {
 } from "../../render/parts/option-content";
 import { OptionTreeSelect } from "../../render/parts/option-tree-select";
 import { coerceToString } from "./entries/coerce";
+import { booleanValueLabels } from "./entries/linkage/condition-value";
 
 const fullWidth = { width: "100%" } as const;
 
@@ -32,35 +34,6 @@ const segmentedCss = css({
 });
 
 const EMPTY_RANGE: string[] = [];
-
-/**
- * Resolve statically known options for a selection field: inline static lists
- * or a `ref` pointing at a static form-global data source. Remote and code-set
- * sources cannot be enumerated synchronously at design time and degrade to
- * free entry.
- */
-function resolveStaticFieldOptions(
-  source: FieldOptionSource | undefined,
-  dataSources: readonly FormDataSource[] | undefined
-): readonly FieldOption[] | undefined {
-  if (source === undefined) {
-    return undefined;
-  }
-
-  if (source.kind === "static") {
-    return source.options.length > 0 ? source.options : undefined;
-  }
-
-  if (source.kind === "ref") {
-    const referenced = dataSources?.find(candidate => candidate.id === source.dataSourceId);
-
-    if (referenced?.kind === "static" && referenced.options.length > 0) {
-      return referenced.options;
-    }
-  }
-
-  return undefined;
-}
 
 export type PrimitiveLiteralType = "string" | "number" | "boolean";
 
@@ -88,7 +61,7 @@ export function defaultLiteralValueForField(
     return defaultLiteralValueForType(literalType);
   }
 
-  if (field.type === "switch") {
+  if (field.type === "switch" || field.type === "checkbox") {
     return false;
   }
 
@@ -151,7 +124,7 @@ export interface TypedLiteralInputProps {
 
 /**
  * Target-aware literal value editor used by `set_fields` and `assign`: renders
- * the native input matching the target control (number, switch, date / datetime
+ * the native input matching the target control (number, switch / checkbox, date / datetime
  * / daterange respecting granularity, single / multi static option select)
  * instead of a bare textbox for every field type.
  */
@@ -201,6 +174,12 @@ export function TypedLiteralInput({
     );
   }
 
+  const booleanLabels = booleanValueLabels(field);
+
+  if (booleanLabels !== undefined) {
+    return <BooleanLiteralInput {...booleanLabels} value={value} onChange={onChange} />;
+  }
+
   switch (field.type) {
     case "number": {
       return (
@@ -213,22 +192,6 @@ export function TypedLiteralInput({
           style={fullWidth}
           value={parseNumberLiteral(value)}
           onChange={next => onChange(typeof next === "number" && Number.isFinite(next) ? next : "")}
-        />
-      );
-    }
-
-    case "switch": {
-      const checked = value === true || value === "true" || value === 1 || value === "1";
-
-      return (
-        <Segmented
-          css={segmentedCss}
-          value={checked ? "true" : "false"}
-          options={[
-            { value: "true", label: field.onText?.trim() || "开启" },
-            { value: "false", label: field.offText?.trim() || "关闭" }
-          ]}
-          onChange={next => onChange(next === "true")}
         />
       );
     }
@@ -324,6 +287,149 @@ export function TypedLiteralInput({
       );
     }
   }
+}
+
+export interface ConditionValueInputProps {
+  dataSources?: readonly FormDataSource[];
+  /**
+   * The condition's source field; absent for a context slot, a step output or
+   * a key the scope does not hold.
+   */
+  field?: FormField;
+  placeholder?: string;
+  value: unknown;
+  onChange: (next: unknown) => void;
+}
+
+/**
+ * The comparison value of a linkage condition, shaped by its source field so
+ * the designer picks what the field can hold instead of typing its raw form:
+ * a boolean in its field's words (已勾选 / 未勾选, a switch's on / off text),
+ * one option for a selection — a multi-value field is matched an option at a
+ * time (`contains`) — and a number for a number. Any other source compares as
+ * text.
+ */
+export function ConditionValueInput({
+  dataSources,
+  field,
+  onChange,
+  placeholder = "比较值",
+  value
+}: ConditionValueInputProps): ReactElement {
+  const booleanLabels = booleanValueLabels(field);
+
+  if (booleanLabels !== undefined) {
+    return <BooleanConditionValue {...booleanLabels} value={value} onChange={onChange} />;
+  }
+
+  switch (field?.type) {
+    case "select": {
+      return renderSingleOptionLiteral(field.dataSource, dataSources, value, onChange);
+    }
+
+    case "radio": {
+      return renderSingleOptionLiteral(field.dataSource, dataSources, value, onChange);
+    }
+
+    case "multi-select": {
+      return renderSingleOptionLiteral(field.dataSource, dataSources, value, onChange);
+    }
+
+    case "checkbox-group": {
+      return renderSingleOptionLiteral(field.dataSource, dataSources, value, onChange);
+    }
+
+    case "tree-select": {
+      return renderSingleTreeLiteral(field.dataSource, dataSources, field.leafOnly === true, value, onChange);
+    }
+
+    case "tree-multi-select": {
+      return renderSingleTreeLiteral(field.dataSource, dataSources, field.leafOnly === true, value, onChange);
+    }
+
+    case "number": {
+      return (
+        <InputNumber
+          placeholder={placeholder}
+          style={fullWidth}
+          value={parseNumberLiteral(value)}
+          onChange={next => onChange(typeof next === "number" && Number.isFinite(next) ? next : "")}
+        />
+      );
+    }
+
+    default: {
+      return (
+        <Input
+          placeholder={placeholder}
+          style={fullWidth}
+          value={coerceToString(value)}
+          onChange={event => onChange(event.target.value)}
+        />
+      );
+    }
+  }
+}
+
+/**
+ * A boolean comparison value. Unlike {@link BooleanLiteralInput}, it shows no
+ * answer until one is chosen: a condition seeded with an empty value must not
+ * look as if it compares against 未勾选 when it compares against nothing.
+ */
+function BooleanConditionValue({
+  falseLabel,
+  onChange,
+  trueLabel,
+  value
+}: BooleanLiteralInputProps): ReactElement {
+  const selected = value === true || value === "true"
+    ? "true"
+    : value === false || value === "false" ? "false" : undefined;
+
+  return (
+    <Select
+      placeholder="选择比较值"
+      style={fullWidth}
+      value={selected}
+      options={[
+        { value: "true", label: trueLabel },
+        { value: "false", label: falseLabel }
+      ]}
+      onChange={next => onChange(next === "true")}
+    />
+  );
+}
+
+interface BooleanLiteralInputProps {
+  falseLabel: string;
+  trueLabel: string;
+  value: unknown;
+  onChange: (next: boolean) => void;
+}
+
+/**
+ * A two-way choice for a boolean target (switch / checkbox), reading the
+ * loosely typed literals a hand-written schema may carry (`"true"`, `1`).
+ */
+function BooleanLiteralInput({
+  falseLabel,
+  onChange,
+  trueLabel,
+  value
+}: BooleanLiteralInputProps): ReactElement {
+  const checked = value === true || value === "true" || value === 1 || value === "1";
+
+  return (
+    <Segmented
+      css={segmentedCss}
+      value={checked ? "true" : "false"}
+      options={[
+        { value: "true", label: trueLabel },
+        { value: "false", label: falseLabel }
+      ]}
+      onChange={next => onChange(next === "true")}
+    />
+  );
 }
 
 function renderSingleOptionLiteral(

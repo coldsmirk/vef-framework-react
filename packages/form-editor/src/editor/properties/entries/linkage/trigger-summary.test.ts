@@ -5,12 +5,71 @@ import type { TriggerSummaryScope } from "./trigger-summary";
 import { summarizeRuleActions } from "./action-summary";
 import { summarizeTrigger } from "./trigger-summary";
 
-const FIELDS = new Map<string, Pick<KeyedFormField, "label">>([
-  ["age", { label: "年龄" }],
-  ["name", { label: "姓名" }],
-  ["note", { label: "备注" }],
-  ["amount", { label: "金额" }],
-  ["number", { label: "工号" }]
+const FIELDS = new Map<string, KeyedFormField>([
+  [
+    "age",
+    {
+      id: "F_age",
+      type: "number",
+      key: "age",
+      label: "年龄"
+    }
+  ],
+  [
+    "name",
+    {
+      id: "F_name",
+      type: "textfield",
+      key: "name",
+      label: "姓名"
+    }
+  ],
+  [
+    "note",
+    {
+      id: "F_note",
+      type: "textarea",
+      key: "note",
+      label: "备注"
+    }
+  ],
+  [
+    "amount",
+    {
+      id: "F_amount",
+      type: "number",
+      key: "amount",
+      label: "金额"
+    }
+  ],
+  [
+    "number",
+    {
+      id: "F_number",
+      type: "textfield",
+      key: "number",
+      label: "工号"
+    }
+  ],
+  [
+    "urgent",
+    {
+      id: "F_urgent",
+      type: "checkbox",
+      key: "urgent",
+      label: "加急"
+    }
+  ],
+  [
+    "level",
+    {
+      id: "F_level",
+      type: "radio",
+      key: "level",
+      label: "级别",
+      dataSource: { kind: "static", options: [{ label: "紧急", value: "urgent" }] }
+    }
+  ]
 ]);
 
 const CONTEXT_SOURCES: LinkageContextSource[] = [
@@ -40,7 +99,26 @@ const ACTION_SCOPE: ActionSummaryScope = {
   dataSourceOptions: [{ value: "ds_dept", label: "部门列表" }]
 };
 
+function equalsTrigger(sourceKey: string, value: unknown): LinkageTrigger {
+  return {
+    kind: "condition",
+    condition: {
+      kind: "leaf",
+      sourceKey,
+      operator: "eq",
+      value
+    }
+  };
+}
+
 describe("summarizeTrigger", () => {
+  it("reads a compared value the way it was picked", () => {
+    expect(summarizeTrigger(equalsTrigger("urgent", true), triggerScope())).toBe("加急 等于 已勾选 时");
+    expect(summarizeTrigger(equalsTrigger("urgent", false), triggerScope())).toBe("加急 等于 未勾选 时");
+    expect(summarizeTrigger(equalsTrigger("level", "urgent"), triggerScope())).toBe("级别 等于 紧急 时");
+    expect(summarizeTrigger(equalsTrigger("level", "other"), triggerScope())).toBe("级别 等于 other 时");
+  });
+
   it("formats a single-leaf condition using the condition editor operator labels", () => {
     const trigger: LinkageTrigger = {
       kind: "condition",

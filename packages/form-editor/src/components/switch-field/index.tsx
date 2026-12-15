@@ -3,80 +3,67 @@ import type { FC } from "react";
 import type { FieldComponentProps, FieldDefinition, PropertiesDescriptor, SwitchField } from "../../types";
 
 import { css } from "@emotion/react";
-import { Switch } from "@vef-framework-react/components";
+import { globalCssVars, Switch } from "@vef-framework-react/components";
 
-import { FieldBusyIndicator } from "../../render/parts/field-busy-indicator";
-import { CellFieldFrame, FieldFooter, useFieldCell } from "../../render/parts/field-shell";
-import { Label } from "../../render/parts/label";
+import { CellFieldFrame, FieldShell, useFieldCell } from "../../render/parts/field-shell";
 import { defineFieldDefinition, definePropertyEntry } from "../../types";
 
-const wrapperCss = css({
-  display: "flex",
-  flexDirection: "column",
-  width: "100%"
-});
-
-const rowCss = css({
+/**
+ * Holds the toggle at an input's height, so beside a side label, or in a grid
+ * row next to text inputs, it lines up with them instead of riding high.
+ */
+const controlRowCss = css({
   display: "flex",
   alignItems: "center",
-  gap: 10
+  minHeight: globalCssVars.controlHeight
 });
 
+/**
+ * Renderer for the switch: the field's label in the shared label column like
+ * every other field (top / left / right, from the field or the form), the
+ * toggle in the control slot. `required` only arrives from a `require` linkage
+ * or a `required` field permission — a switch has no static required toggle —
+ * and the shell's marker tracks it like any other field's.
+ */
 const SwitchInput: FC<FieldComponentProps<SwitchField, boolean>> = ({
   disabled,
   domId,
   errors,
   field,
+  labelPosition,
   required,
   value,
   onChange
 }) => {
   const cell = useFieldCell();
+  const control = (
+    <Switch
+      aria-labelledby={cell?.labelId}
+      checked={value === true}
+      checkedChildren={field.onText}
+      disabled={disabled}
+      id={domId}
+      size={field.size}
+      unCheckedChildren={field.offText}
+      onChange={next => onChange(next)}
+    />
+  );
 
   if (cell !== null) {
-    return (
-      <CellFieldFrame outlined errors={errors}>
-        <Switch
-          aria-labelledby={cell.labelId}
-          checked={value === true}
-          checkedChildren={field.onText}
-          disabled={disabled}
-          id={domId}
-          size={field.size}
-          unCheckedChildren={field.offText}
-          onChange={next => onChange(next)}
-        />
-      </CellFieldFrame>
-    );
+    return <CellFieldFrame outlined errors={errors}>{control}</CellFieldFrame>;
   }
 
   return (
-    <div css={wrapperCss}>
-      <div css={rowCss}>
-        <Switch
-          checked={value === true}
-          checkedChildren={field.onText}
-          disabled={disabled}
-          id={domId}
-          size={field.size}
-          unCheckedChildren={field.offText}
-          onChange={next => onChange(next)}
-        />
-
-        {/* The shared Label part carries the required asterisk. SwitchField has no
-            static required toggle, so `required` only arrives from a runtime
-            `require` linkage — the marker must track it like every other field. */}
-        <Label htmlFor={domId} position="right" required={required}>
-          {field.label ?? "开关"}
-        </Label>
-
-        <FieldBusyIndicator />
-      </div>
-
-      {/* Helper text and `require`-linkage validation errors render through the
-          shared field footer, identical to every FieldShell-based field. */}
-      <FieldFooter errors={errors} helperText={field.helperText} />
-    </div>
+    <FieldShell
+      domId={domId}
+      errors={errors}
+      helperText={field.helperText}
+      label={field.label ?? "开关"}
+      labelPosition={field.labelPosition ?? labelPosition}
+      required={required}
+    >
+      <div css={controlRowCss}>{control}</div>
+    </FieldShell>
   );
 };
 

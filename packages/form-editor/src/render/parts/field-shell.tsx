@@ -42,9 +42,9 @@ export function useFieldCell(): FieldCellContextValue | null {
 }
 
 /**
- * Shared layout shell for input-like leaf fields (textfield / number / code
- * editor). Owns the label-vs-control arrangement so each field renderer only
- * provides its control, and the `labelPosition` axis is implemented once.
+ * Shared layout shell for leaf fields (text, number, choice and boolean
+ * controls alike). Owns the label-vs-control arrangement so each field renderer
+ * only provides its control, and the `labelPosition` axis is implemented once.
  *
  * - `top` (default): label above the control.
  * - `left` / `right`: label in a fixed-width column beside the control, with
@@ -114,10 +114,10 @@ const controlCss = css({
 });
 
 /**
- * Secondary text scales, exported so switch-field (which lays its label inline
- * and cannot use FieldShell) shares the exact token set instead of re-hardcoding
- * `fontSize: 12` / a divergent error style. Helper and error share one small
- * scale so the footer band reads as one type level.
+ * Secondary text scales, exported so the other surfaces that print helper or
+ * error text (option and row-loading states) share the exact token set instead
+ * of re-hardcoding `fontSize: 12` / a divergent error style. Helper and error
+ * share one small scale so the footer band reads as one type level.
  */
 export const helperTextCss = css({
   fontSize: globalCssVars.fontSizeSm,
@@ -203,10 +203,11 @@ export interface CellFieldFrameProps {
 }
 
 /**
- * Shared table-cell frame for {@link FieldShell} and inline controls like
- * `SwitchInput`. Keeps row height constant across validation state changes by
- * placing the single-line error message inside a fixed bottom slot, with full
- * text surfaced via `title` when truncated in narrow columns.
+ * Shared table-cell frame for {@link FieldShell} and the controls that frame
+ * their own cell (`SwitchInput`, `CheckboxInput`). Keeps row height constant
+ * across validation state changes by placing the single-line error message
+ * inside a fixed bottom slot, with full text surfaced via `title` when
+ * truncated in narrow columns.
  */
 export function CellFieldFrame({
   children,
@@ -252,11 +253,10 @@ export interface FieldFooterProps {
 }
 
 /**
- * The helper-text + error band shared by {@link FieldShell} and the switch field
- * (which lays its label inline and so cannot use FieldShell). Centralizes the
- * small-scale token set, the `errors.join("、")` separator, and the `role="alert"`
- * contract so the two paths can never drift. Renders nothing when there is neither
- * helper text nor an error.
+ * The helper-text + error band shared by {@link FieldShell} and the container
+ * chrome. Centralizes the small-scale token set, the `errors.join("、")`
+ * separator, and the `role="alert"` contract so the paths can never drift.
+ * Renders nothing when there is neither helper text nor an error.
  */
 export function FieldFooter({ errors, helperText }: FieldFooterProps): ReactElement | null {
   if (!helperText && !errors?.length) {

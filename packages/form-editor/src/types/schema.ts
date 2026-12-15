@@ -440,12 +440,13 @@ export interface NumberField extends FormFieldBase, KeyedNode, Validatable {
 }
 
 /**
- * Boolean toggle. Keyed: contributes a boolean value via `key`.
+ * Boolean toggle for a yes / no question. Keyed: contributes `true` / `false`
+ * via `key`, `false` until turned on.
  *
- * Intentionally not `Validatable`: a switch always holds a value (on / off) with
- * no empty state, so a static `required` rule has no meaningful "must be
- * provided" semantics. Dynamic requiring via a `require` linkage rule is still
- * supported, and those validation errors render like any other field.
+ * Intentionally not `Validatable`: a switch always holds an answer, and "no" is
+ * as valid as "yes", so a static `required` rule has nothing to ask. A
+ * `require` linkage rule (or a `required` field permission) still applies and
+ * means "must be on", the same contract as {@link CheckboxField}.
  */
 export interface SwitchField extends FormFieldBase, KeyedNode {
   type: "switch";
@@ -465,6 +466,24 @@ export interface SwitchField extends FormFieldBase, KeyedNode {
    * mobile switch has no size token).
    */
   size?: "default" | "small";
+}
+
+/**
+ * A single checkbox: a confirmation ("我已阅读并同意") or a yes / no mark. Keyed:
+ * contributes `true` / `false` via `key`, `false` until checked.
+ *
+ * Its only validation is `validate.required`, which means "must be checked" —
+ * `false` is an answer, not an empty value. The other `Validatable` rules do
+ * not apply to a boolean and are never offered.
+ */
+export interface CheckboxField extends FormFieldBase, KeyedNode, Validatable {
+  type: "checkbox";
+  helperText?: string;
+  /**
+   * Caption beside the box, naming what checking it means. Omitted, the box
+   * reads its state instead — 是 when checked, 否 when not.
+   */
+  text?: string;
 }
 
 /**
@@ -867,6 +886,7 @@ export interface FormFieldTypeMap {
   "code-editor": CodeEditorField;
   number: NumberField;
   switch: SwitchField;
+  checkbox: CheckboxField;
   button: ButtonField;
   select: SelectField;
   "multi-select": MultiSelectField;

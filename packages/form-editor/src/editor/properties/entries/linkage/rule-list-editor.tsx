@@ -310,6 +310,7 @@ export const RuleListEditor: FC<RuleListEditorProps> = ({
 
   const triggerSummaryScope = {
     fieldsByKey: scope.fieldsByKey,
+    dataSources: scope.dataSources,
     contextSources: scope.contextSources,
     ownerLabel: ownerNodeId === null ? undefined : ownerLabel
   };

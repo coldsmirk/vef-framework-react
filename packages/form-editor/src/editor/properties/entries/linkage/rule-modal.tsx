@@ -109,7 +109,7 @@ export function RuleDraftModal({
 
   // Built through the same shared hook as `NodeReferenceScopeProvider`, only
   // while this dialog is mounted so `$vars` edits never re-render closed rows.
-  const referenceScope = useFieldOptionsReferenceScope(scope.fieldOptions);
+  const referenceScope = useFieldOptionsReferenceScope(scope.fieldOptions, scope.fieldsByKey);
 
   const issues = useDraftRuleIssues(ownerNodeId, draft);
   const { byKey: outputErrors } = useMemo(

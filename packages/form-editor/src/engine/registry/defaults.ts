@@ -1,4 +1,5 @@
 import { buttonDefinition } from "../../components/button";
+import { checkboxFieldDefinition } from "../../components/checkbox-field";
 import { checkboxGroupFieldDefinition } from "../../components/checkbox-group-field";
 import { codeEditorDefinition } from "../../components/code-editor";
 import { flexDefinition, gridDefinition, matrixTableDefinition, sectionDefinition, subformDefinition, tabsDefinition } from "../../components/containers";
@@ -33,6 +34,7 @@ export function registerDefaults(registry: FormFieldRegistry): void {
   registry.register(codeEditorDefinition);
   registry.register(numberFieldDefinition);
   registry.register(switchFieldDefinition);
+  registry.register(checkboxFieldDefinition);
   registry.register(selectFieldDefinition);
   registry.register(multiSelectFieldDefinition);
   registry.register(treeSelectFieldDefinition);

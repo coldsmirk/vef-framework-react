@@ -619,6 +619,10 @@ export function getFieldDefaultValue(field: KeyedFormField): unknown {
       return false;
     }
 
+    case "checkbox": {
+      return false;
+    }
+
     case "checkbox-group": {
       return [];
     }

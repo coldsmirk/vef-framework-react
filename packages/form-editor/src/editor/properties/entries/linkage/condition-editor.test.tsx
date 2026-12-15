@@ -2,7 +2,7 @@ import type * as ComponentsModule from "@vef-framework-react/components";
 import type { CodeEditorProps } from "@vef-framework-react/components";
 import type { ChangeEvent, ReactElement } from "react";
 
-import type { LinkageCondition, LinkageConditionGroup } from "../../../../types";
+import type { FormField, LinkageCondition, LinkageConditionGroup } from "../../../../types";
 import type { SourceFieldOption } from "./options";
 
 import { render, screen } from "@testing-library/react";
@@ -62,6 +62,7 @@ function group(children: LinkageCondition[]): LinkageConditionGroup {
 interface HarnessProps {
   initial: LinkageCondition;
   sourceOptions?: SourceFieldOption[];
+  fieldsByKey?: ReadonlyMap<string, FormField>;
   onCommit: (next: LinkageCondition) => void;
 }
 
@@ -71,6 +72,7 @@ interface HarnessProps {
  * store write.
  */
 function Harness({
+  fieldsByKey,
   initial,
   sourceOptions = SOURCE_OPTIONS,
   onCommit
@@ -80,6 +82,7 @@ function Harness({
   return (
     <ReferenceScopeProvider value={{
       fieldOptions: sourceOptions,
+      fieldsByKey,
       variables: [],
       contextSources: []
     }}
@@ -152,6 +155,100 @@ describe("ConditionEditor", () => {
       render(<Harness initial={group([leaf({ sourceKey: "ghost" })])} onCommit={vi.fn()} />);
 
       expect(screen.getByText("ghost（未识别）")).toBeInTheDocument();
+    });
+  });
+
+  describe("comparison value shaped by the source field", () => {
+    const fields = new Map<string, FormField>([
+      [
+        "urgent",
+        {
+          id: "F_urgent",
+          type: "checkbox",
+          key: "urgent",
+          label: "加急"
+        }
+      ],
+      [
+        "level",
+        {
+          id: "F_level",
+          type: "radio",
+          key: "level",
+          label: "级别",
+          dataSource: { kind: "static", options: [{ label: "普通", value: "normal" }, { label: "紧急", value: "urgent" }] }
+        }
+      ],
+      [
+        "amount",
+        {
+          id: "F_amount",
+          type: "number",
+          key: "amount",
+          label: "金额"
+        }
+      ]
+    ]);
+    const options: SourceFieldOption[] = [
+      { value: "urgent", label: "加急 · urgent" },
+      { value: "level", label: "级别 · level" },
+      { value: "amount", label: "金额 · amount" }
+    ];
+
+    it("compares a boolean source against 已勾选 / 未勾选, stored as a boolean", async () => {
+      const user = userEvent.setup();
+      const onCommit = vi.fn();
+
+      render(<Harness fieldsByKey={fields} initial={group([leaf({ sourceKey: "urgent" })])} sourceOptions={options} onCommit={onCommit} />);
+
+      expect(screen.getByText("选择比较值"), "an unset value shows no answer").toBeInTheDocument();
+
+      await user.click(screen.getAllByRole("combobox").at(2) as HTMLElement);
+      await user.click(await screen.findByText("未勾选"));
+
+      expect(lastCondition(onCommit)).toEqual(group([leaf({ sourceKey: "urgent", value: false })]));
+    });
+
+    it("compares a selection source against one of its options", async () => {
+      const user = userEvent.setup();
+      const onCommit = vi.fn();
+
+      render(<Harness fieldsByKey={fields} initial={group([leaf({ sourceKey: "level" })])} sourceOptions={options} onCommit={onCommit} />);
+
+      await user.click(screen.getAllByRole("combobox").at(2) as HTMLElement);
+      await user.click(await screen.findByText("紧急"));
+
+      expect(lastCondition(onCommit)).toEqual(group([leaf({ sourceKey: "level", value: "urgent" })]));
+    });
+
+    it("compares a number source against a number", async () => {
+      const user = userEvent.setup();
+      const onCommit = vi.fn();
+
+      render(
+        <Harness
+          fieldsByKey={fields}
+          sourceOptions={options}
+          initial={group([
+            leaf({
+              sourceKey: "amount",
+              operator: "gt",
+              value: ""
+            })
+          ])}
+          onCommit={onCommit}
+        />
+      );
+
+      await user.type(screen.getByPlaceholderText("比较值"), "5");
+
+      expect(lastCondition(onCommit)).toEqual(group([
+        leaf({
+          sourceKey: "amount",
+          operator: "gt",
+          value: 5
+        })
+      ]));
     });
   });
 

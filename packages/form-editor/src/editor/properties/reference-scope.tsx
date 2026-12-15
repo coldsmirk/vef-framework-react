@@ -2,7 +2,7 @@ import type { SelectProps } from "@vef-framework-react/components";
 import type { ReactElement, ReactNode } from "react";
 
 import type { PriorStepSchema } from "../../engine/linkage";
-import type { FormVariable, LinkageContextSource } from "../../types";
+import type { FormDataSource, FormField, FormVariable, LinkageContextSource } from "../../types";
 import type { SourceFieldOption } from "./entries/linkage/options";
 
 import { css } from "@emotion/react";
@@ -19,6 +19,17 @@ import { useFieldOptionsReferenceScope, useScopeFieldOptions, useScopeFields } f
  */
 export interface ReferenceScope {
   fieldOptions: readonly SourceFieldOption[];
+  /**
+   * The keyed fields behind {@link fieldOptions}, by key, where the editor
+   * knows them — what lets a condition offer its source field's own values
+   * (是 / 否, the options) as the comparison value.
+   */
+  fieldsByKey?: ReadonlyMap<string, FormField>;
+  /**
+   * The form's data sources, which a selection field's `ref` options resolve
+   * through.
+   */
+  dataSources?: readonly FormDataSource[];
   variables: readonly FormVariable[];
   contextSources: readonly LinkageContextSource[];
   /**

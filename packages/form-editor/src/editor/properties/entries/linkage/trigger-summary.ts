@@ -1,12 +1,18 @@
-import type { KeyedFormField, LinkageCondition, LinkageContextSource, LinkageTrigger } from "../../../../types";
+import type { FormDataSource, KeyedFormField, LinkageCondition, LinkageContextSource, LinkageTrigger } from "../../../../types";
 
 import { assertNever } from "../../../../engine/assert-never";
-import { coerceToString } from "../coerce";
+import { parseLeafSource } from "../../../../engine/linkage/scope";
 import { describeReference, truncateSnippet } from "./action-summary";
+import { describeConditionValue } from "./condition-value";
 import { operatorLabelFor, operatorNeedsValue, triggerLabelFor } from "./options";
 
 export interface TriggerSummaryScope {
-  fieldsByKey: ReadonlyMap<string, Pick<KeyedFormField, "label">>;
+  fieldsByKey: ReadonlyMap<string, KeyedFormField>;
+  /**
+   * The form's data sources, through which a selection field's `ref` options
+   * — and so the label of a compared value — resolve.
+   */
+  dataSources?: readonly FormDataSource[];
   contextSources: readonly LinkageContextSource[];
   /**
    * Display name of the owning field or container; omitted for form-level
@@ -20,7 +26,7 @@ const EXPRESSION_CONDITION_LABEL = "满足表达式";
 
 function describeCondition(
   condition: LinkageCondition,
-  scope: Pick<TriggerSummaryScope, "contextSources" | "fieldsByKey">,
+  scope: Pick<TriggerSummaryScope, "contextSources" | "dataSources" | "fieldsByKey">,
   nested = false
 ): string {
   let current = condition;
@@ -44,9 +50,11 @@ function describeCondition(
         return `${source} ${operator}`;
       }
 
-      const rawValue = coerceToString(current.value).trim();
+      const parsed = parseLeafSource(current.sourceKey);
+      const sourceField = parsed.kind === "form" && parsed.path.length === 0 ? scope.fieldsByKey.get(parsed.key) : undefined;
+      const value = describeConditionValue(current.value, sourceField, scope.dataSources);
 
-      return `${source} ${operator} ${rawValue.length > 0 ? truncateSnippet(rawValue) : "（未填）"}`;
+      return `${source} ${operator} ${value.length > 0 ? truncateSnippet(value) : "（未填）"}`;
     }
 
     case "group": {
