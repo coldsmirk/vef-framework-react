@@ -1,16 +1,16 @@
 import type { ReactElement } from "react";
 
 import type { FormEditorStoreApi } from "../../store/form-store";
-import type { Block, FormSchema } from "../../types";
+import type { Block, FormSchema, LabelPosition } from "../../types";
 
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useEffect } from "react";
 
 import { currentLayer } from "../../engine/schema/presentation";
-import { findNode } from "../../engine/schema/walk";
+import { findNode, isContainerNode } from "../../engine/schema/walk";
 import { FormEditorStoreProvider, useFormEditorStore, useFormEditorStoreApi } from "../../store/form-store";
-import { BlockLayoutSection } from "./block-layout-section";
+import { BlockLayoutSection, LabelPositionSection } from "./block-layout-section";
 
 const FIELD_ID = "Field_1";
 
@@ -109,5 +109,64 @@ describe("BlockLayoutSection", () => {
 
       expect(stackOf(api)).toEqual({ width: { value: 60, unit: "%" } });
     });
+  });
+});
+
+function LabelHarness({ onReady }: { onReady: (api: FormEditorStoreApi) => void }): ReactElement | null {
+  const api = useFormEditorStoreApi();
+  const node = useFormEditorStore(s => findNode(currentLayer(s.schema, s.device), FIELD_ID));
+
+  useEffect(() => onReady(api), [api, onReady]);
+
+  return node && !isContainerNode(node) ? <LabelPositionSection field={node} /> : null;
+}
+
+function setupLabel(layerLabelPosition?: LabelPosition): FormEditorStoreApi {
+  let api!: FormEditorStoreApi;
+  const schema = schemaWith(field());
+
+  if (layerLabelPosition !== undefined) {
+    schema.presentations.pc.labelPosition = layerLabelPosition;
+  }
+
+  render(
+    <FormEditorStoreProvider initialState={{ schema }}>
+      <LabelHarness
+        onReady={ready => {
+          api = ready;
+        }}
+      />
+    </FormEditorStoreProvider>
+  );
+
+  return api;
+}
+
+function labelPositionOf(api: FormEditorStoreApi): LabelPosition | undefined {
+  const node = api.getState().schema.presentations.pc.children[0];
+
+  return node !== undefined && !isContainerNode(node) ? node.labelPosition : undefined;
+}
+
+describe("LabelPositionSection", () => {
+  it("shows that the field follows the form until it sets its own", () => {
+    setupLabel("left");
+
+    expect(screen.getByText("跟随表单（左侧）")).toBeInTheDocument();
+  });
+
+  it("sets the field's own placement and clears it back to the form's", async () => {
+    const user = userEvent.setup();
+    const api = setupLabel();
+
+    await user.click(screen.getByRole("combobox", { name: "标签位置" }));
+    await user.click(await screen.findByText("左侧右对齐"));
+
+    expect(labelPositionOf(api)).toBe("right");
+
+    await user.click(screen.getByLabelText("close-circle"));
+
+    expect(labelPositionOf(api)).toBeUndefined();
+    expect(screen.getByText("跟随表单（上方）")).toBeInTheDocument();
   });
 });

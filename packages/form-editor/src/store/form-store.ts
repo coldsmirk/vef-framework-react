@@ -4,7 +4,7 @@ import type { DateGranularityField } from "../engine/schema/date-granularity";
 import type { DropTarget } from "../engine/schema/edit-ops";
 import type { DateGranularityScrubTarget } from "../engine/schema/reconcile";
 import type { ScopePath } from "../engine/schema/walk";
-import type { Block, DateGranularity, FieldCreateResult, FieldDefinition, FlexSlot, FormDataSource, FormField, FormSchema, FormVariable, GapScale, PresentationDevice, PresentationLayer, StackSlot } from "../types";
+import type { Block, DateGranularity, FieldCreateResult, FieldDefinition, FlexSlot, FormDataSource, FormField, FormSchema, FormVariable, LabelPosition, PresentationDevice, PresentationLayer, StackSlot } from "../types";
 
 import { createComponentStore } from "@vef-framework-react/core";
 
@@ -80,9 +80,13 @@ export type PropertiesTabId = "control" | "form";
  * id, form-scope linkage, form-global variables / data sources) live on the
  * schema; `gap` is a layout default applied to the active device's presentation.
  */
-export type FormSchemaPatch = Partial<Pick<FormSchema, "dataSources" | "id" | "linkage" | "variables">> & {
-  gap?: GapScale;
-};
+/**
+ * The layout defaults a patch sets on the active device's presentation rather
+ * than on the shared form metadata.
+ */
+type LayerPatch = Partial<Pick<PresentationLayer, "gap" | "labelPosition">>;
+
+export type FormSchemaPatch = Partial<Pick<FormSchema, "dataSources" | "id" | "linkage" | "variables">> & LayerPatch;
 
 /**
  * One form-global entry of the left sidebar's `数据` tab.
@@ -545,25 +549,36 @@ const result: ReturnedComponentStoreResult<FormEditorStoreState, { schema?: Form
         const { device, schema } = get();
         const {
           gap,
+          labelPosition,
           ...shared
         } = patch;
+        const layerPatch: LayerPatch = {};
+
+        if (Object.hasOwn(patch, "gap")) {
+          layerPatch.gap = gap;
+        }
+
+        if (Object.hasOwn(patch, "labelPosition")) {
+          layerPatch.labelPosition = labelPosition;
+        }
 
         // A patch that changes nothing must not push an undo entry (or a
         // fresh schema identity) — every other mutator reports identity the
-        // same way. Shared keys compare by reference; `gap` against the
-        // active device's layer.
+        // same way. Shared keys compare by reference; layout defaults against
+        // the active device's layer.
         const sharedChanged = (Object.keys(shared) as Array<keyof typeof shared>)
           .some(key => schema[key] !== shared[key]);
         // Only against a presentation that EXISTS: `currentLayer` falls back to
-        // an empty layer for an undesigned device, and writing a gap onto that
-        // fallback materializes the presentation — replacing the mobile seed
-        // state (and its one-click convert-from-PC entry) with an empty canvas.
-        // Materializing stays reserved for an explicit seed or the first insert.
-        const gapChanged = "gap" in patch
-          && resolvePresentation(schema, device) !== undefined
-          && currentLayer(schema, device).gap !== gap;
+        // an empty layer for an undesigned device, and writing a layout default
+        // onto that fallback materializes the presentation — replacing the
+        // mobile seed state (and its one-click convert-from-PC entry) with an
+        // empty canvas. Materializing stays reserved for an explicit seed or
+        // the first insert.
+        const presentation = resolvePresentation(schema, device);
+        const layerChanged = presentation !== undefined
+          && (Object.keys(layerPatch) as Array<keyof LayerPatch>).some(key => presentation[key] !== layerPatch[key]);
 
-        if (!sharedChanged && !gapChanged) {
+        if (!sharedChanged && !layerChanged) {
           return;
         }
 
@@ -594,16 +609,17 @@ const result: ReturnedComponentStoreResult<FormEditorStoreState, { schema?: Form
           next.id = schema.id;
         }
 
-        // `gap` is a layout default of the active device's presentation, not
-        // shared form metadata — route it there (skipped when the patched gap
-        // is already in place, so the layer keeps its identity).
-        if (gapChanged) {
-          const layer: PresentationLayer = { ...currentLayer(next, device) };
+        // `gap` and `labelPosition` are layout defaults of the active device's
+        // presentation, not shared form metadata — route them there (skipped
+        // when they are already in place, so the layer keeps its identity). A
+        // cleared default drops its key rather than storing `undefined`.
+        if (layerChanged) {
+          const layer: PresentationLayer = { ...currentLayer(next, device), ...layerPatch };
 
-          if (gap === undefined) {
-            delete layer.gap;
-          } else {
-            layer.gap = gap;
+          for (const key of Object.keys(layerPatch) as Array<keyof LayerPatch>) {
+            if (layer[key] === undefined) {
+              delete layer[key];
+            }
           }
 
           set({ schema: withPresentation(next, device, layer) });
@@ -1364,6 +1380,15 @@ export const useFormEditorStore = result.useStore;
  */
 export function useCurrentLayer(): PresentationLayer {
   return useFormEditorStore(state => currentLayer(state.schema, state.device));
+}
+
+/**
+ * The active device's label placement — what a field without its own follows.
+ * A scalar selector, so the canvas's field previews re-render only when it
+ * changes, never on unrelated edits to the layer.
+ */
+export function useLayerLabelPosition(): LabelPosition {
+  return useFormEditorStore(state => currentLayer(state.schema, state.device).labelPosition ?? "top");
 }
 
 /**

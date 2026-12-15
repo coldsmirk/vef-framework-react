@@ -278,6 +278,26 @@ describe("FormRenderer", () => {
     expect(input).toHaveValue("hello");
   });
 
+  it("places labels by the presentation's default unless a field sets its own", () => {
+    const schema: FormSchema = {
+      id: "Form_1",
+      version: 2,
+      presentations: {
+        pc: {
+          labelPosition: "left",
+          children: [makeField("name"), makeField("code", { labelPosition: "top" })]
+        }
+      }
+    };
+
+    renderRuntime(<FormRenderer schema={schema} />);
+
+    expect(screen.getByRole("textbox", { name: "name" }).closest("[data-field-shell]"))
+      .toHaveAttribute("data-label-position", "left");
+    expect(screen.getByRole("textbox", { name: "code" }).closest("[data-field-shell]"))
+      .toHaveAttribute("data-label-position", "top");
+  });
+
   it("renders containers through the active registry's chrome", () => {
     const registry = createDefaultRegistry();
     registry.setContainerChrome({

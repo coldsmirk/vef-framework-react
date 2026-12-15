@@ -27,6 +27,7 @@ import type {
   GapScale,
   GridNode,
   KeyedFormField,
+  LabelPosition,
   LinkageEvaluators,
   LinkageTriggerKind,
   PresentationDevice,
@@ -314,6 +315,10 @@ interface RenderCtx {
    * for flex / grid containers.
    */
   gutter: number;
+  /**
+   * The presentation's label placement, which a field without its own follows.
+   */
+  labelPosition: LabelPosition;
   /**
    * Host-supplied `defaultValues` before schema seeding, used by fixed-row
    * subforms to distinguish stored records (non-empty array → lock, never
@@ -892,11 +897,12 @@ function FormRendererInner({
         form,
         gutter: resolveStackGap(runtimeSchema.gap, DEFAULT_STACK_GAP),
         initialValues: defaultValues,
+        labelPosition: runtimeSchema.labelPosition ?? "top",
         namePrefix: "",
         renderFieldExtra
       };
     },
-    [boundParams, defaultValues, disabled, domIdPrefix, evaluators, fieldPermissions, form, renderFieldExtra, runtimeSchema.gap, sequenceEnv]
+    [boundParams, defaultValues, disabled, domIdPrefix, evaluators, fieldPermissions, form, renderFieldExtra, runtimeSchema.gap, runtimeSchema.labelPosition, sequenceEnv]
   );
 
   return (
@@ -1733,7 +1739,7 @@ function FieldSlot({
     () => getLinkageSourceKeys(field).map(key => `${ctx.namePrefix}${key}`),
     [field, ctx.namePrefix]
   );
-  const labelPosition = field.labelPosition ?? "top";
+  const labelPosition = field.labelPosition ?? ctx.labelPosition;
   // Globally-unique DOM id: the renderer-instance prefix separates co-mounted
   // renderers of the same schema, and the row name-prefix separates a subform
   // template's per-row instances — without both, duplicate ids cross-wire

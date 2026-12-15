@@ -1,7 +1,7 @@
 import type { ChangeEvent, ReactElement } from "react";
 
 import type { FormSchemaPatch } from "../../store/form-store";
-import type { FormSchema, GapScale, PresentationLayer } from "../../types";
+import type { FormSchema, GapScale, LabelPosition, PresentationLayer } from "../../types";
 
 import { css } from "@emotion/react";
 import { globalCssVars, Input, Select } from "@vef-framework-react/components";
@@ -58,10 +58,16 @@ const GAP_OPTIONS: Array<{ label: string; value: GapScale }> = [
   { label: "大", value: "large" }
 ];
 
+export const LABEL_POSITION_OPTIONS: Array<{ label: string; value: LabelPosition }> = [
+  { label: "上方", value: "top" },
+  { label: "左侧", value: "left" },
+  { label: "左侧右对齐", value: "right" }
+];
+
 export interface FormBasicsSectionProps {
   /**
-   * The active device's presentation — source of the per-device layout default
-   * (stack gap).
+   * The active device's presentation — source of the per-device layout
+   * defaults (stack gap, label placement).
    */
   layer: PresentationLayer;
   /**
@@ -72,8 +78,8 @@ export interface FormBasicsSectionProps {
 }
 
 /**
- * Form-level identity (`id`) and per-device layout default (`gap`), mounted at
- * the top of the right panel's `表单` tab.
+ * Form-level identity (`id`) and per-device layout defaults (`gap`,
+ * `labelPosition`), mounted at the top of the right panel's `表单` tab.
  *
  * The form ID is the only free-form input the schema validator constrains
  * (`id_required`: non-empty string — a blanked id would fail re-import), so it
@@ -88,6 +94,7 @@ export function FormBasicsSection({
 }: FormBasicsSectionProps): ReactElement {
   const formIdInputId = useId();
   const gapId = useId();
+  const labelPositionId = useId();
   // Pending invalid id text, or null when the input mirrors the schema. Only
   // invalid drafts are held locally — valid input patches straight through, so
   // external schema changes (undo / import) keep flowing into the input.
@@ -142,6 +149,20 @@ export function FormBasicsSection({
             value={layer.gap ?? "medium"}
             onChange={gap => onPatch({ gap })}
           />
+        </div>
+
+        <div css={fieldCss}>
+          <label css={labelCss} htmlFor={labelPositionId}>标签位置</label>
+
+          <Select<LabelPosition>
+            id={labelPositionId}
+            options={LABEL_POSITION_OPTIONS}
+            style={selectStyle}
+            value={layer.labelPosition ?? "top"}
+            onChange={labelPosition => onPatch({ labelPosition })}
+          />
+
+          <span css={descriptionCss}>字段可在「布局」里单独设置</span>
         </div>
       </section>
     </>

@@ -1,12 +1,13 @@
 import type { ReactElement } from "react";
 
-import type { Block, ContainerNode, CssLength, FlexSlot, StackSlot } from "../../types";
+import type { Block, ContainerNode, CssLength, FlexSlot, FormField, LabelPosition, StackSlot } from "../../types";
 
 import { css } from "@emotion/react";
 import { Button, globalCssVars, Input, InputNumber, Segmented, Select } from "@vef-framework-react/components";
 
 import { gridColumnCount } from "../../render/grid-style";
-import { useFormEditorStoreApi } from "../../store/form-store";
+import { useFormEditorStoreApi, useLayerLabelPosition } from "../../store/form-store";
+import { LABEL_POSITION_OPTIONS } from "./form-basics-section";
 
 const sectionCss = css({
   display: "flex",
@@ -339,6 +340,51 @@ function StackSlotControl({ node }: { node: Block }): ReactElement {
       </div>
 
       <span css={hintCss}>留空为满宽；设定宽度后可用最小 / 最大宽度做响应式约束，并选择水平对齐。</span>
+    </section>
+  );
+}
+
+/**
+ * The selected field's own label placement, over the form's default for this
+ * device (表单 › 布局 › 标签位置). Cleared, the field follows the form again.
+ */
+export function LabelPositionSection({ field }: { field: FormField }): ReactElement {
+  const storeApi = useFormEditorStoreApi();
+  const formLabelPosition = useLayerLabelPosition();
+  const formLabel = LABEL_POSITION_OPTIONS.find(option => option.value === formLabelPosition)?.label;
+
+  const setLabelPosition = (labelPosition: LabelPosition | undefined): void => {
+    storeApi.getState().editField({
+      fieldId: field.id,
+      updater: current => {
+        const next = { ...current, labelPosition };
+
+        if (labelPosition === undefined) {
+          delete next.labelPosition;
+        }
+
+        return next;
+      }
+    });
+  };
+
+  return (
+    <section css={sectionCss}>
+      <span css={titleCss}>布局 · 标签</span>
+
+      <div css={rowCss}>
+        <span css={labelCss}>标签位置</span>
+
+        <Select<LabelPosition>
+          allowClear
+          aria-label="标签位置"
+          options={LABEL_POSITION_OPTIONS}
+          placeholder={`跟随表单（${formLabel}）`}
+          style={controlStyle}
+          value={field.labelPosition}
+          onChange={value => setLabelPosition(value ?? undefined)}
+        />
+      </div>
     </section>
   );
 }

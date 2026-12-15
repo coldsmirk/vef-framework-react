@@ -1861,6 +1861,28 @@ describe("form store", () => {
       expect(api.getState().schema.presentations.pc.gap).toBeUndefined();
     });
 
+    it("routes the label position to the active device's layer and clears it", () => {
+      const api = setup();
+
+      act(() => api.getState().patchSchema({ labelPosition: "left" }));
+
+      expect(api.getState().schema.presentations.pc.labelPosition).toBe("left");
+
+      act(() => api.getState().patchSchema({ labelPosition: undefined }));
+
+      expect("labelPosition" in api.getState().schema.presentations.pc).toBe(false);
+    });
+
+    it("does not materialize an undesigned presentation through a label position edit", () => {
+      const api = setup();
+      act(() => api.getState().insertField({ definition: textfieldDefinition }));
+      act(() => api.getState().setDevice("mobile"));
+
+      act(() => api.getState().patchSchema({ labelPosition: "left" }));
+
+      expect(api.getState().schema.presentations.mobile).toBeUndefined();
+    });
+
     it("pushes no history entry when the patch changes nothing", () => {
       const api = setup();
       act(() => api.getState().patchSchema({ gap: "large" }));

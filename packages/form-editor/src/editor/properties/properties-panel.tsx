@@ -8,13 +8,14 @@ import { css } from "@emotion/react";
 import { Button, globalCssVars, ScrollArea } from "@vef-framework-react/components";
 import { Suspense, useEffect, useMemo, useState } from "react";
 
+import { isKeyedField } from "../../engine/keys";
 import { findNodeWithParentContainer, isContainerNode, isLeafField } from "../../engine/schema/walk";
 import { EditorIcon } from "../../icons";
 import { useFieldRegistry } from "../../store/engine-provider";
 import { useCurrentLayer, useFormEditorStore, useFormEditorStoreApi } from "../../store/form-store";
 import { useEditorLayout } from "../editor-layout-context";
 import { panelBodyCss, propertiesDockCss, propertiesDrawerTriggerCss } from "../styles";
-import { BlockLayoutSection } from "./block-layout-section";
+import { BlockLayoutSection, LabelPositionSection } from "./block-layout-section";
 import { ContainerProperties } from "./container-properties";
 import { BUILT_IN_PROPERTY_ENTRIES } from "./entries/built-ins";
 import { FormPropertiesTab } from "./form-properties-tab";
@@ -438,7 +439,16 @@ function TabContent({
   // align, or a flex slot / grid span / table-subform column width depending on
   // the field's parent — rather than descriptor-driven property groups.
   if (activeTab === "layout") {
-    return <BlockLayoutSection node={field} parent={parent} />;
+    // A field that binds a value carries a label, except in a table subform,
+    // where the column header labels it.
+    const labeled = isKeyedField(field) && !(parent?.type === "subform" && parent.variant === "table");
+
+    return (
+      <>
+        <BlockLayoutSection node={field} parent={parent} />
+        {labeled ? <LabelPositionSection field={field} /> : null}
+      </>
+    );
   }
 
   const groups = groupsForTab(descriptor, activeTab);

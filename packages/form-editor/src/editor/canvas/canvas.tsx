@@ -54,7 +54,7 @@ import { FormRenderer } from "../../render/form-renderer";
 import { gridCellStyle, gridColumnCount, gridContainerStyle } from "../../render/grid-style";
 import { DEFAULT_STACK_GAP, resolveStackGap, stackSlotStyle } from "../../render/stack-style";
 import { useContainerChrome, useFieldRegistry } from "../../store/engine-provider";
-import { useFormEditorStore, useFormEditorStoreApi } from "../../store/form-store";
+import { useFormEditorStore, useFormEditorStoreApi, useLayerLabelPosition } from "../../store/form-store";
 import { dropZoneId, fallbackDropZoneId, FIELD_DRAG_TYPE } from "../dnd";
 import { usePreviewRuntime } from "../preview-runtime-context";
 import { ACTION_BAR_RISE, CanvasField, STACK_GAP_VAR, SubtreeDraggingContext } from "./canvas-field";
@@ -688,6 +688,7 @@ const EditorBlock = memo(EditorBlockBase);
  */
 function LeafFieldPreview({ block }: { block: FormField }): ReactElement {
   const [value, setValue] = useState<unknown>();
+  const layerLabelPosition = useLayerLabelPosition();
 
   // Canvas-scoped dom id: the kept-alive edit document coexists with the
   // preview's FormRenderer in the DOM, and the runtime owns `field-<id>` —
@@ -696,6 +697,7 @@ function LeafFieldPreview({ block }: { block: FormField }): ReactElement {
     <FormFieldRenderer
       domId={`canvas-field-${block.id}`}
       field={block}
+      labelPosition={block.labelPosition ?? layerLabelPosition}
       value={value}
       onChange={setValue}
     />

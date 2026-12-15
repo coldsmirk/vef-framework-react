@@ -59,7 +59,9 @@ export const GAP_SCALES: readonly GapScale[] = ["small", "medium", "large"];
 export const DEFAULT_GAP_SCALE: GapScale = "medium";
 
 /**
- * Label placement for input-like leaf fields.
+ * Label placement for labeled leaf fields: `top` above the control, `left` in a
+ * fixed column beside it, `right` in that same column with the text aligned
+ * against the control.
  */
 export type LabelPosition = "top" | "left" | "right";
 
@@ -186,6 +188,10 @@ interface BlockBase extends NodeBase {
 interface FormFieldBase extends BlockBase {
   type: string;
   label?: string;
+  /**
+   * This field's own label placement; omitted, it follows its presentation's
+   * {@link PresentationLayer.labelPosition}.
+   */
   labelPosition?: LabelPosition;
 }
 
@@ -1240,6 +1246,11 @@ export interface PresentationLayer {
    * {@link DEFAULT_GAP_SCALE}.
    */
   gap?: GapScale;
+  /**
+   * Where this device's field labels sit unless a field sets its own. Defaults
+   * to `top`.
+   */
+  labelPosition?: LabelPosition;
   children: Block[];
 }
 

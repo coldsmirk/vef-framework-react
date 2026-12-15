@@ -48,7 +48,7 @@ export function useFieldCell(): FieldCellContextValue | null {
  *
  * - `top` (default): label above the control.
  * - `left` / `right`: label in a fixed-width column beside the control, with
- * helper text and errors spanning the full width underneath.
+ * helper text and errors under the control, in its column.
  */
 
 const stackCss = css({
@@ -104,7 +104,11 @@ const sideLabelInnerCss = css({
 
 const sideLabelRightCss = css({ textAlign: "right" });
 
+// A column, so the helper / error band under the control stacks below it in
+// the control's own column rather than under the side label.
 const controlCss = css({
+  display: "flex",
+  flexDirection: "column",
   flex: 1,
   minWidth: 0
 });
@@ -355,7 +359,7 @@ export function FieldShell({
 
   if (labelPosition === "left" || labelPosition === "right") {
     return (
-      <div css={stackCss} data-field-shell="">
+      <div css={stackCss} data-field-shell="" data-label-position={labelPosition}>
         <div css={rowCss}>
           <div css={[sideLabelCss, labelPosition === "right" ? sideLabelRightCss : undefined]}>
             <span css={sideLabelInnerCss}>
@@ -364,16 +368,17 @@ export function FieldShell({
             </span>
           </div>
 
-          <div css={controlCss}>{body}</div>
+          <div css={controlCss}>
+            {body}
+            <FieldFooter errors={errors} helperText={helperText} />
+          </div>
         </div>
-
-        <FieldFooter errors={errors} helperText={helperText} />
       </div>
     );
   }
 
   return (
-    <div css={stackCss} data-field-shell="">
+    <div css={stackCss} data-field-shell="" data-label-position={labelPosition}>
       <div css={topLabelRowCss}>
         {labelNode}
         <FieldBusyIndicator />

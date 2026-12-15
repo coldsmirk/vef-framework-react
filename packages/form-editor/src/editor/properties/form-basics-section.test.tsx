@@ -114,6 +114,20 @@ describe("FormBasicsSection", () => {
     });
   });
 
+  describe("label position", () => {
+    it("defaults to labels above the fields and patches the chosen placement", async () => {
+      const user = userEvent.setup();
+      const onPatch = setupSection();
+
+      expect(screen.getByText("上方")).toBeInTheDocument();
+
+      await user.click(screen.getByLabelText("标签位置"));
+      await user.click(await screen.findByText("左侧"));
+
+      expect(onPatch).toHaveBeenCalledWith({ labelPosition: "left" });
+    });
+  });
+
   describe("layout gap", () => {
     it("patches the selected gap preset", async () => {
       const user = userEvent.setup();
