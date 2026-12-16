@@ -1,14 +1,13 @@
 import type { KindDescriptor } from "@vef-framework-react/approval-flow-editor";
 
-import type { BusinessBindingConfig, BusinessKindDescriptor, Flow, InitiatorKind, InitiatorParams, InstanceStatus } from "../../../types";
+import type { BusinessKindDescriptor, Flow, InitiatorKind, InitiatorParams } from "../../../types";
 import type { CategoryTreeOption } from "../../category-page/form";
-import type { FlowDraftBasic } from "./types";
+import type { FlowDraftBasic, FlowMode } from "./types";
 
 import { WindowPreview, WindowRuleEditor } from "@vef-framework-react/calendar";
 import {
   Button,
   Card,
-  Collapse,
   Flex,
   globalCssVars,
   Grid,
@@ -28,7 +27,6 @@ import { PlusIcon, Trash2Icon } from "lucide-react";
 import { useRef } from "react";
 
 import { PrincipalSelect } from "../../../components";
-import { INSTANCE_STATUS_LABELS } from "../../../components/status/labels";
 import { BUILTIN_INITIATOR_KINDS, VOID_REQUEST_KIND } from "../../../types";
 import { VoidPolicySection } from "./void-policy";
 
@@ -110,132 +108,6 @@ function InitiatorsEditor({
   );
 }
 
-const PROJECTABLE_STATUSES: readonly InstanceStatus[] = ["running", "approved", "rejected", "withdrawn", "returned", "terminated", "voided"];
-
-/**
- * The business write-back configuration. Key columns must exactly match a
- * complete primary/unique key on the target table; the instance-id column is
- * the compare-and-set fence and is mandatory.
- */
-function BusinessBindingEditor({
-  binding,
-  onChange
-}: {
-  binding: BusinessBindingConfig;
-  onChange: (next: BusinessBindingConfig) => void;
-}) {
-  return (
-    <Stack gap={12}>
-      <Grid columnGap="small" rowGap={12}>
-        <Grid.Item span={12}>
-          <Labeled required label="业务表名">
-            <Input
-              placeholder="如 biz_purchase_order"
-              value={binding.tableName}
-              onChange={event => onChange({ ...binding, tableName: event.target.value })}
-            />
-          </Labeled>
-        </Grid.Item>
-
-        <Grid.Item span={12}>
-          <Labeled required hint="必须与业务表上的主键或唯一键完全一致" label="记录键列">
-            <Select<string[]>
-              mode="tags"
-              open={false}
-              placeholder="输入列名，回车添加"
-              style={{ width: "100%" }}
-              value={binding.keyColumns}
-              onChange={keyColumns => onChange({ ...binding, keyColumns })}
-            />
-          </Labeled>
-        </Grid.Item>
-
-        <Grid.Item span={12}>
-          <Labeled required label="状态列">
-            <Input
-              placeholder="如 approval_status"
-              value={binding.statusColumn}
-              onChange={event => onChange({ ...binding, statusColumn: event.target.value })}
-            />
-          </Labeled>
-        </Grid.Item>
-
-        <Grid.Item span={12}>
-          <Labeled required hint="防止过期实例覆盖新一轮审批的写入" label="实例 ID 列">
-            <Input
-              placeholder="如 approval_instance_id"
-              value={binding.instanceIdColumn ?? ""}
-              onChange={event => onChange({ ...binding, instanceIdColumn: event.target.value || undefined })}
-            />
-          </Labeled>
-        </Grid.Item>
-
-        <Grid.Item span={12}>
-          <Labeled label="开始时间列">
-            <Input
-              placeholder="可选"
-              value={binding.startedAtColumn ?? ""}
-              onChange={event => onChange({ ...binding, startedAtColumn: event.target.value || undefined })}
-            />
-          </Labeled>
-        </Grid.Item>
-
-        <Grid.Item span={12}>
-          <Labeled label="完成时间列">
-            <Input
-              placeholder="可选"
-              value={binding.finishedAtColumn ?? ""}
-              onChange={event => onChange({ ...binding, finishedAtColumn: event.target.value || undefined })}
-            />
-          </Labeled>
-        </Grid.Item>
-      </Grid>
-
-      <Collapse
-        ghost
-        items={[
-          {
-            key: "statusMapping",
-            label: "状态映射（可选，缺省写入状态原文）",
-            children: (
-              <Grid columnGap="small" rowGap={12}>
-                {PROJECTABLE_STATUSES.map(status => (
-                  <Grid.Item key={status} span={8}>
-                    <Labeled label={INSTANCE_STATUS_LABELS[status]}>
-                      <Input
-                        placeholder={status}
-                        value={binding.statusMapping?.[status] ?? ""}
-                        onChange={event => {
-                          const next = { ...binding.statusMapping };
-
-                          if (event.target.value === "") {
-                            delete next[status];
-                          } else {
-                            next[status] = event.target.value;
-                          }
-
-                          onChange({ ...binding, statusMapping: next });
-                        }}
-                      />
-                    </Labeled>
-                  </Grid.Item>
-                ))}
-              </Grid>
-            )
-          }
-        ]}
-      />
-    </Stack>
-  );
-}
-
-const EMPTY_BINDING: BusinessBindingConfig = {
-  tableName: "",
-  keyColumns: [],
-  statusColumn: "",
-  instanceIdColumn: undefined
-};
-
 export interface BasicStepProps {
   basic: FlowDraftBasic;
   businessKinds?: BusinessKindDescriptor[];
@@ -252,17 +124,51 @@ export interface BasicStepProps {
   initiatorKinds?: ReadonlyArray<KindDescriptor<InitiatorKind>>;
   categoryOptions: CategoryTreeOption[];
   /**
-   * The flow code and whether the flow is shared are immutable after creation.
+   * The flow type, its business kind, its code and whether it is shared are
+   * immutable after creation.
    */
   isEditing: boolean;
   onBasicChange: (patch: Partial<FlowDraftBasic>) => void;
   onInitiatorsChange: (next: InitiatorParams[]) => void;
 }
 
+const FLOW_MODE_OPTIONS: Array<{ label: string; value: FlowMode }> = [
+  { label: "表单流程", value: "form" },
+  { label: "业务流程", value: "business" }
+];
+
 /**
- * Step 1 — the flow's settings: identity, labels, initiation permission, and
- * the business binding. Everything here lands in `create`/`update`; the
- * deployable definition follows in the next steps.
+ * What a business kind's descriptor says about the flow's code: a single-flow
+ * kind fixes it, any other kind leaves it to the designer.
+ */
+function codeHint(isEditing: boolean, mode: FlowMode, kind: BusinessKindDescriptor | undefined): string {
+  if (kind?.flowCode) {
+    return `由业务类型「${kind.label}」决定，业务模块按此编码发起审批`;
+  }
+
+  if (isEditing) {
+    return "流程编码创建后不可修改";
+  }
+
+  return mode === "business" && kind
+    ? "该业务类型可配置多条流程，业务配置按编码选择使用哪一条；创建后不可修改"
+    : "唯一标识，创建后不可修改";
+}
+
+/**
+ * How the chosen kind writes approval state back, as its descriptor declares.
+ */
+function bindingHint(kind: BusinessKindDescriptor): string {
+  return kind.binding
+    ? `审批状态回写到业务表 ${kind.binding.tableName} 的 ${kind.binding.statusColumn} 列`
+    : "该业务类型不回写业务表";
+}
+
+/**
+ * Step 1 — the flow's settings: its type, identity, labels and initiation
+ * permission. A business flow takes its fields, its write-back and possibly
+ * its code from the kind's descriptor. Everything here lands in
+ * `create`/`update`; the deployable definition follows in the next steps.
  */
 export function BasicStep({
   basic,
@@ -279,6 +185,23 @@ export function BasicStep({
   onInitiatorsChange
 }: BasicStepProps) {
   const previousWindow = useRef(basic.initiationWindow);
+  const kind = businessKinds?.find(item => item.kind === basic.businessKind);
+
+  // The code and the name follow the kind: a single-flow kind's code replaces
+  // the input, and a name still equal to the previous kind's label follows
+  // the next one. Neither overwrites what the designer typed.
+  function changeKind(next: BusinessKindDescriptor | undefined, mode: FlowMode): void {
+    const supported = !next || (next.kind !== VOID_REQUEST_KIND && next.isVoidable);
+    const nameFollowsKind = basic.name.trim() === "" || basic.name === kind?.label;
+
+    onBasicChange({
+      mode,
+      businessKind: next?.kind,
+      code: next?.flowCode ?? (kind?.flowCode ? "" : basic.code),
+      name: nameFollowsKind ? next?.label ?? "" : basic.name,
+      ...!supported && { voidPolicy: "disabled", voidFlowCode: undefined }
+    });
+  }
 
   return (
     <Stack
@@ -291,10 +214,55 @@ export function BasicStep({
     >
       <Card title="基本信息">
         <Grid columnGap="small" rowGap={12}>
-          <Grid.Item span={12}>
-            <Labeled required hint={isEditing ? "流程编码创建后不可修改" : "唯一标识，创建后不可修改"} label="流程编码">
-              <Input
+          <Grid.Item span={basic.mode === "business" ? 12 : 24}>
+            <Labeled
+              required
+              label="流程类型"
+              hint={isEditing
+                ? "创建后不可修改"
+                : basic.mode === "business"
+                  ? "由业务模块发起，字段与状态回写由业务类型决定"
+                  : "自行设计表单，由用户直接发起"}
+            >
+              <Radio.Group
+                aria-label="流程类型"
                 disabled={isEditing}
+                options={FLOW_MODE_OPTIONS}
+                optionType="button"
+                value={basic.mode}
+                onChange={event => changeKind(undefined, event.target.value as FlowMode)}
+              />
+            </Labeled>
+          </Grid.Item>
+
+          {basic.mode === "business" && (
+            <Grid.Item span={12}>
+              <Labeled required hint={kind ? bindingHint(kind) : undefined} label="业务类型">
+                <Select<string>
+                  aria-busy={loadingBusinessKinds}
+                  aria-label="业务类型"
+                  disabled={isEditing}
+                  loading={loadingBusinessKinds}
+                  options={businessKinds?.map(item => { return { value: item.kind, label: item.label }; })}
+                  placeholder="选择业务类型"
+                  showSearch={{ optionFilterProp: "label" }}
+                  style={{ width: "100%" }}
+                  value={basic.businessKind}
+                  onChange={value => changeKind(businessKinds?.find(item => item.kind === value), "business")}
+                />
+              </Labeled>
+
+              {businessKindsError && <Text role="alert" type="danger">{`业务类型加载失败：${businessKindsError}`}</Text>}
+
+              {basic.businessKind && !kind && businessKinds
+                && <Text type="danger">该业务类型已不可用。</Text>}
+            </Grid.Item>
+          )}
+
+          <Grid.Item span={12}>
+            <Labeled required hint={codeHint(isEditing, basic.mode, kind)} label="流程编码">
+              <Input
+                disabled={isEditing || Boolean(kind?.flowCode)}
                 placeholder="如 leave-request"
                 value={basic.code}
                 onChange={event => onBasicChange({ code: event.target.value })}
@@ -445,49 +413,6 @@ export function BasicStep({
         </Stack>
       </Card>
 
-      <Card title="业务类型">
-        <Stack gap={12}>
-          <Select<string>
-            allowClear
-            aria-busy={loadingBusinessKinds}
-            aria-label="业务类型"
-            loading={loadingBusinessKinds}
-            options={businessKinds?.map(item => { return { value: item.kind, label: item.label }; })}
-            placeholder="使用流程表单"
-            showSearch={{ optionFilterProp: "label" }}
-            value={basic.businessKind}
-            onChange={businessKind => {
-              const supported = !businessKind || (businessKind !== VOID_REQUEST_KIND && businessKinds?.some(item => item.kind === businessKind && item.isVoidable));
-              onBasicChange({
-                businessKind,
-                businessBinding: undefined,
-                ...!supported && { voidPolicy: "disabled", voidFlowCode: undefined }
-              });
-            }}
-          />
-
-          {businessKindsError && <Text role="alert" type="danger">{`业务类型加载失败：${businessKindsError}`}</Text>}
-
-          {basic.businessKind && !businessKinds?.some(item => item.kind === basic.businessKind) && businessKinds
-            && <Text type="danger">该业务类型已不可用，请重新选择。</Text>}
-
-          {basic.businessKind && (
-            <>
-              <Flex align="center" gap="small">
-                <Switch
-                  aria-label="回写审批状态到业务表"
-                  checked={Boolean(basic.businessBinding)}
-                  onChange={enabled => onBasicChange({ businessBinding: enabled ? EMPTY_BINDING : undefined })}
-                />
-
-                <Text>回写审批状态到业务表</Text>
-              </Flex>
-
-              {basic.businessBinding && <BusinessBindingEditor binding={basic.businessBinding} onChange={businessBinding => onBasicChange({ businessBinding })} />}
-            </>
-          )}
-        </Stack>
-      </Card>
     </Stack>
   );
 }

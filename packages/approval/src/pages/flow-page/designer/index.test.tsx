@@ -37,7 +37,7 @@ const flow: Flow = {
   currentVersion: 1
 };
 
-function renderBusinessDesigner(initialFlow: Flow) {
+function renderBusinessDesigner(initialFlow: Flow | undefined) {
   const writes: ApiRequest[] = [];
   const lookups: ApiRequest[] = [];
   const apiClient = mockApprovalApi(req => {
@@ -95,7 +95,7 @@ function renderBusinessDesigner(initialFlow: Flow) {
               {
                 id: "a",
                 kind: "approval",
-                data: { rollbackDataStrategy: "keep" }
+                data: {}
               },
               { id: "end", kind: "end" }
             ],
@@ -120,6 +120,13 @@ function renderBusinessDesigner(initialFlow: Flow) {
           kind: "meeting",
           label: "会议预订",
           isVoidable: true,
+          flowCode: "meeting_approval",
+          binding: {
+            tableName: "meeting",
+            keyColumns: ["id"],
+            statusColumn: "status",
+            instanceIdColumn: "approval_id"
+          },
           formFields: [
             {
               key: "chair",
@@ -181,9 +188,11 @@ describe("business kind design", () => {
   });
 
   it("stops loading and explains a failed business catalog beside the picker", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: PointerEventsCheckLevel.Never });
     const catalog = Promise.withResolvers<unknown>();
     const apiClient = mockApprovalApi(({ action }) => action === "list_business_kinds" ? catalog.promise : []);
     render(<FlowDesignerDrawer open tenantId="t" onClose={vi.fn()} />, { apiClient });
+    await user.click(await screen.findByText("业务流程"));
     const picker = await screen.findByRole("combobox", { name: "业务类型" });
     expect(picker).toHaveAttribute("aria-busy", "true");
     catalog.reject(new Error("目录服务暂不可用"));
@@ -273,36 +282,57 @@ describe("business kind design", () => {
     await user.keyboard("{Escape}");
   });
 
-  it("replaces form design with the registered catalog and deploys only JSON storage", async () => {
+  it("takes a single-flow kind's code and shows its declared write-back", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+    renderBusinessDesigner(undefined);
+    const code = () => screen.getByPlaceholderText("如 leave-request");
+    await user.type(await screen.findByPlaceholderText("如 leave-request"), "typed");
+    expect(code()).toHaveValue("typed");
+    await user.click(screen.getByText("业务流程"));
+    await user.click(screen.getByLabelText("业务类型"));
+    await user.click(await screen.findByText("会议预订", { selector: ".vef-select-item-option-content" }));
+    expect(code()).toHaveValue("meeting_approval");
+    expect(code()).toBeDisabled();
+    expect(screen.getByText("由业务类型「会议预订」决定，业务模块按此编码发起审批")).toBeVisible();
+    expect(screen.getByText("审批状态回写到业务表 meeting 的 status 列")).toBeVisible();
+    expect(screen.getByPlaceholderText("如 请假审批")).toHaveValue("会议预订");
+    expect(screen.queryByText("回写审批状态到业务表")).not.toBeInTheDocument();
+    await user.click(screen.getByText("表单流程"));
+    expect(code()).toHaveValue("");
+    expect(code()).toBeEnabled();
+    expect(screen.getByPlaceholderText("如 请假审批")).toHaveValue("");
+    expect(screen.queryByRole("combobox", { name: "业务类型" })).not.toBeInTheDocument();
+  });
+
+  it("keeps an existing flow's type and deploys its catalog with JSON storage", async () => {
     const user = userEvent.setup({ pointerEventsCheck: PointerEventsCheckLevel.Never });
     const { writes } = renderBusinessDesigner({
       ...flow,
-      voidPolicy: "approval",
-      voidFlowCode: "cancel"
-    });
-    expect(await screen.findByText("表单设计")).toBeVisible();
-    await user.click(screen.getByLabelText("业务类型"));
-    await user.click(await screen.findByText("会议预订"));
-    const next = screen.getByText("下一步").closest("button")!;
-    await waitFor(() => expect(next).toBeEnabled());
-    expect(screen.queryByText("流程表单编辑器")).not.toBeInTheDocument();
-    expect(screen.getByRole("switch", { name: "回写审批状态到业务表" })).not.toBeChecked();
-    await user.click(next);
-    expect(screen.getByText("业务字段目录")).toBeVisible();
-    expect(screen.getAllByText("主持人")[0]).toBeVisible();
-    await user.click(next);
-    await user.click(next);
-    await user.click(screen.getByText("部署并发布"));
-    await waitFor(() => expect(writes).toHaveLength(3));
-    expect(writes[0]?.params).toMatchObject({
+      code: "meeting_approval",
       businessKind: "meeting",
       voidPolicy: "approval",
       voidFlowCode: "cancel"
     });
+    const nextLabel = await screen.findByText("下一步");
+    const next = nextLabel.closest("button")!;
+    await waitFor(() => expect(next).toBeEnabled());
+    expect(screen.getByRole("radio", { name: "业务流程" })).toBeDisabled();
+    expect(screen.getByRole("combobox", { name: "业务类型" })).toBeDisabled();
+    await user.click(next);
+    expect(screen.getByText("业务字段目录")).toBeVisible();
+    expect(screen.getAllByText("主持人")[0]).toBeVisible();
+    expect(screen.queryByText("流程表单编辑器")).not.toBeInTheDocument();
+    await user.click(next);
+    await user.click(next);
+    expect(screen.getByText("业务流程 · 会议预订")).toBeVisible();
+    expect(screen.getByText("meeting.status")).toBeVisible();
+    await user.click(screen.getByText("部署并发布"));
+    await waitFor(() => expect(writes).toHaveLength(3));
+    expect(writes[0]?.params).toMatchObject({ voidPolicy: "approval", voidFlowCode: "cancel" });
+    expect(writes[0]?.params).not.toHaveProperty("businessKind");
+    expect(writes[0]?.params).not.toHaveProperty("businessBinding");
     expect(writes[1]?.params).toMatchObject({ storageMode: "json" });
     expect(writes[1]?.params?.formSchema).toBeUndefined();
-    expect(writes[1]?.params?.flowDefinition).toMatchObject({ nodes: [{}, { id: "a", data: {} }, {}] });
-    expect(JSON.stringify(writes[1]?.params?.flowDefinition)).not.toContain("rollbackDataStrategy");
   });
 });
 

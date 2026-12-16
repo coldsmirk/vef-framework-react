@@ -54,6 +54,14 @@ const catalog: BusinessKindDescriptor[] = [
     kind: "office.meeting",
     label: "会议室预订",
     isVoidable: true,
+    flowCode: "meeting",
+    binding: {
+      tableName: "meeting",
+      keyColumns: ["id"],
+      instanceIdColumn: "approval_id",
+      statusColumn: "status",
+      statusMapping: { approved: "reserved", voided: "cancelled" }
+    },
     formFields: [
       {
         key: "subject",
@@ -111,13 +119,6 @@ const meetingFlow: Flow = {
   instanceTitleTemplate: "会议室预订申请",
   isActive: true,
   currentVersion: 1,
-  businessBinding: {
-    tableName: "meeting",
-    keyColumns: ["id"],
-    instanceIdColumn: "approval_id",
-    statusColumn: "status",
-    statusMapping: { approved: "reserved", voided: "cancelled" }
-  },
   initiationWindow: { timezone: "Asia/Shanghai", windows: [{ times: [{ startsAt: "09:00:00", endsAt: "17:00:00" }] }] }
 };
 const flows: Flow[] = [
@@ -128,7 +129,6 @@ const flows: Flow[] = [
     code: "meeting-void",
     name: "会议作废审批",
     businessKind: VOID_REQUEST_KIND,
-    businessBinding: undefined,
     initiationWindow: undefined
   }
 ];

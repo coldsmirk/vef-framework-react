@@ -27,7 +27,6 @@ import {
   formTableNameIssue,
   hasFormTables,
   initiatorsForSubmit,
-  isBindingValid,
   missingTitleField,
   suggestFormTableName
 } from "./types";
@@ -167,10 +166,10 @@ function DesignerBody({
         icon: flow.icon ?? undefined,
         description: flow.description ?? undefined,
         labels: flow.labels ?? {},
+        mode: flow.businessKind ? "business" : "form",
         businessKind: flow.businessKind,
         voidPolicy: flow.voidPolicy ?? "disabled",
         voidFlowCode: flow.voidFlowCode ?? undefined,
-        businessBinding: flow.businessBinding ?? undefined,
         adminUserIds: flow.adminUserIds,
         isAllInitiationAllowed: flow.isAllInitiationAllowed,
         instanceTitleTemplate: flow.instanceTitleTemplate,
@@ -320,8 +319,7 @@ function DesignerBody({
     && basic.name.trim() !== ""
     && basic.categoryId !== ""
     && basic.instanceTitleTemplate.trim() !== ""
-    && (!basic.businessKind || (kind !== undefined && !missingField))
-    && (!basic.businessBinding || Boolean(kind && isBindingValid(basic.businessBinding)))
+    && (basic.mode === "form" || (kind !== undefined && !missingField))
     && (basic.isAllInitiationAllowed || initiatorsForSubmit(draft).length > 0);
   // Existing tables keep their name, so only a name still to be saved is checked.
   const tableNameIssue = !basic.businessKind && draft.storageMode === "table" && !hasFormTables(draft)
@@ -350,11 +348,10 @@ function DesignerBody({
     setSubmitting(true);
 
     try {
-      // Both of these are settings the backend rejects when they contradict
-      // their mode: a standalone flow must carry no binding, a flow open to
-      // everyone must carry no initiator rules. The in-progress state is
-      // dropped only here, so toggling either switch never loses input.
-      const { businessKind, businessBinding } = basic;
+      // The backend rejects initiator rules on a flow open to everyone; the
+      // in-progress rules are dropped only here, so toggling the switch never
+      // loses input.
+      const { businessKind } = basic;
       const initiators = initiatorsForSubmit(currentDraft);
       const formTableName = formTableNameForSubmit(currentDraft);
       const storageMode = businessKind ? "json" : currentDraft.storageMode;
@@ -393,7 +390,6 @@ function DesignerBody({
           description: basic.description,
           labels: basic.labels,
           businessKind,
-          businessBinding,
           voidPolicy: basic.voidPolicy ?? "disabled",
           voidFlowCode: basic.voidFlowCode,
           adminUserIds: basic.adminUserIds,
@@ -411,8 +407,6 @@ function DesignerBody({
           icon: basic.icon,
           description: basic.description,
           labels: basic.labels,
-          businessKind,
-          businessBinding,
           voidPolicy: basic.voidPolicy ?? "disabled",
           voidFlowCode: basic.voidFlowCode,
           adminUserIds: basic.adminUserIds,
@@ -487,7 +481,7 @@ function DesignerBody({
     />,
     <ReviewStep
       key="review"
-      businessKindLabel={kind?.label}
+      businessKind={kind}
       draft={draft}
       fields={kind?.formFields ?? projection?.fields ?? []}
       publishNow={publishNow}

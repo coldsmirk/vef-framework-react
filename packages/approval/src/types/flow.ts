@@ -8,10 +8,10 @@ import type { InitiatorKind, InstanceStatus, StorageMode, VersionStatus } from "
 import type { VoidPolicy } from "./void";
 
 /**
- * Optional projection for a business-kind flow, mirroring the Go
- * `approval.BusinessBindingConfig`. All table / column names must be plain
- * SQL identifiers; `keyColumns` must exactly match a complete, non-null
- * primary or unique key on `tableName`.
+ * How a business kind writes approval state back to its records, mirroring
+ * the Go `approval.BusinessBindingConfig`. The kind declares it in code
+ * (`BusinessKindDescriptor.binding`) and deploy freezes it into the version;
+ * a flow never carries one.
  */
 export interface BusinessBindingConfig {
   tableName: string;
@@ -36,6 +36,9 @@ export interface BusinessBindingConfig {
  * A flow definition record, mirroring the Go `approval.Flow`.
  */
 export interface Flow extends FullAudited {
+  /**
+   * The kind the flow serves, absent for a form flow. Fixed at creation.
+   */
   businessKind?: string;
   /**
    * The tenant that owns and manages the flow; it never changes.
@@ -61,7 +64,6 @@ export interface Flow extends FullAudited {
    * characters.
    */
   labels?: Record<string, string>;
-  businessBinding?: BusinessBindingConfig | null;
   adminUserIds: string[];
   isAllInitiationAllowed: boolean;
   instanceTitleTemplate: string;
@@ -94,6 +96,9 @@ export interface FlowVersion extends FullAudited {
   formFields?: FormFieldDefinition[] | null;
   publishedAt?: string | null;
   publishedBy?: string | null;
+  /**
+   * The kind's binding as it stood when the version was deployed.
+   */
   businessBinding?: BusinessBindingConfig | null;
   /**
    * How a table-storage version's data derives from its base version's,
@@ -268,10 +273,25 @@ export interface KindOptions {
   initiators: Array<KindDescriptor<InitiatorKind>>;
 }
 
+/**
+ * A registered business kind, mirroring the Go `approval.BusinessKindDescriptor`
+ * — the contract the kind declares in code.
+ */
 export interface BusinessKindDescriptor {
   kind: string;
   label: string;
   formFields: ApprovalFormField[];
+  /**
+   * Set for a single-flow kind: each tenant runs one flow of the kind under
+   * this code, which business code starts approvals by. Absent, several flows
+   * of the kind may exist, each under a code its designer chooses.
+   */
+  flowCode?: string;
+  /**
+   * How the kind writes approval state back to its records; absent when it
+   * writes nothing back.
+   */
+  binding?: BusinessBindingConfig;
   isVoidable: boolean;
 }
 
@@ -297,6 +317,9 @@ export interface InitiatorParams {
  * Parameters for `approval/flow.create`.
  */
 export interface CreateFlowParams {
+  /**
+   * The kind the flow serves, omitted for a form flow; fixed at creation.
+   */
   businessKind?: string;
   tenantId: string;
   /**
@@ -304,13 +327,17 @@ export interface CreateFlowParams {
    * unique among the shared flows of every tenant.
    */
   isShared?: boolean;
-  code: string;
+  /**
+   * The flow's code. May be omitted for a single-flow kind, whose flow takes
+   * the kind's `flowCode`; any other code is refused for it, and its code is
+   * refused to every other flow.
+   */
+  code?: string;
   name: string;
   categoryId: string;
   icon?: string;
   description?: string;
   labels?: Record<string, string>;
-  businessBinding?: BusinessBindingConfig;
   adminUserIds?: string[];
   isAllInitiationAllowed: boolean;
   instanceTitleTemplate: string;
@@ -329,16 +356,15 @@ export interface CreateFlowParams {
 /**
  * Parameters for `approval/flow.update`. Omitted `labels` clears the stored
  * set (full replace semantics), and so does an omitted `formTableName`, which
- * is refused once the flow's tables exist: restate it unchanged.
+ * is refused once the flow's tables exist: restate it unchanged. The code and
+ * the business kind are fixed at creation.
  */
 export interface UpdateFlowParams {
-  businessKind?: string;
   flowId: string;
   name: string;
   icon?: string;
   description?: string;
   labels?: Record<string, string>;
-  businessBinding?: BusinessBindingConfig;
   adminUserIds?: string[];
   isAllInitiationAllowed: boolean;
   instanceTitleTemplate: string;

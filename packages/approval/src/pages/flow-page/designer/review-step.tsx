@@ -1,5 +1,6 @@
 import type { ApprovalFormField } from "@vef-framework-react/approval-form-bridge";
 
+import type { BusinessKindDescriptor } from "../../../types";
 import type { FlowDraft } from "./types";
 
 import { WindowRuleSummary } from "@vef-framework-react/calendar";
@@ -22,7 +23,10 @@ import { formTableNameForSubmit, initiatorsForSubmit } from "./types";
 
 export interface ReviewStepProps {
   draft: FlowDraft;
-  businessKindLabel?: string;
+  /**
+   * The kind a business flow serves, as its descriptor declares it.
+   */
+  businessKind?: BusinessKindDescriptor;
   /**
    * The deploy-derived field inventory (from the client-side projection).
    */
@@ -39,7 +43,7 @@ export interface ReviewStepProps {
  */
 export function ReviewStep({
   draft,
-  businessKindLabel,
+  businessKind,
   fields,
   versionDescription,
   publishNow,
@@ -75,12 +79,21 @@ export function ReviewStep({
               children: basic.name
             },
             {
-              key: "binding",
-              label: "业务绑定",
-              children: basic.businessBinding
-                ? <Tag color="blue">{`业务表 ${basic.businessBinding?.tableName ?? ""}`}</Tag>
-                : businessKindLabel ?? "流程表单"
+              key: "mode",
+              label: "流程类型",
+              children: basic.mode === "business" ? `业务流程 · ${businessKind?.label ?? basic.businessKind ?? ""}` : "表单流程"
             },
+            ...basic.mode === "business"
+              ? [
+                  {
+                    key: "binding",
+                    label: "状态回写",
+                    children: businessKind?.binding
+                      ? <Tag color="blue">{`${businessKind.binding.tableName}.${businessKind.binding.statusColumn}`}</Tag>
+                      : "不回写业务表"
+                  }
+                ]
+              : [],
             {
               key: "initiation",
               label: "发起权限",

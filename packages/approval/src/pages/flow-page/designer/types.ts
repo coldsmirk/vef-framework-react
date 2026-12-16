@@ -2,7 +2,14 @@ import type { FlowDefinition } from "@vef-framework-react/approval-flow-editor";
 import type { WindowRule } from "@vef-framework-react/calendar";
 import type { FormSchema } from "@vef-framework-react/form-editor";
 
-import type { BusinessBindingConfig, FormStorage, InitiatorParams, StorageMode, VoidPolicy } from "../../../types";
+import type { FormStorage, InitiatorParams, StorageMode, VoidPolicy } from "../../../types";
+
+/**
+ * Whether a flow designs its own form or serves a business kind, whose
+ * descriptor supplies the fields, the write-back and possibly the code. Fixed
+ * once the flow is created.
+ */
+export type FlowMode = "form" | "business";
 
 /**
  * The flow-settings half of the designer draft — everything
@@ -20,8 +27,12 @@ export interface FlowDraftBasic {
   icon?: string;
   description?: string;
   labels: Record<string, string>;
+  mode: FlowMode;
+  /**
+   * The kind a business flow serves; unset until one is chosen, and always
+   * unset for a form flow.
+   */
   businessKind?: string;
-  businessBinding?: BusinessBindingConfig;
   adminUserIds: string[];
   isAllInitiationAllowed: boolean;
   instanceTitleTemplate: string;
@@ -133,6 +144,7 @@ export function createEmptyDraft(tenantId: string): FlowDraft {
       name: "",
       categoryId: "",
       labels: {},
+      mode: "form",
       adminUserIds: [],
       isAllInitiationAllowed: false,
       instanceTitleTemplate: ""
@@ -144,13 +156,6 @@ export function createEmptyDraft(tenantId: string): FlowDraft {
     flowDefinition: EMPTY_FLOW_DEFINITION
   };
 }
-
-/**
- * Mirrors the backend's business-identifier whitelist
- * (`approval.ValidateBusinessIdentifier`): table / column names must be plain
- * SQL identifiers.
- */
-export const BUSINESS_IDENTIFIER_PATTERN = /^[A-Z_]\w{0,62}$/i;
 
 /**
  * Check direct field substitutions used by the title input. Advanced Go
@@ -195,31 +200,4 @@ export function initiatorsForSubmit(draft: FlowDraft): InitiatorParams[] {
   }
 
   return draft.initiators.filter(rule => rule.ids.length > 0);
-}
-
-/**
- * Client-side pre-check of the backend binding save gate
- * (`binding.NormalizeConfig`): table, key columns, status column and
- * instance-id column are mandatory, every name must be a plain SQL
- * identifier, and status-mapping values must not be blank.
- */
-export function isBindingValid(binding: BusinessBindingConfig | undefined): boolean {
-  if (!binding) {
-    return false;
-  }
-
-  const identifiers = [
-    binding.tableName,
-    ...binding.keyColumns,
-    binding.statusColumn,
-    ...binding.instanceIdColumn === undefined ? [] : [binding.instanceIdColumn],
-    ...binding.startedAtColumn !== undefined && binding.startedAtColumn !== "" ? [binding.startedAtColumn] : [],
-    ...binding.finishedAtColumn !== undefined && binding.finishedAtColumn !== "" ? [binding.finishedAtColumn] : []
-  ];
-
-  return binding.keyColumns.length > 0
-    && binding.instanceIdColumn !== undefined
-    && binding.instanceIdColumn !== ""
-    && identifiers.every(identifier => BUSINESS_IDENTIFIER_PATTERN.test(identifier))
-    && Object.values(binding.statusMapping ?? {}).every(value => value === undefined || value.trim() !== "");
 }
