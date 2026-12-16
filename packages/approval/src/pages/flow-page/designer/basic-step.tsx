@@ -311,11 +311,15 @@ export function BasicStep({
                 ? "创建后不可修改"
                 : "开启后所有机构都可发起，审批人与抄送人可以指定其他机构的用户或部门。创建后不可修改"}
             >
-              <Switch
-                checked={basic.isShared}
-                disabled={isEditing}
-                onChange={isShared => onBasicChange({ isShared })}
-              />
+              {/* Labeled stretches its children to the column; a switch keeps its own width. */}
+              <Flex>
+                <Switch
+                  aria-label="全局流程"
+                  checked={basic.isShared}
+                  disabled={isEditing}
+                  onChange={isShared => onBasicChange({ isShared })}
+                />
+              </Flex>
             </Labeled>
           </Grid.Item>
 
