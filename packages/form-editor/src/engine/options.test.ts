@@ -13,6 +13,7 @@ import {
   indexOptionsByValue,
   isTreeSelectField,
   matchesOptionQuery,
+  nextUniqueItemValue,
   selectableOptionsForField,
   toTopLevelOptions,
   walkOptionTree
@@ -168,6 +169,14 @@ describe("option tree utilities", () => {
     expect(countOptionNodes(REGION_TREE)).toBe(6);
     expect(countOptionNodes([])).toBe(0);
     expect([...collectOptionValues(REGION_TREE)]).toEqual(["east", "zj", "hz", "nb", "sh", "north"]);
+  });
+
+  it("mints item_N values that skip the ones in use and never repeat", () => {
+    const used = new Set(["item_1", "item_3"]);
+    const seq = { current: 1 };
+
+    expect([nextUniqueItemValue(used, seq), nextUniqueItemValue(used, seq)]).toEqual(["item_2", "item_4"]);
+    expect(used).toEqual(new Set(["item_1", "item_2", "item_3", "item_4"]));
   });
 
   it("strips children for flat controls while preserving disabled and description", () => {

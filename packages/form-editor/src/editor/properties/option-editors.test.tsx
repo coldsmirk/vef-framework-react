@@ -7,12 +7,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 
 import { dragSortableRow } from "../../../test-utils";
-import {
-  OptionListEditor,
-  parseBulkOptionInput,
-  parseBulkOptionLines,
-  parseIndentedOptionLines
-} from "./option-editors";
+import { OptionListEditor } from "./option-editors";
 
 interface HarnessProps {
   initial: FieldOption[];
@@ -59,6 +54,21 @@ function threeOptions(): FieldOption[] {
  */
 function shownLabels(): string[] {
   return screen.getAllByPlaceholderText<HTMLInputElement>("标签").map(input => input.value);
+}
+
+/**
+ * Open the panel and put `text` in it, in `format` when one is chosen.
+ */
+async function pasteIntoPanel(user: ReturnType<typeof userEvent.setup>, text: string, format?: "JSON"): Promise<void> {
+  await user.click(screen.getByRole("button", { name: /批量粘贴/ }));
+
+  if (format !== undefined) {
+    // antd hides the Segmented's radio input behind its label, so click the label.
+    await user.click(screen.getByText(format));
+  }
+
+  await user.click(screen.getByRole("textbox", { name: "批量粘贴内容" }));
+  await user.paste(text);
 }
 
 describe("OptionListEditor", () => {
@@ -196,20 +206,6 @@ describe("OptionListEditor", () => {
   });
 
   describe("bulk paste", () => {
-    it("parses trimmed non-blank lines into unique item_N options", () => {
-      expect(parseBulkOptionLines("  虚构手术（8分） \n\n非卫生技术人员（10分）\r\n  ")).toEqual([
-        { label: "虚构手术（8分）", value: "item_1" },
-        { label: "非卫生技术人员（10分）", value: "item_2" }
-      ]);
-    });
-
-    it("skips existing values when generating sequential item keys", () => {
-      expect(parseBulkOptionLines("新条款A\n新条款B", new Set(["item_1", "item_3"]))).toEqual([
-        { label: "新条款A", value: "item_2" },
-        { label: "新条款B", value: "item_4" }
-      ]);
-    });
-
     it("imports and appends pasted lines when allowBulkPaste is enabled", async () => {
       const user = userEvent.setup();
       const onCommit = vi.fn();
@@ -217,7 +213,7 @@ describe("OptionListEditor", () => {
       render(<Harness allowBulkPaste initial={[{ label: "原项", value: "item_1" }]} onCommit={onCommit} />);
 
       await user.click(screen.getByRole("button", { name: /批量粘贴/ }));
-      await user.type(screen.getByRole("textbox", { name: "批量粘贴行项目" }), "条款甲\n条款乙");
+      await user.type(screen.getByRole("textbox", { name: "批量粘贴内容" }), "条款甲\n条款乙");
       await user.click(screen.getByRole("button", { name: /追\s*加/ }));
 
       expect(onCommit).toHaveBeenLastCalledWith([
@@ -227,197 +223,39 @@ describe("OptionListEditor", () => {
       ]);
 
       await user.click(screen.getByRole("button", { name: /批量粘贴/ }));
-      await user.type(screen.getByRole("textbox", { name: "批量粘贴行项目" }), "全新条款");
+      await user.type(screen.getByRole("textbox", { name: "批量粘贴内容" }), "全新条款");
       await user.click(screen.getByRole("button", { name: "替换全部" }));
 
       expect(onCommit).toHaveBeenLastCalledWith([{ label: "全新条款", value: "item_1" }]);
     });
 
-    it("parses valid FieldOption JSON arrays in flat mode and normalizes optional fields", () => {
-      const result = parseBulkOptionInput(JSON.stringify([
+    it("appends the options of a pasted JSON array as rows", async () => {
+      const user = userEvent.setup();
+      const onCommit = vi.fn();
+
+      render(<Harness allowBulkPaste initial={[{ label: "原项", value: "item_1" }]} onCommit={onCommit} />);
+
+      await pasteIntoPanel(user, JSON.stringify([
         {
           label: "虚构手术",
           value: "surgery",
           description: "扣 8 分",
           disabled: true
         },
-        {
-          label: "默认项",
-          value: 0,
-          description: "",
-          disabled: false
-        },
-        {
-          label: "常规项",
-          value: 12,
-          extraIgnored: "keep-out"
-        }
-      ]));
-
-      expect(result).toEqual({
-        ok: true,
-        options: [
-          {
-            label: "虚构手术",
-            value: "surgery",
-            description: "扣 8 分",
-            disabled: true
-          },
-          { label: "默认项", value: 0 },
-          { label: "常规项", value: 12 }
-        ]
-      });
-    });
-
-    it("rejects children in flat mode even when children is an empty array", () => {
-      const nested = parseBulkOptionInput(JSON.stringify([
-        {
-          label: "华东",
-          value: "east",
-          children: [{ label: "上海", value: "sh" }]
-        },
-        {
-          label: "华北",
-          value: "north",
-          children: []
-        }
-      ]));
-
-      expect(nested).toEqual({
-        ok: false,
-        errors: [
-          "[0].children：平铺模式不支持 children 嵌套",
-          "[1].children：平铺模式不支持 children 嵌套"
-        ]
-      });
-    });
-
-    it("rejects malformed JSON, non-array root, and empty arrays instead of falling back to lines", () => {
-      expect(parseBulkOptionInput("[{\"label\": \"甲\",}]")).toEqual({
-        ok: false,
-        errors: [expect.stringMatching(/^JSON 解析失败：/)]
-      });
-      expect(parseBulkOptionInput("{\"label\": \"甲\", \"value\": \"a\"}")).toEqual({
-        ok: false,
-        errors: ["JSON 顶层必须是数组，每项包含 label 和 value"]
-      });
-
-      expect(parseBulkOptionInput("  []  ")).toEqual({
-        ok: false,
-        errors: ["JSON 数组不能为空"]
-      });
-    });
-
-    it("reports per-field validation errors for invalid JSON elements", () => {
-      const result = parseBulkOptionInput(JSON.stringify([
-        "plain-string",
-        { label: " \t ", value: " \n " },
-        {
-          label: 123,
-          value: true,
-          disabled: "yes",
-          description: 42
-        }
-      ]));
-
-      expect(result).toEqual({
-        ok: false,
-        errors: [
-          "[0]：必须是对象（包含 label 和 value）",
-          "[1].label：不能为空",
-          "[1].value：不能为空",
-          "[2].label：必须是字符串",
-          "[2].value：必须是字符串或数字",
-          "[2].disabled：必须是布尔值",
-          "[2].description：必须是字符串"
-        ]
-      });
-    });
-
-    it("detects duplicate values within pasted JSON and conflicts against existing values", () => {
-      const result = parseBulkOptionInput(
-        JSON.stringify([
-          { label: "甲", value: 1 },
-          { label: "乙", value: "1" },
-          { label: "丙", value: "item_1" }
-        ]),
-        { existingValues: new Set(["item_1"]) }
-      );
-
-      expect(result).toEqual({
-        ok: false,
-        errors: [
-          "选项值重复：1",
-          "选项值与已有选项重复：item_1"
-        ]
-      });
-    });
-
-    it("imports valid JSON arrays and surfaces inline errors without committing invalid JSON", async () => {
-      const user = userEvent.setup();
-      const onCommit = vi.fn();
-
-      render(<Harness allowBulkPaste initial={[{ label: "原项", value: "item_1" }]} onCommit={onCommit} />);
-
-      await user.click(screen.getByRole("button", { name: /批量粘贴/ }));
-      const input = screen.getByRole("textbox", { name: "批量粘贴行项目" });
-
-      // Flat mode rejects children inline and keeps the panel open without calling onCommit.
-      await user.click(input);
-      await user.paste(JSON.stringify([
-        {
-          label: "华东",
-          value: "east",
-          children: [{ label: "上海", value: "sh" }]
-        }
-      ]));
+        { label: "常规项", value: 12 }
+      ]), "JSON");
       await user.click(screen.getByRole("button", { name: /追\s*加/ }));
 
-      expect(screen.getByRole("alert")).toHaveTextContent("[0].children：平铺模式不支持 children 嵌套");
-      expect(input).toHaveAttribute("aria-invalid", "true");
-      expect(onCommit).not.toHaveBeenCalled();
-
-      // Editing clears the error; appending a value colliding with an existing item is blocked inline.
-      await user.clear(input);
-      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-
-      await user.paste(JSON.stringify([
-        {
-          label: "重名项",
-          value: "item_1",
-          description: "说明",
-          disabled: true
-        }
-      ]));
-      await user.click(screen.getByRole("button", { name: /追\s*加/ }));
-
-      expect(screen.getByRole("alert")).toHaveTextContent("选项值与已有选项重复：item_1");
-      expect(onCommit).not.toHaveBeenCalled();
-
-      // Replace mode allows reusing the replaced value and commits cleanly.
-      await user.click(screen.getByRole("button", { name: "替换全部" }));
-
-      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
       expect(onCommit).toHaveBeenLastCalledWith([
+        { label: "原项", value: "item_1" },
         {
-          label: "重名项",
-          value: "item_1",
-          description: "说明",
+          label: "虚构手术",
+          value: "surgery",
+          description: "扣 8 分",
           disabled: true
-        }
+        },
+        { label: "常规项", value: 12 }
       ]);
-
-      // Canceling after an error resets the error before the panel is reopened.
-      await user.click(screen.getByRole("button", { name: /批量粘贴/ }));
-      const reopened = screen.getByRole("textbox", { name: "批量粘贴行项目" });
-      await user.click(reopened);
-      await user.paste("[{\"label\": \"broken\"");
-      await user.click(screen.getByRole("button", { name: "替换全部" }));
-      expect(screen.getByRole("alert")).toHaveTextContent(/^JSON 解析失败：/);
-
-      await user.click(screen.getByRole("button", { name: /取\s*消/ }));
-      await user.click(screen.getByRole("button", { name: /批量粘贴/ }));
-      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     });
   });
 
@@ -460,32 +298,6 @@ describe("OptionListEditor", () => {
   });
 
   describe("hierarchy editing", () => {
-    it("parses indented lines (spaces and tabs) into nested FieldOption trees with unique values", () => {
-      const tree = parseIndentedOptionLines(
-        "华东\n  浙江省\n    杭州市\n\t\t宁波市\n  上海市\n\n华北",
-        new Set(["item_1"])
-      );
-
-      expect(tree).toEqual([
-        {
-          label: "华东",
-          value: "item_2",
-          children: [
-            {
-              label: "浙江省",
-              value: "item_3",
-              children: [
-                { label: "杭州市", value: "item_4" },
-                { label: "宁波市", value: "item_5" }
-              ]
-            },
-            { label: "上海市", value: "item_6" }
-          ]
-        },
-        { label: "华北", value: "item_7" }
-      ]);
-    });
-
     it("adds children, indents/outdents, moves siblings, collapses subtrees, and flags tree-wide duplicates", async () => {
       const user = userEvent.setup();
       const onCommit = vi.fn();
@@ -578,7 +390,7 @@ describe("OptionListEditor", () => {
       );
 
       await user.click(screen.getByRole("button", { name: /批量粘贴/ }));
-      await user.type(screen.getByRole("textbox", { name: "批量粘贴行项目" }), "华东\n  上海");
+      await user.type(screen.getByRole("textbox", { name: "批量粘贴内容" }), "华东\n  上海");
       await user.click(screen.getByRole("button", { name: /追\s*加/ }));
 
       expect(onCommit).toHaveBeenLastCalledWith([
@@ -591,51 +403,16 @@ describe("OptionListEditor", () => {
       ]);
     });
 
-    it("parses nested JSON arrays in hierarchy mode and validates nested children and tree-wide duplicates", async () => {
-      const invalidTree = parseBulkOptionInput(
-        JSON.stringify([
-          {
-            label: "华东",
-            value: "east",
-            children: "not-an-array"
-          },
-          {
-            label: "华北",
-            value: "north",
-            children: [{ label: "", value: "north" }]
-          }
-        ]),
-        { allowHierarchy: true }
-      );
-
-      expect(invalidTree).toEqual({
-        ok: false,
-        errors: [
-          "[0].children：必须是数组",
-          "[1].children[0].label：不能为空",
-          "选项值重复：north"
-        ]
-      });
-
+    it("imports a nested JSON array in hierarchy mode", async () => {
       const user = userEvent.setup();
       const onCommit = vi.fn();
 
-      render(
-        <Harness
-          allowHierarchy
-          initial={[{ label: "原根节点", value: "root_1" }]}
-          onCommit={onCommit}
-        />
-      );
+      render(<Harness allowHierarchy initial={[{ label: "原根节点", value: "root_1" }]} onCommit={onCommit} />);
 
-      await user.click(screen.getByRole("button", { name: /批量粘贴/ }));
-      const input = screen.getByRole("textbox", { name: "批量粘贴行项目" });
-      await user.click(input);
-      await user.paste(JSON.stringify([
+      await pasteIntoPanel(user, JSON.stringify([
         {
           label: "华东",
           value: "east",
-          description: "华东大区",
           children: [
             {
               label: "上海",
@@ -649,7 +426,7 @@ describe("OptionListEditor", () => {
             }
           ]
         }
-      ]));
+      ]), "JSON");
       await user.click(screen.getByRole("button", { name: /追\s*加/ }));
 
       expect(onCommit).toHaveBeenLastCalledWith([
@@ -657,7 +434,6 @@ describe("OptionListEditor", () => {
         {
           label: "华东",
           value: "east",
-          description: "华东大区",
           children: [
             {
               label: "上海",

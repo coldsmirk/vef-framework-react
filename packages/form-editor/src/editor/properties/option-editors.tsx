@@ -2,6 +2,7 @@ import type { DragEndEvent } from "@vef-framework-react/core";
 import type { ChangeEvent, Dispatch, ReactElement, SetStateAction } from "react";
 
 import type { FieldOption } from "../../types";
+import type { BulkPasteMode } from "./option-bulk-paste";
 
 import { css } from "@emotion/react";
 import { Button, Checkbox, globalCssVars, Input } from "@vef-framework-react/components";
@@ -12,10 +13,11 @@ import { useRef, useState } from "react";
 import {
   collectOptionValues,
   findDuplicateOptionValues,
+  nextUniqueItemValue,
   walkOptionTree
 } from "../../engine/options";
-import { isRecord } from "../../engine/validation";
 import { EditorIcon } from "../../icons";
+import { OptionBulkPaste } from "./option-bulk-paste";
 import { draggingRowCss, DragHandle, nextRowId, reorderRows } from "./sortable-rows";
 
 const rootCss = css({
@@ -123,45 +125,13 @@ const footerActionsCss = css({
   gap: 8
 });
 
-const bulkPanelCss = css({
-  display: "flex",
-  flexDirection: "column",
-  gap: 8,
-  padding: 10,
-  borderRadius: globalCssVars.borderRadius,
-  border: `1px solid ${globalCssVars.colorBorderSecondary}`,
-  background: globalCssVars.colorFillQuaternary
-});
-
-const bulkHintCss = css({
-  fontSize: globalCssVars.fontSizeSm,
-  color: globalCssVars.colorTextTertiary,
-  lineHeight: 1.4
-});
-
-const bulkActionsCss = css({
-  display: "flex",
-  justifyContent: "flex-end",
-  gap: 8
-});
-
-const bulkErrorCss = css({
-  maxHeight: 120,
-  overflowY: "auto",
-  fontSize: globalCssVars.fontSizeSm,
-  color: globalCssVars.colorErrorText,
-  lineHeight: 1.5,
-  whiteSpace: "pre-wrap",
-  wordBreak: "break-word"
-});
-
 export interface OptionListEditorProps {
   options: FieldOption[];
   onChange: (next: FieldOption[]) => void;
   /**
-   * Offer a "批量粘贴" inline mode (one item per line with auto-generated
-   * `item_N` values, or a JSON array of {@link FieldOption} objects) for long
-   * lists such as fixed-row checklist items. Enabled automatically when
+   * Offer a "批量粘贴" inline mode for long lists such as fixed-row checklist
+   * items: one item per line with auto-generated `item_N` values, or a JSON
+   * array of {@link FieldOption} objects. Enabled automatically when
    * {@link allowHierarchy} is true.
    */
   allowBulkPaste?: boolean;
@@ -187,324 +157,6 @@ interface PreorderOptionEntry {
 
 interface OptionTreeRow extends PreorderOptionEntry {
   id: string;
-}
-
-function nextUniqueItemValue(used: Set<string>, seqRef: { current: number }): string {
-  while (used.has(`item_${seqRef.current}`)) {
-    seqRef.current += 1;
-  }
-
-  const value = `item_${seqRef.current}`;
-
-  used.add(value);
-  seqRef.current += 1;
-
-  return value;
-}
-
-/**
- * Parse newline-separated lines into flat `{ label, value }` options, trimming
- * each line and skipping blank lines. Values are minted sequentially as
- * `item_1`, `item_2`, … skipping any value already present in `existingValues`.
- */
-export function parseBulkOptionLines(text: string, existingValues: ReadonlySet<string> = new Set()): FieldOption[] {
-  const used = new Set(existingValues);
-  const seqRef = { current: 1 };
-  const parsed: FieldOption[] = [];
-
-  for (const rawLine of text.split(/\r?\n/)) {
-    const label = rawLine.trim();
-
-    if (label.length === 0) {
-      continue;
-    }
-
-    parsed.push({ label, value: nextUniqueItemValue(used, seqRef) });
-  }
-
-  return parsed;
-}
-
-function measureLeadingIndent(line: string): number {
-  let indent = 0;
-
-  for (const char of line) {
-    if (char === " ") {
-      indent += 1;
-    } else if (char === "\t") {
-      indent += 2;
-    } else {
-      break;
-    }
-  }
-
-  return indent;
-}
-
-/**
- * Parse indentation-nested lines into a hierarchical `FieldOption[]` tree.
- * Spaces (1 unit each) and tabs (2 units each) determine nesting depth relative
- * to earlier lines; blank lines are ignored, and every node receives a unique
- * `item_N` value skipping `existingValues`.
- */
-export function parseIndentedOptionLines(
-  text: string,
-  existingValues: ReadonlySet<string> = new Set()
-): FieldOption[] {
-  const used = new Set(existingValues);
-  const seqRef = { current: 1 };
-  const roots: FieldOption[] = [];
-  const stack: Array<{ indent: number; node: FieldOption }> = [];
-
-  for (const rawLine of text.split(/\r?\n/)) {
-    const label = rawLine.trim();
-
-    if (label.length === 0) {
-      continue;
-    }
-
-    const indent = measureLeadingIndent(rawLine);
-    const node: FieldOption = { label, value: nextUniqueItemValue(used, seqRef) };
-
-    while (stack.length > 0 && stack.at(-1)!.indent >= indent) {
-      stack.pop();
-    }
-
-    const parent = stack.at(-1)?.node;
-
-    if (parent === undefined) {
-      roots.push(node);
-    } else {
-      parent.children ??= [];
-      parent.children.push(node);
-    }
-
-    stack.push({ indent, node });
-  }
-
-  return roots;
-}
-
-export interface ParseBulkOptionInputOptions {
-  allowHierarchy?: boolean;
-  existingValues?: ReadonlySet<string>;
-}
-
-export type ParseBulkOptionInputResult
-  = | { ok: true; options: FieldOption[] }
-    | { ok: false; errors: string[] };
-
-interface JsonOptionParseContext {
-  allowHierarchy: boolean;
-  existingValues: ReadonlySet<string>;
-  seenInPaste: Set<string>;
-  duplicatedInPaste: Set<string>;
-  conflictedWithExisting: Set<string>;
-  errors: string[];
-}
-
-function looksLikeJsonInput(trimmed: string): boolean {
-  return trimmed.startsWith("[") || trimmed.startsWith("{");
-}
-
-function parseJsonOptionList(
-  rawList: readonly unknown[],
-  basePath: string,
-  ctx: JsonOptionParseContext
-): FieldOption[] {
-  const options: FieldOption[] = [];
-
-  for (const [index, entry] of rawList.entries()) {
-    const itemPath = `${basePath}[${index}]`;
-
-    if (!isRecord(entry)) {
-      ctx.errors.push(`${itemPath}：必须是对象（包含 label 和 value）`);
-      continue;
-    }
-
-    const rawLabel = entry.label;
-    const rawValue = entry.value;
-    const rawDisabled = entry.disabled;
-    const rawDescription = entry.description;
-    const rawChildren = entry.children;
-
-    let label: string | undefined;
-
-    if (typeof rawLabel !== "string") {
-      ctx.errors.push(`${itemPath}.label：必须是字符串`);
-    } else if (rawLabel.trim().length === 0) {
-      ctx.errors.push(`${itemPath}.label：不能为空`);
-    } else {
-      label = rawLabel;
-    }
-
-    let value: string | number | undefined;
-
-    if (typeof rawValue !== "string" && typeof rawValue !== "number") {
-      ctx.errors.push(`${itemPath}.value：必须是字符串或数字`);
-    } else if (typeof rawValue === "string" && rawValue.trim().length === 0) {
-      ctx.errors.push(`${itemPath}.value：不能为空`);
-    } else if (typeof rawValue === "number" && !Number.isFinite(rawValue)) {
-      ctx.errors.push(`${itemPath}.value：必须是有限数字`);
-    } else {
-      value = rawValue;
-      const valueKey = String(rawValue);
-
-      if (ctx.seenInPaste.has(valueKey)) {
-        ctx.duplicatedInPaste.add(valueKey);
-      } else {
-        ctx.seenInPaste.add(valueKey);
-      }
-
-      if (ctx.existingValues.has(valueKey)) {
-        ctx.conflictedWithExisting.add(valueKey);
-      }
-    }
-
-    let disabled: boolean | undefined;
-
-    if (rawDisabled !== undefined) {
-      if (typeof rawDisabled === "boolean") {
-        disabled = rawDisabled;
-      } else {
-        ctx.errors.push(`${itemPath}.disabled：必须是布尔值`);
-      }
-    }
-
-    let description: string | undefined;
-
-    if (rawDescription !== undefined) {
-      if (typeof rawDescription === "string") {
-        description = rawDescription;
-      } else {
-        ctx.errors.push(`${itemPath}.description：必须是字符串`);
-      }
-    }
-
-    let children: FieldOption[] | undefined;
-
-    if (rawChildren !== undefined) {
-      if (ctx.allowHierarchy) {
-        if (Array.isArray(rawChildren)) {
-          const parsedChildren = parseJsonOptionList(rawChildren, `${itemPath}.children`, ctx);
-
-          if (parsedChildren.length > 0) {
-            children = parsedChildren;
-          }
-        } else {
-          ctx.errors.push(`${itemPath}.children：必须是数组`);
-        }
-      } else {
-        ctx.errors.push(`${itemPath}.children：平铺模式不支持 children 嵌套`);
-      }
-    }
-
-    if (label !== undefined && value !== undefined) {
-      const option: FieldOption = { label, value };
-
-      if (description !== undefined && description.length > 0) {
-        option.description = description;
-      }
-
-      if (disabled === true) {
-        option.disabled = true;
-      }
-
-      if (children !== undefined) {
-        option.children = children;
-      }
-
-      options.push(option);
-    }
-  }
-
-  return options;
-}
-
-function parseBulkOptionJson(
-  trimmed: string,
-  allowHierarchy: boolean,
-  existingValues: ReadonlySet<string>
-): ParseBulkOptionInputResult {
-  let parsed: unknown;
-
-  try {
-    parsed = JSON.parse(trimmed);
-  } catch (error) {
-    return {
-      ok: false,
-      errors: [error instanceof Error ? `JSON 解析失败：${error.message}` : "JSON 格式无效"]
-    };
-  }
-
-  if (!Array.isArray(parsed)) {
-    return {
-      ok: false,
-      errors: ["JSON 顶层必须是数组，每项包含 label 和 value"]
-    };
-  }
-
-  if (parsed.length === 0) {
-    return {
-      ok: false,
-      errors: ["JSON 数组不能为空"]
-    };
-  }
-
-  const ctx: JsonOptionParseContext = {
-    allowHierarchy,
-    existingValues,
-    seenInPaste: new Set(),
-    duplicatedInPaste: new Set(),
-    conflictedWithExisting: new Set(),
-    errors: []
-  };
-  const options = parseJsonOptionList(parsed, "", ctx);
-
-  if (ctx.duplicatedInPaste.size > 0) {
-    ctx.errors.push(`选项值重复：${[...ctx.duplicatedInPaste].join("、")}`);
-  }
-
-  if (ctx.conflictedWithExisting.size > 0) {
-    ctx.errors.push(`选项值与已有选项重复：${[...ctx.conflictedWithExisting].join("、")}`);
-  }
-
-  if (ctx.errors.length > 0) {
-    return { ok: false, errors: ctx.errors };
-  }
-
-  return { ok: true, options };
-}
-
-/**
- * Parse bulk-pasted option text: inputs starting with `[` or `{` are validated
- * strictly as a JSON array of {@link FieldOption} objects (blocking with inline
- * errors instead of silently falling back to line splitting), while all other
- * text is parsed line-by-line (flat or indented when `allowHierarchy` is true).
- */
-export function parseBulkOptionInput(
-  text: string,
-  {
-    allowHierarchy = false,
-    existingValues = new Set<string>()
-  }: ParseBulkOptionInputOptions = {}
-): ParseBulkOptionInputResult {
-  const trimmed = text.trim();
-
-  if (trimmed.length === 0) {
-    return { ok: true, options: [] };
-  }
-
-  if (looksLikeJsonInput(trimmed)) {
-    return parseBulkOptionJson(trimmed, allowHierarchy, existingValues);
-  }
-
-  return {
-    ok: true,
-    options: allowHierarchy
-      ? parseIndentedOptionLines(text, existingValues)
-      : parseBulkOptionLines(text, existingValues)
-  };
 }
 
 function patchOption(option: OptionData, patch: Partial<OptionData>): OptionData {
@@ -862,8 +514,6 @@ export function OptionListEditor({
 }: OptionListEditorProps): ReactElement {
   const rowIdsRef = useRef<string[]>([]);
   const [bulkOpen, setBulkOpen] = useState(false);
-  const [bulkText, setBulkText] = useState("");
-  const [bulkError, setBulkError] = useState<string | null>(null);
   const [openDetails, setOpenDetails] = useState<Set<string>>(() => new Set());
   const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() => new Set());
 
@@ -984,30 +634,8 @@ export function OptionListEditor({
     commitRows([...rows.slice(0, index), ...rows.slice(nextIndex, nextEnd), ...rows.slice(index, nextIndex), ...rows.slice(nextEnd)]);
   };
 
-  const closeBulkPanel = (): void => {
-    setBulkOpen(false);
-    setBulkText("");
-    setBulkError(null);
-  };
-
-  const applyBulkPaste = (mode: "append" | "replace"): void => {
-    const existingValues = mode === "append" ? collectOptionValues(options) : new Set<string>();
-    const result = parseBulkOptionInput(bulkText, {
-      allowHierarchy: hierarchical,
-      existingValues
-    });
-
-    if (!result.ok) {
-      setBulkError(result.errors.join("\n"));
-      return;
-    }
-
-    if (result.options.length === 0) {
-      closeBulkPanel();
-      return;
-    }
-
-    const parsedRows: OptionTreeRow[] = flattenOptionRows(result.options).map(entry => {
+  const importOptions = (imported: FieldOption[], mode: BulkPasteMode): void => {
+    const importedRows: OptionTreeRow[] = flattenOptionRows(imported).map(entry => {
       return {
         id: nextRowId(),
         depth: entry.depth,
@@ -1018,12 +646,12 @@ export function OptionListEditor({
     if (mode === "replace") {
       setOpenDetails(new Set());
       setCollapsedIds(new Set());
-      commitRows(parsedRows);
+      commitRows(importedRows);
     } else {
-      commitRows([...rows, ...parsedRows]);
+      commitRows([...rows, ...importedRows]);
     }
 
-    closeBulkPanel();
+    setBulkOpen(false);
   };
 
   const handleDragEnd = (event: DragEndEvent): void => {
@@ -1114,58 +742,12 @@ export function OptionListEditor({
 
       {bulkOpen
         ? (
-            <div css={bulkPanelCss}>
-              <span css={bulkHintCss}>
-                {hierarchical
-                  ? "每行一项（空格或 Tab 缩进表示层级），或粘贴 JSON 数组（支持 children 嵌套）"
-                  : "每行一项（自动生成唯一值），或粘贴 JSON 数组 [{ \"label\": \"名称\", \"value\": \"值\" }]"}
-              </span>
-
-              <Input.TextArea
-                aria-invalid={bulkError ? true : undefined}
-                aria-label="批量粘贴行项目"
-                autoSize={{ minRows: 4, maxRows: 10 }}
-                spellCheck={false}
-                status={bulkError ? "error" : undefined}
-                value={bulkText}
-                placeholder={hierarchical
-                  ? "例如：\n华东\n  上海\n或 JSON 数组：\n[{\"label\": \"华东\", \"value\": \"east\", \"children\": [{\"label\": \"上海\", \"value\": \"sh\"}]}]"
-                  : "例如：\n第一项\n第二项\n或 JSON 数组：\n[{\"label\": \"第一项\", \"value\": \"item_1\"}]"}
-                onChange={event => {
-                  setBulkText(event.target.value);
-
-                  if (bulkError !== null) {
-                    setBulkError(null);
-                  }
-                }}
-              />
-
-              {bulkError
-                ? (
-                    <div css={bulkErrorCss} role="alert">
-                      {bulkError}
-                    </div>
-                  )
-                : null}
-
-              <div css={bulkActionsCss}>
-                <Button size="small" onClick={closeBulkPanel}>
-                  取消
-                </Button>
-
-                {rows.length > 0
-                  ? (
-                      <Button size="small" onClick={() => applyBulkPaste("append")}>
-                        追加
-                      </Button>
-                    )
-                  : null}
-
-                <Button size="small" type="primary" onClick={() => applyBulkPaste("replace")}>
-                  {rows.length > 0 ? "替换全部" : "导入"}
-                </Button>
-              </div>
-            </div>
+            <OptionBulkPaste
+              hierarchical={hierarchical}
+              options={options}
+              onCancel={() => setBulkOpen(false)}
+              onImport={importOptions}
+            />
           )
         : (
             <div css={footerActionsCss}>
