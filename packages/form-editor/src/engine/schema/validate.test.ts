@@ -985,13 +985,42 @@ describe("validateSchema", () => {
       }));
     });
 
-    it("rejects a static option that is not a {label, value} object", () => {
-      const result = validate(selectWith({ kind: "static", options: [{ label: 1, value: {} }] }));
+    it("rejects a static option that is not an object", () => {
+      const result = validate(selectWith({ kind: "static", options: ["A"] }));
 
       expect(result.issues).toContainEqual(expect.objectContaining({
         code: "data_source_invalid",
         path: "presentations.pc.children[0].dataSource.options[0]"
       }));
+    });
+
+    it("rejects each member of a static option that has the wrong type", () => {
+      const result = validate(selectWith({ kind: "static", options: [{ label: 1, value: {} }] }));
+
+      expect(result.issues).toEqual([
+        expect.objectContaining({ code: "data_source_invalid", path: "presentations.pc.children[0].dataSource.options[0].label" }),
+        expect.objectContaining({ code: "data_source_invalid", path: "presentations.pc.children[0].dataSource.options[0].value" })
+      ]);
+    });
+
+    it("locates a malformed option nested under children", () => {
+      const result = validate(selectWith({
+        kind: "static",
+        options: [
+          {
+            label: "华东",
+            value: "east",
+            children: [{ label: "上海" }]
+          }
+        ]
+      }));
+
+      expect(result.issues).toEqual([
+        expect.objectContaining({
+          code: "data_source_invalid",
+          path: "presentations.pc.children[0].dataSource.options[0].children[0].value"
+        })
+      ]);
     });
 
     it("warns (not errors) on a ref pointing at an undeclared data source", () => {
