@@ -100,6 +100,23 @@ export function collectOptionValues(options: readonly OptionValueNode[]): Set<st
 }
 
 /**
+ * Mint the next `item_N` option value absent from `used`, counting from
+ * `seq.current`, and record it in `used` so a run of calls never repeats one.
+ */
+export function nextUniqueItemValue(used: Set<string>, seq: { current: number }): string {
+  while (used.has(`item_${seq.current}`)) {
+    seq.current += 1;
+  }
+
+  const value = `item_${seq.current}`;
+
+  used.add(value);
+  seq.current += 1;
+
+  return value;
+}
+
+/**
  * Count every option node across the full option tree (roots and descendants).
  */
 export function countOptionNodes(options: readonly FieldOption[]): number {
