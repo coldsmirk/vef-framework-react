@@ -4,6 +4,7 @@ import type { ValidationIssue } from "../validation";
 
 import { CONTAINER_TYPES, GAP_SCALES, ROW_COLS } from "../../types";
 import { validateDynamicValue, validateLinkageSchema } from "../linkage";
+import { findOptionListProblems, optionProblemPath } from "../option-list";
 import { findDuplicateOptionValues } from "../options";
 import { REQUEST_PARAM_CHANNELS } from "../request-channels";
 import { createIssue, hasErrorIssues, isRecord, isValidIdentifier, validateRemoteRequest } from "../validation";
@@ -279,11 +280,10 @@ function validateDataSourcePayload(entry: Record<string, unknown>, where: string
 }
 
 /**
- * A static option list (optionally hierarchical): an array of plain
- * `{ label, value, disabled?, description?, children? }` objects with a string
- * label and a string / number value. Shared by the form-global static data
- * source and a field's inline static source (which differ only in the issue
- * code they report under).
+ * A static option list (optionally hierarchical), held to the `FieldOption`
+ * type through the same reader a pasted list goes through. Shared by the
+ * form-global static data source and a field's inline static source (which
+ * differ only in the issue code they report under).
  */
 function validateOptionList(
   options: unknown,
@@ -291,34 +291,8 @@ function validateOptionList(
   code: "data_source_invalid" | "data_sources_invalid",
   issues: ValidationIssue[]
 ): void {
-  if (!Array.isArray(options)) {
-    issues.push(createIssue(where, code));
-    return;
-  }
-
-  const entries: unknown[] = options;
-
-  for (const [index, option] of entries.entries()) {
-    const itemWhere = `${where}[${index}]`;
-
-    if (!isRecord(option)
-      || typeof option.label !== "string"
-      || (typeof option.value !== "string" && typeof option.value !== "number")) {
-      issues.push(createIssue(itemWhere, code));
-      continue;
-    }
-
-    if (option.disabled !== undefined && typeof option.disabled !== "boolean") {
-      issues.push(createIssue(`${itemWhere}.disabled`, code));
-    }
-
-    if (option.description !== undefined && typeof option.description !== "string") {
-      issues.push(createIssue(`${itemWhere}.description`, code));
-    }
-
-    if (option.children !== undefined) {
-      validateOptionList(option.children, `${itemWhere}.children`, code, issues);
-    }
+  for (const problem of findOptionListProblems(options)) {
+    issues.push(createIssue(optionProblemPath(where, problem), code));
   }
 }
 
