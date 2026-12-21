@@ -317,13 +317,16 @@ export interface FormEditorStoreState {
    */
   editField: (args: { fieldId: string; updater: (field: FormField) => FormField }, options?: EditCoalesceOptions) => void;
   /**
-   * Set a keyed leaf field's data-binding key from raw user input: sanitize it,
-   * keep the current key when the input sanitizes to empty, and de-duplicate it
-   * within the field's value scope. Linkage references to the old key in that
-   * scope follow the rename (including the form-level linkage for root-scope pc
-   * keys), so the editor never leaves them dangling.
+   * Set a keyed block's data-binding key — a leaf field's or a subform's — from
+   * raw user input: sanitize it, keep the current key when the input sanitizes
+   * to empty, and de-duplicate it within the block's value scope. Linkage
+   * references to the old key in that scope follow the rename (including the
+   * form-level linkage for root-scope pc keys), and so does the same binding on
+   * the other device, so the editor never leaves them dangling. A subform's
+   * template needs nothing: the scope it opens is derived from the tree, never
+   * stored.
    */
-  setFieldKey: (args: { fieldId: string; key: string }) => void;
+  setBlockKey: (args: { nodeId: string; key: string }) => void;
   /**
    * Switch a `date` or `daterange` field's calendar granularity (`year` /
    * `quarter` / `month` / `day`, with `"day"` normalized to omitted), sync its
@@ -1045,70 +1048,65 @@ const result: ReturnedComponentStoreResult<FormEditorStoreState, { schema?: Form
         set({ schema: nextSchema });
       },
 
-      setFieldKey: ({ fieldId, key }) => {
+      setBlockKey: ({ nodeId, key }) => {
         const { device, schema } = get();
         const layer = currentLayer(schema, device);
-        const field = findField(layer, fieldId);
+        const block = findNode(layer, nodeId);
 
-        // `key` in the field, not `isKeyedField`: the latter is a VALUE guard
-        // (non-empty string), so it refused the one field that most needs a key
+        // `key` in the block, not `isKeyedNode`: the latter is a VALUE guard
+        // (non-empty string), so it refused the one block that most needs a key
         // set — an imported one whose key is empty, which `validateSchema`
         // flags as `key_required` and which no other action can repair.
-        if (!field || !("key" in field)) {
+        if (!block || !("key" in block)) {
           return;
         }
 
-        const scope = findScope(layer, fieldId) ?? [];
+        const scope = findScope(layer, nodeId) ?? [];
         const sanitized = sanitizeKey(key);
         // An all-invalid input sanitizes to empty — keep the current key rather
-        // than dropping the field's binding. A field that has no key yet has
+        // than dropping the block's binding. A block that has no key yet has
         // nothing to keep, so it falls back to its type instead of staying
         // unusable.
-        const base = sanitized.length > 0 ? sanitized : field.key || sanitizeKey(field.type);
+        const base = sanitized.length > 0 ? sanitized : block.key || sanitizeKey(block.type);
         // Unique within the scope across BOTH presentations. The two device
         // trees are designed independently, but the data layer is shared — the
         // projection dedupes root-scope keys across them — so renaming onto a
-        // key the other device already binds to a DIFFERENT field would merge
-        // two fields into one.
+        // key the other device already binds to a DIFFERENT block would merge
+        // two bindings into one.
         const used = collectScopeKeysAcrossDevices(schema, scope);
 
-        used.delete(field.key);
+        used.delete(block.key);
 
         const unique = nextUniqueKey(used, base);
 
-        if (unique === field.key) {
+        if (unique === block.key) {
           return;
         }
 
-        const previousKey = field.key;
-        // Linkage references in the field's value scope follow the rename, so
-        // sibling rules keep pointing at the same field.
-        const nextLayer = renameKeyReferences(
-          editFieldOp(layer, fieldId, current => ({ ...current, key: unique } as FormField)),
-          scope,
-          previousKey,
-          unique
-        );
+        const previousKey = block.key;
+        const rekey = (node: Block): Block => "key" in node ? { ...node, key: unique } : node;
+        // Linkage references in the block's value scope follow the rename, so
+        // sibling rules keep pointing at the same binding.
+        const nextLayer = renameKeyReferences(updateNodeOp(layer, nodeId, rekey), scope, previousKey, unique);
         let nextSchema = withPresentation(schema, device, nextLayer);
 
-        // A field carrying the same key at the same scope on the other device
-        // IS this field — the trees differ, the data layer does not — so the
-        // rename follows it there, or the two presentations would project as
-        // two separate fields and hand the backend a phantom. A device that
-        // simply does not carry this field is a legitimate design difference
-        // and is left untouched.
+        // A block of the same kind carrying the same key at the same scope on
+        // the other device IS this binding — the trees differ, the data layer
+        // does not — so the rename follows it there, or the two presentations
+        // would project as two separate fields and hand the backend a phantom.
+        // A device that simply does not carry this block is a legitimate design
+        // difference and is left untouched.
         const otherDevice: PresentationDevice = device === "pc" ? "mobile" : "pc";
         const otherLayer = resolvePresentation(nextSchema, otherDevice);
         const candidate = otherLayer === undefined ? undefined : findKeyedNodeByKeyInScope(otherLayer, scope, previousKey);
-        const twin = candidate !== undefined && isLeafField(candidate) ? candidate : undefined;
+        const twin = candidate !== undefined && isLeafField(candidate) === isLeafField(block) ? candidate : undefined;
 
         if (otherLayer !== undefined && twin !== undefined) {
-          nextSchema = withPresentation(nextSchema, otherDevice, renameKeyReferences(
-            editFieldOp(otherLayer, twin.id, current => ({ ...current, key: unique } as FormField)),
-            scope,
-            previousKey,
-            unique
-          ));
+          nextSchema = withPresentation(
+            nextSchema,
+            otherDevice,
+            renameKeyReferences(updateNodeOp(otherLayer, twin.id, rekey), scope, previousKey, unique)
+          );
         }
 
         // The form-level linkage resolves against the PC root scope, so it
@@ -1120,7 +1118,7 @@ const result: ReturnedComponentStoreResult<FormEditorStoreState, { schema?: Form
           nextSchema = renameFormRootKeyReferences(nextSchema, previousKey, unique);
         }
 
-        checkpointCoalescing(`field-key:${fieldId}`);
+        checkpointCoalescing(`block-key:${nodeId}`);
         set({ schema: nextSchema });
       },
 

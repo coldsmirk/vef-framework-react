@@ -165,12 +165,20 @@ describe("ContainerProperties", () => {
   });
 
   describe("subform", () => {
-    it("shows the binding key read-only", () => {
-      setup(subformNode());
+    it("renames the binding key on commit", async () => {
+      const user = userEvent.setup();
+      const api = setup(subformNode());
 
       const keyInput = screen.getByDisplayValue("lines");
-      expect(keyInput).toBeDisabled();
-      expect(screen.getByText(/暂不支持在此修改/)).toBeInTheDocument();
+      await user.clear(keyInput);
+      await user.type(keyInput, "items");
+
+      // Draft-buffered: nothing is written until the edit is committed.
+      expect(storeSubform(api).key).toBe("lines");
+
+      await user.keyboard("{Enter}");
+
+      expect(storeSubform(api).key).toBe("items");
     });
 
     it("clamps a minimum above the current maximum down to it", async () => {

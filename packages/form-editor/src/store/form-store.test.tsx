@@ -70,6 +70,16 @@ function tf(id: string, key: string, extra: Partial<TextfieldField> = {}): Textf
   };
 }
 
+function subformOf(id: string, key: string, template: Block[] = []): SubformNode {
+  return {
+    id,
+    type: "subform",
+    variant: "stack",
+    key,
+    template
+  };
+}
+
 function conditionRule(id: string, sourceKey: string): FieldLinkageRule {
   return {
     id,
@@ -1120,7 +1130,7 @@ describe("form store", () => {
     });
   });
 
-  describe("setFieldKey", () => {
+  describe("setBlockKey", () => {
     it("names a field whose imported key is empty", () => {
       // `isKeyedField` is a VALUE guard, so it refused the one field that most
       // needs a key: an imported one whose key is "", which validateSchema
@@ -1128,7 +1138,7 @@ describe("form store", () => {
       const api = setup();
       act(() => api.getState().setSchema(schemaOf([tf("fa", "")])));
 
-      act(() => api.getState().setFieldKey({ fieldId: "fa", key: "amount" }));
+      act(() => api.getState().setBlockKey({ nodeId: "fa", key: "amount" }));
 
       expect((findField(api.getState().schema.presentations.pc, "fa") as TextfieldField).key).toBe("amount");
     });
@@ -1137,7 +1147,7 @@ describe("form store", () => {
       const api = setup();
       act(() => api.getState().setSchema(schemaOf([tf("fa", "")])));
 
-      act(() => api.getState().setFieldKey({ fieldId: "fa", key: "!!!" }));
+      act(() => api.getState().setBlockKey({ nodeId: "fa", key: "!!!" }));
 
       // Anything non-empty beats leaving the field unusable.
       expect((findField(api.getState().schema.presentations.pc, "fa") as TextfieldField).key).toBe("textfield");
@@ -1148,7 +1158,7 @@ describe("form store", () => {
       act(() => api.getState().insertField({ definition: textfieldDefinition }));
       const fieldId = api.getState().selectedId as string;
 
-      act(() => api.getState().setFieldKey({ fieldId, key: "a.b[c]/d" }));
+      act(() => api.getState().setBlockKey({ nodeId: fieldId, key: "a.b[c]/d" }));
 
       expect(keyOf(api.getState().schema, fieldId)).toBe("abcd");
     });
@@ -1158,7 +1168,7 @@ describe("form store", () => {
       act(() => api.getState().insertField({ definition: textfieldDefinition }));
       const fieldId = api.getState().selectedId as string;
 
-      act(() => api.getState().setFieldKey({ fieldId, key: "中文!!!" }));
+      act(() => api.getState().setBlockKey({ nodeId: fieldId, key: "中文!!!" }));
 
       expect(keyOf(api.getState().schema, fieldId)).toBe("textfield");
     });
@@ -1167,13 +1177,13 @@ describe("form store", () => {
       const api = setup();
       act(() => api.getState().insertField({ definition: textfieldDefinition }));
       const firstId = api.getState().selectedId as string;
-      act(() => api.getState().setFieldKey({ fieldId: firstId, key: "amount" }));
+      act(() => api.getState().setBlockKey({ nodeId: firstId, key: "amount" }));
       act(() => api.getState().insertField({ definition: textfieldDefinition }));
       const secondId = api.getState().selectedId as string;
 
       // first is "amount", second is "textfield"; renaming the second to
       // "amount" de-duplicates to "amount_2" instead of colliding.
-      act(() => api.getState().setFieldKey({ fieldId: secondId, key: "amount" }));
+      act(() => api.getState().setBlockKey({ nodeId: secondId, key: "amount" }));
 
       expect(keyOf(api.getState().schema, secondId)).toBe("amount_2");
     });
@@ -1206,7 +1216,7 @@ describe("form store", () => {
 
       act(() => api.getState().setSchema(nextSchema));
 
-      act(() => api.getState().setFieldKey({ fieldId: "fa", key: "total" }));
+      act(() => api.getState().setBlockKey({ nodeId: "fa", key: "total" }));
 
       const watcher = findField(api.getState().schema.presentations.pc, "fb");
       expect(watcher?.linkage?.rules?.[0]?.trigger).toMatchObject({
@@ -1236,7 +1246,7 @@ describe("form store", () => {
       }));
       act(() => api.getState().setDevice("mobile"));
 
-      act(() => api.getState().setFieldKey({ fieldId: "m1", key: "price" }));
+      act(() => api.getState().setBlockKey({ nodeId: "m1", key: "price" }));
 
       expect(mobileKeyOf(api.getState().schema, "m1")).toBe("price");
       expect(keyOf(api.getState().schema, "fa")).toBe("price");
@@ -1263,7 +1273,7 @@ describe("form store", () => {
       }));
       act(() => api.getState().setDevice("mobile"));
 
-      act(() => api.getState().setFieldKey({ fieldId: "m1", key: "remark" }));
+      act(() => api.getState().setBlockKey({ nodeId: "m1", key: "remark" }));
 
       expect(mobileKeyOf(api.getState().schema, "m1")).toBe("remark");
       expect(keyOf(api.getState().schema, "fa")).toBe("amount");
@@ -1285,10 +1295,72 @@ describe("form store", () => {
       }));
       act(() => api.getState().setDevice("mobile"));
 
-      act(() => api.getState().setFieldKey({ fieldId: "m1", key: "amount" }));
+      act(() => api.getState().setBlockKey({ nodeId: "m1", key: "amount" }));
 
       expect(mobileKeyOf(api.getState().schema, "m1")).toBe("amount_2");
       expect(keyOf(api.getState().schema, "fa")).toBe("amount");
+    });
+
+    it("renames a subform and the references to it in its own scope", () => {
+      const api = setup();
+      const rowField = tf("row-lines", "lines");
+      const rowWatcher = tf("row-note", "note", { linkage: { rules: [conditionRule("row-r1", "lines")] } });
+      const watcher = tf("fa", "total", { linkage: { rules: [conditionRule("r1", "lines")] } });
+      const initial = schemaOf(
+        [subformOf("S1", "lines", [rowField, rowWatcher]), watcher],
+        { linkage: { rules: [conditionRule("form-r1", "$form.lines")] } }
+      );
+      act(() => api.getState().setSchema(initial));
+
+      act(() => api.getState().setBlockKey({ nodeId: "S1", key: "items" }));
+
+      const { schema } = api.getState();
+      expect(keyOf(schema, "S1")).toBe("items");
+      expect(findField(schema.presentations.pc, "fa")?.linkage?.rules?.[0]?.trigger).toMatchObject({
+        condition: { sourceKey: "items" }
+      });
+      expect(schema.linkage?.rules?.[0]?.trigger).toMatchObject({
+        condition: { sourceKey: "$form.items" }
+      });
+      // The template opens a scope of its own, where `lines` is the row field
+      // sharing the subform's old key: a different binding, left as it was.
+      expect(findField(schema.presentations.pc, "row-lines")).toBe(rowField);
+      expect(findField(schema.presentations.pc, "row-note")).toBe(rowWatcher);
+    });
+
+    it("renames the same subform on both devices", () => {
+      const api = setup();
+      act(() => api.getState().setSchema({
+        id: "Form_1",
+        version: 2,
+        presentations: {
+          pc: { children: [subformOf("S1", "lines")] },
+          mobile: { children: [subformOf("M1", "lines")] }
+        }
+      }));
+      act(() => api.getState().setDevice("mobile"));
+
+      act(() => api.getState().setBlockKey({ nodeId: "M1", key: "items" }));
+
+      expect(mobileKeyOf(api.getState().schema, "M1")).toBe("items");
+      expect(keyOf(api.getState().schema, "S1")).toBe("items");
+    });
+
+    it("does not take a leaf field under the same key on the other device for the subform's twin", () => {
+      const api = setup();
+      act(() => api.getState().setSchema({
+        id: "Form_1",
+        version: 2,
+        presentations: {
+          pc: { children: [subformOf("S1", "lines")] },
+          mobile: { children: [tf("m1", "lines")] }
+        }
+      }));
+
+      act(() => api.getState().setBlockKey({ nodeId: "S1", key: "items" }));
+
+      expect(keyOf(api.getState().schema, "S1")).toBe("items");
+      expect(mobileKeyOf(api.getState().schema, "m1")).toBe("lines");
     });
   });
 

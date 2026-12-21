@@ -1249,7 +1249,7 @@ export type KeyedNodeUnion = Extract<Block, KeyedNode>;
  * names one value on both devices, which is what `walkUniqueRootKeyedFields`
  * relies on when it folds the two trees into one field inventory deduped by
  * key. So renaming a field that both devices carry renames it on both
- * (`setFieldKey`); letting the two drift apart would project one field as two
+ * (`setBlockKey`); letting the two drift apart would project one field as two
  * and hand the backend a phantom.
  */
 export type PresentationDevice = "pc" | "mobile";

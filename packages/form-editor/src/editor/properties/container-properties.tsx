@@ -24,7 +24,6 @@ import type {
 
 import { css } from "@emotion/react";
 import { Button, globalCssVars, Input, InputNumber, ScrollArea, Segmented, Select, Switch } from "@vef-framework-react/components";
-import { useState } from "react";
 
 import { assertNever } from "../../engine/assert-never";
 import { createId } from "../../engine/ids";
@@ -51,6 +50,7 @@ import { ContainerLinkageSection } from "./entries/linkage/container-linkage-sec
 import { OptionSourceEditor } from "./entries/options-source";
 import { optionSourceHasPayload } from "./entries/options-source/source-mutators";
 import { FixedRowGroupsEditor } from "./fixed-row-groups-editor";
+import { KeyInput } from "./key-input";
 import { PanelHeader } from "./panel-header";
 import { NodeReferenceScopeProvider } from "./reference-scope";
 import { SwitchConfirm } from "./switch-confirm";
@@ -367,13 +367,12 @@ function SubformEditor({ subform, update }: { subform: SubformNode; update: Upda
   // design mode hides the layout control and its table-only density / width
   // fields, and shows the stack gap instead: what you configure is what mobile renders.
   const showLayout = useFormEditorStore(state => state.device) === "pc";
+  const storeApi = useFormEditorStoreApi();
   const dataSources = useFormEditorStore(state => state.schema.dataSources ?? EMPTY_DATA_SOURCES);
   const fixed = isFixedSubform(subform) ? subform.rows : undefined;
   const grouped = fixed?.rowSource.kind === "grouped" ? fixed.rowSource : undefined;
   const dynamic = getDynamicSubformRows(subform);
   const rowMode: SubformRows["mode"] = fixed ? "fixed" : "dynamic";
-  const [itemKeyDraft, setItemKeyDraft] = useState<string | null>(null);
-  const [groupKeyDraft, setGroupKeyDraft] = useState<string | null>(null);
 
   const patchLabel = (label: string): void => {
     update(node => node.type === "subform" ? { ...node, label } : node, "label");
@@ -541,12 +540,12 @@ function SubformEditor({ subform, update }: { subform: SubformNode; update: Upda
     }
   });
 
-  const commitItemKey = (): void => {
-    if (itemKeyDraft === null || !fixed) {
+  const commitItemKey = (draft: string): void => {
+    if (!fixed) {
       return;
     }
 
-    const sanitized = sanitizeKey(itemKeyDraft.trim());
+    const sanitized = sanitizeKey(draft.trim());
     const occupied = collectSubformTemplateKeys(subform.template);
 
     if (fixed.rowSource.kind === "grouped") {
@@ -560,16 +559,14 @@ function SubformEditor({ subform, update }: { subform: SubformNode; update: Upda
     if (nextKey !== fixed.item.key) {
       patchFixedItem({ key: nextKey });
     }
-
-    setItemKeyDraft(null);
   };
 
-  const commitGroupKey = (): void => {
-    if (groupKeyDraft === null || !fixed || !grouped) {
+  const commitGroupKey = (draft: string): void => {
+    if (!fixed || !grouped) {
       return;
     }
 
-    const sanitized = sanitizeKey(groupKeyDraft.trim());
+    const sanitized = sanitizeKey(draft.trim());
     const occupied = collectSubformTemplateKeys(subform.template);
 
     occupied.add(fixed.item.key);
@@ -589,8 +586,6 @@ function SubformEditor({ subform, update }: { subform: SubformNode; update: Upda
         };
       });
     }
-
-    setGroupKeyDraft(null);
   };
 
   const setGroupDisplayKind = (kind: FixedRowGroupDisplay["kind"]): void => {
@@ -641,8 +636,8 @@ function SubformEditor({ subform, update }: { subform: SubformNode; update: Upda
     <>
       <div css={fieldCss}>
         <span css={labelCss}>字段 Key</span>
-        <Input disabled value={subform.key} />
-        <span css={hintCss}>子表单数据以该 key 绑定为一组记录；暂不支持在此修改</span>
+        <KeyInput value={subform.key} onCommit={key => storeApi.getState().setBlockKey({ nodeId: subform.id, key })} />
+        <span css={hintCss}>提交时用作 JSON 键名，各行记录以数组存于该键下</span>
       </div>
 
       <div css={fieldCss}>
@@ -734,16 +729,7 @@ function SubformEditor({ subform, update }: { subform: SubformNode; update: Upda
 
               <div css={fieldCss}>
                 <span css={labelCss}>项目字段键</span>
-
-                <Input
-                  placeholder={DEFAULT_FIXED_ITEM_KEY}
-                  value={itemKeyDraft ?? fixed.item.key}
-                  onBlur={commitItemKey}
-                  onChange={event => setItemKeyDraft(event.target.value)}
-                  onFocus={() => setItemKeyDraft(fixed.item.key)}
-                  onPressEnter={commitItemKey}
-                />
-
+                <KeyInput placeholder={DEFAULT_FIXED_ITEM_KEY} value={fixed.item.key} onCommit={commitItemKey} />
                 <span css={hintCss}>每行存储 &#123; value, label &#125; 项目快照的键名，不能与模板列或分组字段键重复</span>
               </div>
 
@@ -779,16 +765,7 @@ function SubformEditor({ subform, update }: { subform: SubformNode; update: Upda
                     <>
                       <div css={fieldCss}>
                         <span css={labelCss}>分组字段键</span>
-
-                        <Input
-                          placeholder={DEFAULT_FIXED_GROUP_KEY}
-                          value={groupKeyDraft ?? fixed.rowSource.group.key}
-                          onBlur={commitGroupKey}
-                          onChange={event => setGroupKeyDraft(event.target.value)}
-                          onFocus={() => setGroupKeyDraft(fixed.rowSource.kind === "grouped" ? fixed.rowSource.group.key : "")}
-                          onPressEnter={commitGroupKey}
-                        />
-
+                        <KeyInput placeholder={DEFAULT_FIXED_GROUP_KEY} value={fixed.rowSource.group.key} onCommit={commitGroupKey} />
                         <span css={hintCss}>每行存储 &#123; value, label &#125; 分组快照的键名，不能与模板列或项目字段键重复</span>
                       </div>
 

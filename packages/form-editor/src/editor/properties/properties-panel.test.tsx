@@ -395,10 +395,10 @@ describe("PropertiesPanel", () => {
   });
 
   describe("handleChange routing", () => {
-    it("routes key edits through setFieldKey on commit", async () => {
+    it("routes key edits through setBlockKey on commit", async () => {
       const user = userEvent.setup();
       const storeApi = setupPropertiesPanel(FIELD_ID);
-      const keySpy = vi.spyOn(storeApi.getState(), "setFieldKey");
+      const keySpy = vi.spyOn(storeApi.getState(), "setBlockKey");
       const input = await screen.findByDisplayValue("name");
 
       // Draft-buffered: typing does not commit mid-edit, so the key's
@@ -407,10 +407,10 @@ describe("PropertiesPanel", () => {
 
       expect(keySpy).not.toHaveBeenCalled();
 
-      // Commit on Enter routes the whole value through setFieldKey.
+      // Commit on Enter routes the whole value through setBlockKey.
       await user.keyboard("{Enter}");
 
-      expect(keySpy).toHaveBeenCalledWith({ fieldId: FIELD_ID, key: "namex" });
+      expect(keySpy).toHaveBeenCalledWith({ nodeId: FIELD_ID, key: "namex" });
       expect(storeApi.getState().schema.presentations.pc.children[0]).toMatchObject({ key: "namex" });
     });
 
@@ -418,7 +418,7 @@ describe("PropertiesPanel", () => {
       const user = userEvent.setup();
       const storeApi = setupPropertiesPanel(FIELD_ID);
       const editSpy = vi.spyOn(storeApi.getState(), "editField");
-      const keySpy = vi.spyOn(storeApi.getState(), "setFieldKey");
+      const keySpy = vi.spyOn(storeApi.getState(), "setBlockKey");
 
       await user.type(await screen.findByDisplayValue("姓名"), "字");
 

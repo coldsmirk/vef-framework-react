@@ -91,7 +91,7 @@ export function buildPropertiesDescriptor(
         description: "提交时用作 JSON 键名",
         read: field => field.key,
         // Sanitize to a binding-safe, non-empty key. Live edits route through
-        // the store's `setFieldKey`, which also de-duplicates within the value
+        // the store's `setBlockKey`, which also de-duplicates within the value
         // scope; this lens keeps the declarative write self-consistent.
         write: (field, key) => {
           const next = sanitizeKey(key);

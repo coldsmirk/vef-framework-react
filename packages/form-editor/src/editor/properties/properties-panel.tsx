@@ -365,7 +365,7 @@ function ControlProperties({ activeTab, onTabChange }: ControlPropertiesProps): 
     // per-scope uniqueness) that a field-level write lens cannot provide, so
     // route it to the dedicated store action.
     if (entry.id === "key" && typeof value === "string") {
-      storeApi.getState().setFieldKey({ fieldId: field.id, key: value });
+      storeApi.getState().setBlockKey({ nodeId: field.id, key: value });
       return;
     }
 
