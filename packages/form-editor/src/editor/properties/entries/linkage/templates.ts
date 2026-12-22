@@ -1,7 +1,7 @@
-import type { FieldLinkageRule, FormField } from "../../../../types";
+import type { FieldLinkageRule, FormField, KeyedFormField } from "../../../../types";
 
 import { createId } from "../../../../engine/ids";
-import { isWritableTargetField } from "../../../../engine/linkage";
+import { isWritableTargetField, operatorsForField } from "../../../../engine/linkage";
 import { createGroup, createLeaf } from "./mutators";
 
 export interface LinkageRuleTemplate {
@@ -13,15 +13,16 @@ export interface LinkageRuleTemplate {
 
 /**
  * "查询并回填": when the field is committed and not empty, call an API, select
- * one of its records, and write fields from it. An ordinary rule — nothing
- * records that a template made it.
+ * one of its records, and write fields from it. A control that is never empty
+ * (a switch) needs no such guard. An ordinary rule — nothing records that a
+ * template made it.
  */
-export function createLookupAndFillRule(selfKey: string): FieldLinkageRule {
+export function createLookupAndFillRule(field: KeyedFormField): FieldLinkageRule {
   return {
     id: createId("Rule"),
     trigger: {
       kind: "commit",
-      when: createGroup([createLeaf(selfKey, "notEmpty")])
+      ...operatorsForField(field).includes("notEmpty") && { when: createGroup([createLeaf(field.key, "notEmpty")]) }
     },
     actions: [
       {
@@ -55,14 +56,12 @@ export function buildFieldLinkageTemplates(field: FormField, hasRequest: boolean
     return [];
   }
 
-  const selfKey = field.key;
-
   return [
     {
       id: "lookup-and-fill",
       label: "查询并回填",
       description: "输入完成 → 调用接口 → 选择记录 → 回填字段",
-      create: () => createLookupAndFillRule(selfKey)
+      create: () => createLookupAndFillRule(field)
     }
   ];
 }

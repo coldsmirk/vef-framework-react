@@ -1,10 +1,11 @@
 import type { FormDataSource, KeyedFormField, LinkageCondition, LinkageContextSource, LinkageTrigger } from "../../../../types";
 
 import { assertNever } from "../../../../engine/assert-never";
+import { LINKAGE_OPERATOR_LABELS, operatorNeedsValue } from "../../../../engine/linkage/operators";
 import { parseLeafSource } from "../../../../engine/linkage/scope";
 import { describeReference, truncateSnippet } from "./action-summary";
 import { describeConditionValue } from "./condition-value";
-import { operatorLabelFor, operatorNeedsValue, triggerLabelFor } from "./options";
+import { triggerLabelFor } from "./options";
 
 export interface TriggerSummaryScope {
   fieldsByKey: ReadonlyMap<string, KeyedFormField>;
@@ -44,7 +45,7 @@ function describeCondition(
       const source = current.sourceKey.trim().length > 0
         ? describeReference(current.sourceKey, scope)
         : "未选字段";
-      const operator = operatorLabelFor(current.operator);
+      const operator = LINKAGE_OPERATOR_LABELS[current.operator];
 
       if (!operatorNeedsValue(current.operator)) {
         return `${source} ${operator}`;

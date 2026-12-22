@@ -1,6 +1,7 @@
 import type { FC } from "react";
 
 import type {
+  FormField,
   LinkageCondition,
   LinkageConditionGroup,
   LinkageConditionLeaf
@@ -9,6 +10,7 @@ import type {
 import { Button, Segmented, Select } from "@vef-framework-react/components";
 import { useState } from "react";
 
+import { operatorNeedsValue, operatorsForField } from "../../../../engine/linkage";
 import { parseLeafSource } from "../../../../engine/linkage/scope";
 import { EditorIcon } from "../../../../icons";
 import { ReferencePicker, useReferenceScope } from "../../reference-scope";
@@ -25,7 +27,7 @@ import {
   removeAtPath,
   updateAtPath
 } from "./mutators";
-import { isLinkageOperator, isLogicValue, logicOptions, operatorNeedsValue, operatorOptions, seedSourceKey } from "./options";
+import { isLinkageOperator, isLogicValue, logicOptions, operatorOptionsFor, seedSourceKey } from "./options";
 import {
   actionDeleteCss,
   addInlineButtonCss,
@@ -122,7 +124,7 @@ const ExpressionConditionEditor: FC<ExpressionConditionEditorProps> = ({
   selfKey,
   onChange
 }) => {
-  const { fieldOptions } = useReferenceScope();
+  const { fieldOptions, fieldsByKey } = useReferenceScope();
   // Shown (instead of committing an empty group) when "切换到可视化" is clicked
   // while no keyed field exists to seed the visual builder with.
   const [noSourceNotice, setNoSourceNotice] = useState(false);
@@ -139,7 +141,9 @@ const ExpressionConditionEditor: FC<ExpressionConditionEditorProps> = ({
       return;
     }
 
-    onChange(createGroup([createLeaf(seed)]));
+    const seedField = fieldsByKey?.get(seed);
+
+    onChange(createGroup([createLeaf(seed, "eq", seedField)]));
   };
 
   const switchButton = (
@@ -206,8 +210,9 @@ const GroupConditionEditor: FC<GroupConditionEditorProps> = ({
   onRemoveSelf,
   onSwitchToExpression
 }) => {
-  const { fieldOptions } = useReferenceScope();
+  const { fieldOptions, fieldsByKey } = useReferenceScope();
   const seed = fieldOptions[0]?.value;
+  const seedField = seed === undefined ? undefined : fieldsByKey?.get(seed);
   const canNest = depth < MAX_CONDITION_NESTING_DEPTH;
   const canAddLeaf = seed !== undefined;
   const authored = conditionHasAuthoredContent(condition);
@@ -227,7 +232,7 @@ const GroupConditionEditor: FC<GroupConditionEditorProps> = ({
         return;
       }
 
-      onChange(createGroup([createLeaf(seed ?? "")]));
+      onChange(createGroup([createLeaf(seed ?? "", "eq", seedField)]));
       return;
     }
 
@@ -236,7 +241,7 @@ const GroupConditionEditor: FC<GroupConditionEditorProps> = ({
 
   const addLeaf = (): void => {
     if (seed !== undefined) {
-      onChange(appendChild(condition, [], createLeaf(seed)));
+      onChange(appendChild(condition, [], createLeaf(seed, "eq", seedField)));
     }
   };
 
@@ -245,7 +250,7 @@ const GroupConditionEditor: FC<GroupConditionEditorProps> = ({
       return;
     }
 
-    const group = createGroup([createLeaf(seed)]);
+    const group = createGroup([createLeaf(seed, "eq", seedField)]);
 
     onChange(appendChild(condition, [], group));
   };
@@ -373,6 +378,19 @@ const GroupConditionEditor: FC<GroupConditionEditorProps> = ({
   );
 };
 
+/**
+ * The field a condition reads. Only a whole form value has the field's shape;
+ * a path into it does not.
+ */
+function conditionSourceField(
+  sourceKey: string,
+  fieldsByKey: ReadonlyMap<string, FormField> | undefined
+): FormField | undefined {
+  const source = parseLeafSource(sourceKey);
+
+  return source.kind === "form" && source.path.length === 0 ? fieldsByKey?.get(source.key) : undefined;
+}
+
 interface LeafConditionEditorProps {
   condition: LinkageConditionLeaf;
   onChange: (next: LinkageConditionLeaf) => void;
@@ -386,20 +404,34 @@ const LeafConditionEditor: FC<LeafConditionEditorProps> = ({
 }) => {
   const showValueInput = operatorNeedsValue(condition.operator);
   const { dataSources, fieldsByKey } = useReferenceScope();
-  const source = parseLeafSource(condition.sourceKey);
-  // Only a whole form value has the field's shape; a path into it does not.
-  const sourceField = source.kind === "form" && source.path.length === 0 ? fieldsByKey?.get(source.key) : undefined;
+  const sourceField = conditionSourceField(condition.sourceKey, fieldsByKey);
+
+  const pickSource = (sourceKey: string): void => {
+    const nextField = conditionSourceField(sourceKey, fieldsByKey);
+    const supported = nextField === undefined ? undefined : operatorsForField(nextField);
+    // A comparison the picked field does not support gives way to its first.
+    const operator = supported === undefined || supported.includes(condition.operator)
+      ? condition.operator
+      : supported[0] ?? condition.operator;
+
+    onChange({
+      ...condition,
+      sourceKey,
+      operator,
+      ...!operatorNeedsValue(operator) && { value: undefined }
+    });
+  };
 
   return (
     <div css={[conditionRowCss, showValueInput && conditionRowWithValueCss]}>
       <ReferencePicker
         placeholder="选择源字段"
         value={condition.sourceKey}
-        onChange={sourceKey => onChange({ ...condition, sourceKey })}
+        onChange={pickSource}
       />
 
       <Select
-        options={operatorOptions}
+        options={operatorOptionsFor(sourceField, condition.operator)}
         style={selectStyle}
         value={condition.operator}
         onChange={value => {

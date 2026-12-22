@@ -142,7 +142,13 @@ export function RuleDraftModal({
 
   const handleTriggerKindSwitch = (nextKind: LinkageTriggerKind): void => {
     const fallback = seedSourceKey(scope.fieldOptions, selfKey) ?? scope.fieldOptions[0]?.value;
-    const next = switchRuleTrigger(draftRef.current, nextKind, allowStateActions, fallback);
+    const next = switchRuleTrigger(
+      draftRef.current,
+      nextKind,
+      allowStateActions,
+      fallback,
+      fallback === undefined ? undefined : scope.fieldsByKey.get(fallback)
+    );
 
     updateDraft(next);
     updateOutputDrafts(pruneOutputDrafts(next.actions, outputDraftsRef.current));

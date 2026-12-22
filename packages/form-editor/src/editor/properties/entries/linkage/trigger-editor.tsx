@@ -109,6 +109,7 @@ export const TriggerEditor: FC<TriggerEditorProps> = ({
   const {
     contextSources,
     fieldOptions,
+    fieldsByKey,
     variables
   } = useReferenceScope();
   const kindSwitch = useConfirmableKindSwitch<LinkageTriggerKind>({
@@ -196,10 +197,9 @@ export const TriggerEditor: FC<TriggerEditorProps> = ({
                           return;
                         }
 
-                        onChange({
-                          ...trigger,
-                          when: createGroup([createLeaf(guardSeed, "notEmpty")])
-                        });
+                        const guard = createLeaf(guardSeed, "notEmpty", fieldsByKey?.get(guardSeed));
+
+                        onChange({ ...trigger, when: createGroup([guard]) });
                       }}
                     >
                       添加执行条件

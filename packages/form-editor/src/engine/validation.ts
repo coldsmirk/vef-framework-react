@@ -18,7 +18,8 @@ import { REQUEST_PARAM_CHANNELS } from "./request-channels";
  * The renderer / runtime cannot safely consume such a schema.
  * - `"warning"` — the schema is well-formed but incomplete or dangling (empty
  * `targetKey` / `variable` / expression sources, unresolved key or data-source
- * references, empty condition groups). The editor legitimately produces these
+ * references, empty condition groups, comparisons and values the referenced
+ * control does not support). The editor legitimately produces these
  * mid-authoring, so they must round-trip through export → import: a result is
  * `valid` as long as it carries no error-severity issue.
  */
@@ -93,6 +94,8 @@ export type ValidationIssueCode
     | "logic_invalid"
     | "condition_group_empty"
     | "operator_invalid"
+    | "operator_unsupported"
+    | "condition_value_unreachable"
     | "source_key_empty"
     | "source_key_unresolved"
     | "source_scope_unknown"
@@ -112,6 +115,8 @@ export type ValidationIssueCode
     | "target_key_unresolved"
     | "target_not_writable"
     | "target_key_duplicate"
+    | "assign_ignored"
+    | "literal_unfit"
     | "output_invalid"
     | "output_duplicate"
     | "step_output_unresolved"
@@ -181,8 +186,12 @@ interface ValidationIssueParams {
   state_action_on_edge_trigger: { type: string };
   state_action_on_form_scope: { type: string };
   action_requires_keyed_leaf: { type: string };
+  operator_unsupported: { field: string; operator: string };
+  condition_value_unreachable: { field: string; value: string };
   source_key_unresolved: { key: string };
   source_scope_unknown: { key: string };
+  assign_ignored: { field: string };
+  literal_unfit: { field: string; value: string };
   target_key_unresolved: { key: string };
   target_not_writable: { key: string; type: string };
   target_key_duplicate: { key: string };
@@ -203,6 +212,8 @@ const WARNING_CODES: ReadonlySet<ValidationIssueCode> = new Set<ValidationIssueC
   "data_source_ref_unknown",
   "request_incomplete",
   "condition_group_empty",
+  "operator_unsupported",
+  "condition_value_unreachable",
   "source_key_empty",
   "source_key_unresolved",
   "source_scope_unknown",
@@ -211,6 +222,8 @@ const WARNING_CODES: ReadonlySet<ValidationIssueCode> = new Set<ValidationIssueC
   "assignments_empty",
   "target_key_empty",
   "target_key_unresolved",
+  "assign_ignored",
+  "literal_unfit",
   "variable_empty",
   "data_source_id_empty",
   "code_set_empty",
@@ -313,6 +326,10 @@ const PARAM_MESSAGES: Record<ParamCode, string> = {
   state_action_on_edge_trigger: "状态动作「{type}」只能用于「满足条件」触发",
   state_action_on_form_scope: "状态动作「{type}」不能用于表单级事件",
   action_requires_keyed_leaf: "动作「{type}」只能用于数据录入控件",
+  operator_unsupported: "「{operator}」不适用于字段「{field}」，该条件不会按预期生效",
+  condition_value_unreachable: "字段「{field}」不会取到「{value}」，该条件不会按预期生效",
+  assign_ignored: "字段「{field}」不支持赋值，该动作不会生效",
+  literal_unfit: "字段「{field}」填不了「{value}」，写入后会变成空值",
   source_key_unresolved: "引用的字段「{key}」在当前作用域中不存在",
   source_scope_unknown: "无法识别的引用路径「{key}」",
   target_key_unresolved: "目标字段「{key}」在当前作用域中不存在",

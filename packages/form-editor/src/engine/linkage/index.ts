@@ -56,8 +56,15 @@ export {
   type RuntimeFieldState
 } from "./evaluator";
 export {
+  canMatchCondition,
+  canWriteLiteral,
+  operatorsForField
+} from "./field-fit";
+export {
   isEmptyRuntimeValue,
-  LINKAGE_OPERATORS
+  LINKAGE_OPERATOR_LABELS,
+  LINKAGE_OPERATORS,
+  operatorNeedsValue
 } from "./operators";
 export {
   getLinkageSourceKeys

@@ -105,9 +105,9 @@ export function useLinkageEditorModel(ownerNodeId: string | null): LinkageEditor
   const issuesByRule = useMemo(
     () => stabilizeIssueBuckets(
       issuesByRuleRef.current,
-      groupIssuesByRule(validateLinkageSchema(layer, deferredFormLinkage).issues)
+      groupIssuesByRule(validateLinkageSchema(layer, deferredFormLinkage, dataSources).issues)
     ),
-    [layer, deferredFormLinkage]
+    [layer, deferredFormLinkage, dataSources]
   );
 
   issuesByRuleRef.current = issuesByRule;
@@ -137,6 +137,7 @@ export function useDraftRuleIssues(
   const currentLayer = useCurrentLayer();
   const pcLayer = useFormEditorStore(state => state.schema.presentations.pc);
   const formLinkage = useFormEditorStore(state => ownerNodeId === null ? state.schema.linkage : undefined);
+  const dataSources = useFormEditorStore(state => state.schema.dataSources);
 
   const deferredLayer = useDeferredValue(ownerNodeId === null ? pcLayer : currentLayer);
   const deferredFormLinkage = useDeferredValue(formLinkage);
@@ -145,11 +146,13 @@ export function useDraftRuleIssues(
   const issuesRef = useRef<readonly ValidationIssue[]>(EMPTY_ISSUES);
   const issues = useMemo<readonly ValidationIssue[]>(() => {
     const result = ownerNodeId === null
-      ? validateLinkageSchema(deferredLayer, withRuleSubstituted(deferredFormLinkage, deferredDraft))
+      ? validateLinkageSchema(deferredLayer, withRuleSubstituted(deferredFormLinkage, deferredDraft), dataSources)
       : validateLinkageSchema(
           updateNode(deferredLayer, ownerNodeId, node => {
             return { ...node, linkage: withRuleSubstituted(node.linkage, deferredDraft) };
-          })
+          }),
+          undefined,
+          dataSources
         );
     const matching = result.issues.filter(issue => issue.ruleId === deferredDraft.id);
 
@@ -158,7 +161,7 @@ export function useDraftRuleIssues(
     }
 
     return isDeepEqual(issuesRef.current, matching) ? issuesRef.current : matching;
-  }, [ownerNodeId, deferredLayer, deferredFormLinkage, deferredDraft]);
+  }, [ownerNodeId, deferredLayer, deferredFormLinkage, deferredDraft, dataSources]);
 
   issuesRef.current = issues;
 

@@ -18,7 +18,9 @@ import {
   isWritableTargetField,
   KEYED_ONLY_ACTIONS,
   LINKAGE_ACTION_TYPES,
+  LINKAGE_OPERATOR_LABELS,
   LINKAGE_OPERATORS,
+  operatorsForField,
   STATE_ACTION_TYPES
 } from "../../../../engine/linkage";
 import { walkFields } from "../../../../engine/schema/walk";
@@ -28,24 +30,23 @@ export interface OptionItem<T extends string> {
   label: string;
 }
 
-const OPERATOR_LABELS: Record<LinkageOperator, string> = {
-  eq: "等于",
-  ne: "不等于",
-  gt: "大于",
-  lt: "小于",
-  gte: "大于等于",
-  lte: "小于等于",
-  contains: "包含",
-  empty: "为空",
-  notEmpty: "不为空"
-};
+/**
+ * The comparisons to offer for a condition on `field`: the ones its control
+ * supports, or all of them where the source is not a known field. The operator
+ * in use stays listed even when unsupported, so it reads as what it is while
+ * validation points it out.
+ */
+export function operatorOptionsFor(
+  field: FormField | undefined,
+  current: LinkageOperator
+): Array<OptionItem<LinkageOperator>> {
+  const supported = field === undefined ? LINKAGE_OPERATORS : operatorsForField(field);
 
-export const operatorOptions: Array<OptionItem<LinkageOperator>> = LINKAGE_OPERATORS.map(value => {
-  return { value, label: OPERATOR_LABELS[value] };
-});
-
-export function operatorLabelFor(operator: LinkageOperator): string {
-  return OPERATOR_LABELS[operator];
+  return LINKAGE_OPERATORS
+    .filter(operator => operator === current || supported.includes(operator))
+    .map(value => {
+      return { value, label: LINKAGE_OPERATOR_LABELS[value] };
+    });
 }
 
 const TRIGGER_LABELS: Record<LinkageTriggerKind, string> = {
@@ -142,10 +143,6 @@ export function isLinkageActionType(value: unknown): value is LinkageActionType 
 
 export function isLogicValue(value: unknown): value is "all" | "any" {
   return value === "all" || value === "any";
-}
-
-export function operatorNeedsValue(operator: LinkageOperator): boolean {
-  return operator !== "empty" && operator !== "notEmpty";
 }
 
 /**

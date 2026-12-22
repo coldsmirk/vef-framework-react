@@ -1,4 +1,4 @@
-import type { FieldLinkage, FieldLinkageRule, LinkageCondition, LinkageConditionGroup } from "../../../../types";
+import type { FieldLinkage, FieldLinkageRule, FormField, LinkageCondition, LinkageConditionGroup } from "../../../../types";
 
 import { describe, expect, it } from "vitest";
 
@@ -181,6 +181,23 @@ describe("seed factories", () => {
 
   it("creates payload-free edge triggers", () => {
     expect(createTrigger("blur")).toEqual({ kind: "blur" });
+  });
+
+  it("opens a condition with a comparison its source supports", () => {
+    const tags: FormField = {
+      id: "F1",
+      type: "multi-select",
+      key: "tags"
+    };
+    const agreed: FormField = {
+      id: "F2",
+      type: "checkbox",
+      key: "agreed"
+    };
+
+    expect(createLeaf("tags", "eq", tags).operator).toBe("contains");
+    expect(createLeaf("agreed", "notEmpty", agreed)).toMatchObject({ operator: "eq", value: "" });
+    expect(conditionHasAuthoredContent(createLeaf("tags", "eq", tags))).toBe(false);
   });
 
   it("seeds a condition+show rule when a source key exists", () => {

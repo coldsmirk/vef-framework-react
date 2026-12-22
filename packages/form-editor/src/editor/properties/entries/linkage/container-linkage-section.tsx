@@ -96,7 +96,7 @@ export function ContainerLinkageSection({ node }: ContainerLinkageSectionProps):
         allowStateActions
         isContainerTarget
         addDisabledReason={addDisabledReason}
-        createRule={() => createRule(seedSourceKey, false)}
+        createRule={() => createRule(seedSourceKey, false, seedSourceKey === undefined ? undefined : scope.fieldsByKey.get(seedSourceKey))}
         issuesByRule={issuesByRule}
         isTargetKeyed={false}
         noun="联动"

@@ -116,7 +116,7 @@ export const LinkageRulesEntry: FC<EntryComponentProps> = ({
         commitHint={commitHintForField(field, registry.get(field.type))}
         // No sibling source seeds an edge rule; the edge must suit the target,
         // so pass whether it's keyed (a non-keyed block can't fire `change`).
-        createRule={() => createRule(seedKey, isTargetKeyed)}
+        createRule={() => createRule(seedKey, isTargetKeyed, seedKey === undefined ? undefined : scope.fieldsByKey.get(seedKey))}
         issuesByRule={issuesByRule}
         isTargetKeyed={isTargetKeyed}
         noun="联动"

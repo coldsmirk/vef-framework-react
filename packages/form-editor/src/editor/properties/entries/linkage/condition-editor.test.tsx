@@ -140,6 +140,36 @@ describe("ConditionEditor", () => {
       expect(lastCondition(onCommit)).toEqual(group([leaf({ sourceKey: "name" })]));
     });
 
+    it("gives up a comparison the picked source does not support", async () => {
+      const user = userEvent.setup();
+      const onCommit = vi.fn();
+      const name: FormField = {
+        id: "F2",
+        type: "multi-select",
+        key: "name"
+      };
+
+      render(
+        <Harness
+          fieldsByKey={new Map([["name", name]])}
+          initial={group([leaf({ operator: "gt", value: "10" })])}
+          onCommit={onCommit}
+        />
+      );
+
+      const [sourceSelect] = screen.getAllByRole("combobox");
+      await user.click(sourceSelect as HTMLElement);
+      await user.click(await screen.findByText("名称 · name"));
+
+      expect(lastCondition(onCommit)).toEqual(group([
+        leaf({
+          sourceKey: "name",
+          operator: "contains",
+          value: "10"
+        })
+      ]));
+    });
+
     it("typing in the value input keeps the leaf's identity", async () => {
       const user = userEvent.setup();
       const onCommit = vi.fn();

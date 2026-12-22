@@ -3104,6 +3104,112 @@ describe("linkage engine", () => {
       expect(result.issues).toEqual([]);
     });
 
+    it("warns when a rule does not fit the control it refers to", () => {
+      const amount: Block = {
+        id: "Field_amount",
+        type: "number",
+        key: "amount",
+        label: "金额"
+      };
+      const files: Block = {
+        id: "Field_files",
+        type: "upload",
+        key: "files",
+        label: "合同",
+        linkage: {
+          rules: [
+            {
+              id: "Rule_assign",
+              trigger: {
+                kind: "condition",
+                condition: {
+                  kind: "leaf",
+                  sourceKey: "$form.amount",
+                  operator: "contains",
+                  value: "1"
+                }
+              },
+              actions: [{ type: "assign", value: { kind: "literal", value: "x" } }]
+            }
+          ]
+        }
+      };
+      const { issues } = validateLinkageSchema({ children: [amount, files] }, {
+        rules: [
+          {
+            id: "Rule_form",
+            trigger: {
+              kind: "condition",
+              condition: {
+                kind: "leaf",
+                sourceKey: "amount",
+                operator: "eq",
+                value: "很多"
+              }
+            },
+            actions: [
+              {
+                type: "set_fields",
+                assignments: [{ targetKey: "amount", value: { kind: "literal", value: "abc" } }]
+              }
+            ]
+          }
+        ]
+      });
+
+      expect(issues.map(issue => [issue.severity, issue.code, issue.message])).toEqual([
+        ["warning", "operator_unsupported", "「包含」不适用于字段「金额」，该条件不会按预期生效"],
+        ["warning", "assign_ignored", "字段「合同」不支持赋值，该动作不会生效"],
+        ["warning", "condition_value_unreachable", "字段「金额」不会取到「很多」，该条件不会按预期生效"],
+        ["warning", "literal_unfit", "字段「金额」填不了「abc」，写入后会变成空值"]
+      ]);
+    });
+
+    it("leaves conditions on a path or a context slot alone", () => {
+      const field = makeField("target", {
+        linkage: {
+          rules: [
+            {
+              id: "Rule_1",
+              trigger: {
+                kind: "condition",
+                condition: {
+                  kind: "group",
+                  logic: "all",
+                  children: [
+                    {
+                      kind: "leaf",
+                      sourceKey: "$form.amount.unit",
+                      operator: "contains",
+                      value: "元"
+                    },
+                    {
+                      kind: "leaf",
+                      sourceKey: "$user.name",
+                      operator: "contains",
+                      value: "张"
+                    }
+                  ]
+                }
+              },
+              actions: [{ type: "show" }]
+            }
+          ]
+        }
+      });
+
+      expect(validateLinkageSchema({
+        children: [
+          {
+            id: "Field_amount",
+            type: "number",
+            key: "amount"
+          },
+          field
+        ]
+      }).issues).toEqual([]);
+    });
+
     it("rejects a field-event trigger at form scope", () => {
       const result = validateForm({
         rules: [

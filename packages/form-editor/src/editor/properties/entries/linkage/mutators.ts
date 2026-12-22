@@ -2,6 +2,7 @@ import type {
   FieldLinkage,
   FieldLinkageAction,
   FieldLinkageRule,
+  FormField,
   LinkageActionType,
   LinkageCondition,
   LinkageConditionGroup,
@@ -12,8 +13,7 @@ import type {
 } from "../../../../types";
 
 import { createId } from "../../../../engine/ids";
-import { getStepOutputName, isStateAction, nextUniqueStepOutput } from "../../../../engine/linkage";
-import { operatorNeedsValue } from "./options";
+import { getStepOutputName, isStateAction, nextUniqueStepOutput, operatorNeedsValue, operatorsForField } from "../../../../engine/linkage";
 
 /**
  * Maximum nesting depth the editor UI exposes. Depth 0 = root group;
@@ -39,7 +39,19 @@ export function withOptional<T extends object, K extends keyof T>(target: T, key
   return next;
 }
 
-export function createLeaf(sourceKey: string, operator: LinkageOperator = "eq"): LinkageConditionLeaf {
+/**
+ * A fresh condition on `sourceKey`. `preferred` gives way to the first
+ * comparison `sourceField`'s control supports where it supports not that one,
+ * so a new condition never starts out as one that cannot match.
+ */
+export function createLeaf(
+  sourceKey: string,
+  preferred: LinkageOperator = "eq",
+  sourceField?: FormField
+): LinkageConditionLeaf {
+  const supported = sourceField === undefined ? undefined : operatorsForField(sourceField);
+  const operator = supported === undefined || supported.includes(preferred) ? preferred : supported[0] ?? preferred;
+
   return {
     kind: "leaf",
     id: createId("Condition"),
@@ -200,9 +212,9 @@ export function createActionFor(
  * with one leaf on `sourceKey` (or an empty group when none is available);
  * edge triggers start with no `when` guard.
  */
-export function createTrigger(kind: LinkageTriggerKind, sourceKey?: string): LinkageTrigger {
+export function createTrigger(kind: LinkageTriggerKind, sourceKey?: string, sourceField?: FormField): LinkageTrigger {
   if (kind === "condition") {
-    const children = sourceKey ? [createLeaf(sourceKey)] : [];
+    const children = sourceKey ? [createLeaf(sourceKey, "eq", sourceField)] : [];
     return { kind, condition: createGroup(children) };
   }
 
@@ -219,11 +231,15 @@ export function createTrigger(kind: LinkageTriggerKind, sourceKey?: string): Lin
  * `click` for a non-keyed block (button / divider / alert), which carries no
  * value and whose `change` edge the validator rejects.
  */
-export function createRule(sourceKey: string | undefined, isTargetKeyed: boolean): FieldLinkageRule {
+export function createRule(
+  sourceKey: string | undefined,
+  isTargetKeyed: boolean,
+  sourceField?: FormField
+): FieldLinkageRule {
   if (sourceKey) {
     return {
       id: createId("Rule"),
-      trigger: createTrigger("condition", sourceKey),
+      trigger: createTrigger("condition", sourceKey, sourceField),
       actions: [createActionFor("show")]
     };
   }
@@ -305,7 +321,8 @@ export function switchRuleTrigger(
   rule: FieldLinkageRule,
   nextKind: LinkageTriggerKind,
   allowStateActions: boolean,
-  fallbackSourceKey?: string
+  fallbackSourceKey?: string,
+  fallbackSourceField?: FormField
 ): FieldLinkageRule {
   if (rule.trigger.kind === nextKind) {
     return rule;
@@ -317,7 +334,7 @@ export function switchRuleTrigger(
     const promoted = rule.trigger.kind === "condition" ? undefined : rule.trigger.when;
 
     nextTrigger = promoted === undefined
-      ? createTrigger("condition", fallbackSourceKey)
+      ? createTrigger("condition", fallbackSourceKey, fallbackSourceField)
       : { kind: "condition", condition: promoted };
   } else if (rule.trigger.kind === "condition") {
     nextTrigger = conditionHasAuthoredContent(rule.trigger.condition)
@@ -345,8 +362,7 @@ export function triggerSwitchStripsStateActions(rule: FieldLinkageRule): boolean
  * Whether a condition tree carries user-authored content worth confirming
  * before a destructive replace (group ↔ expression) or carrying across a
  * trigger-kind switch (`condition` → event `when`). A freshly seeded tree — an
- * empty group, or a group holding exactly one pristine leaf (default `eq`
- * operator, no value typed) — is trivially reconstructible; anything beyond
+ * empty group, or a group holding exactly one pristine leaf (no value filled in) — is trivially reconstructible; anything beyond
  * that carries real authored logic.
  */
 export function conditionHasAuthoredContent(condition: LinkageCondition): boolean {
@@ -370,8 +386,9 @@ export function conditionHasAuthoredContent(condition: LinkageCondition): boolea
     return current.source.trim().length > 0;
   }
 
-  // The sourceKey is auto-seeded, so it alone does not count as authored.
-  return current.operator !== "eq" || (current.value !== "" && current.value !== undefined);
+  // The source and the comparison are seeded, so without a value they do not
+  // count as authored.
+  return !operatorNeedsValue(current.operator) || (current.value !== "" && current.value !== undefined);
 }
 
 /**
@@ -380,10 +397,10 @@ export function conditionHasAuthoredContent(condition: LinkageCondition): boolea
  * trigger. Either way the default action is an `alert` (effect-only, since the
  * form has no self field to derive state for).
  */
-export function createFormRule(sourceKey?: string): FieldLinkageRule {
+export function createFormRule(sourceKey?: string, sourceField?: FormField): FieldLinkageRule {
   return {
     id: createId("Rule"),
-    trigger: sourceKey ? createTrigger("condition", sourceKey) : createTrigger("afterSubmit"),
+    trigger: sourceKey ? createTrigger("condition", sourceKey, sourceField) : createTrigger("afterSubmit"),
     actions: [createActionFor("alert")]
   };
 }

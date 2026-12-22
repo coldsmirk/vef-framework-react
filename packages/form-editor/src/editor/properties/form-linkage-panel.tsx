@@ -25,7 +25,8 @@ export function FormLinkagePanel({ onChange, schema }: FormLinkagePanelProps): R
   // canonical pc tree (not the active device's), root-scope fields only —
   // matching how `validateSchema` validates it.
   const { issuesByRule, scope } = useLinkageEditorModel(null);
-  const { fieldOptions } = scope;
+  const { fieldOptions, fieldsByKey } = scope;
+  const seedKey = fieldOptions[0]?.value;
   const rules = schema.linkage?.rules ?? [];
   // A `condition` trigger with no comparable root-scope source field yields an
   // empty group the validator rejects and the builder can't repair, so drop it
@@ -39,7 +40,7 @@ export function FormLinkagePanel({ onChange, schema }: FormLinkagePanelProps): R
   return (
     <RuleListEditor
       allowStateActions={false}
-      createRule={() => createFormRule(fieldOptions[0]?.value)}
+      createRule={() => createFormRule(seedKey, seedKey === undefined ? undefined : fieldsByKey.get(seedKey))}
       issuesByRule={issuesByRule}
       isTargetKeyed={false}
       noun="事件"

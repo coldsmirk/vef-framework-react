@@ -3,9 +3,11 @@ import type {
   EffectAction,
   FieldLinkage,
   FieldLinkageAction,
+  FormDataSource,
   KeyedFormField,
   KeyedNodeUnion,
   LinkageCondition,
+  LinkageOperator,
   LinkageTrigger,
   LinkageTriggerKind,
   PresentationLayer,
@@ -15,11 +17,12 @@ import type {
 } from "../../types";
 import type { ScopePath } from "../schema/walk";
 import type { ValidationIssue } from "../validation";
+import type { WriteTarget } from "./action-descriptors";
 
 import { assertNever } from "../assert-never";
 import { isKeyedNode } from "../keys";
 import { isFixedSubform } from "../schema/subform";
-import { isLeafField, walkNodes } from "../schema/walk";
+import { isLeafField, nodeLabel, walkNodes } from "../schema/walk";
 import { createIssue, isRecord, isValidIdentifier, validateRemoteRequest } from "../validation";
 import {
   getActionDataSourceId,
@@ -31,7 +34,8 @@ import {
   getActionVariable
 } from "./action-descriptors";
 import { findLinkageCycles } from "./cycle";
-import { LINKAGE_OPERATORS } from "./operators";
+import { canMatchCondition, canWriteLiteral, operatorsForField } from "./field-fit";
+import { LINKAGE_OPERATOR_LABELS, LINKAGE_OPERATORS } from "./operators";
 import { parseLeafSource } from "./scope";
 import { hasConditionTriggeredShow } from "./shape";
 import { collectConditionSourceKeys } from "./source-tracking";
@@ -138,18 +142,24 @@ function scopeId(scope: ScopePath): string {
  * `validateSchema` first); the linkage payloads hanging off it are treated as
  * untrusted JSON and plain-object-guarded before any member access.
  * `formLinkage` is the shared form-scope linkage; pass it alongside the tree it
- * should resolve against (the pc presentation).
+ * should resolve against (the pc presentation). `dataSources` are the form's own,
+ * through which a `ref` option source resolves to the values a field can take.
  *
  * Walks the presentation's node tree — leaf fields AND containers carry
  * linkage — to (a) flag malformed nodes, (b) confirm referenced source / target
  * keys exist within the rule's value scope (dangling references are warnings:
  * the editor legitimately produces them mid-authoring), (c) reject state
- * actions on edge triggers and keyed-only actions on non-keyed blocks, and
- * (d) accumulate scope-namespaced edges (condition → value-writing state action
+ * actions on edge triggers and keyed-only actions on non-keyed blocks, (d) warn
+ * about comparisons and literals the referenced control does not support, and
+ * (e) accumulate scope-namespaced edges (condition → value-writing state action
  * or `retrigger: "always"` `set_fields`) for the cycle detector. All
  * action-slot traversals run through {@link "./action-descriptors"!ACTION_DESCRIPTORS}.
  */
-export function validateLinkageSchema(layer: PresentationLayer, formLinkage?: FieldLinkage): LinkageValidationResult {
+export function validateLinkageSchema(
+  layer: PresentationLayer,
+  formLinkage?: FieldLinkage,
+  dataSources?: readonly FormDataSource[]
+): LinkageValidationResult {
   const issues: ValidationIssue[] = [];
   const keyedByScope: KeyedNodesByScope = new Map();
 
@@ -215,6 +225,7 @@ export function validateLinkageSchema(layer: PresentationLayer, formLinkage?: Fi
     });
     validateRules({
       block: node,
+      dataSources,
       edges,
       issues,
       keyedNodes,
@@ -243,6 +254,7 @@ export function validateLinkageSchema(layer: PresentationLayer, formLinkage?: Fi
 
       validateRules({
         block: null,
+        dataSources,
         edges,
         issues,
         keyedNodes: keyedByScope.get(scopeId([])) ?? new Map<string, KeyedNodeUnion>(),
@@ -334,6 +346,7 @@ function flagUnreachableHidden(args: {
 
 function validateRules(args: {
   block: Block | null;
+  dataSources: readonly FormDataSource[] | undefined;
   edges: Map<string, Set<string>>;
   issues: ValidationIssue[];
   keyedNodes: Map<string, KeyedNodeUnion>;
@@ -344,6 +357,7 @@ function validateRules(args: {
 }): void {
   const {
     block,
+    dataSources,
     edges,
     issues,
     keyedNodes,
@@ -367,6 +381,7 @@ function validateRules(args: {
   for (const [ruleIndex, rule] of entries.entries()) {
     validateRule({
       block,
+      dataSources,
       edges,
       issues,
       keyedNodes,
@@ -380,6 +395,7 @@ function validateRules(args: {
 
 function validateRule(args: {
   block: Block | null;
+  dataSources: readonly FormDataSource[] | undefined;
   edges: Map<string, Set<string>>;
   issues: ValidationIssue[];
   keyedNodes: Map<string, KeyedNodeUnion>;
@@ -390,6 +406,7 @@ function validateRule(args: {
 }): void {
   const {
     block,
+    dataSources,
     edges,
     issues,
     keyedNodes,
@@ -412,6 +429,7 @@ function validateRule(args: {
 
   const trigger = validateTrigger({
     block,
+    dataSources,
     issues,
     keyedNodes,
     policy,
@@ -424,6 +442,7 @@ function validateRule(args: {
   const validActions = validateActions({
     actions: rule.actions,
     block,
+    dataSources,
     isEdge,
     issues,
     keyedNodes,
@@ -492,6 +511,7 @@ function validateRule(args: {
  */
 function validateTrigger(args: {
   block: Block | null;
+  dataSources: readonly FormDataSource[] | undefined;
   issues: ValidationIssue[];
   keyedNodes: Map<string, KeyedNodeUnion>;
   policy: RuleScopePolicy;
@@ -501,6 +521,7 @@ function validateTrigger(args: {
 }): LinkageTrigger | undefined {
   const {
     block,
+    dataSources,
     issues,
     keyedNodes,
     policy,
@@ -541,6 +562,7 @@ function validateTrigger(args: {
 
     const conditionValid = validateCondition({
       condition: trigger.condition,
+      dataSources,
       issues,
       keyedNodes,
       ruleId,
@@ -568,6 +590,7 @@ function validateTrigger(args: {
   if (trigger.when !== undefined) {
     validateCondition({
       condition: trigger.when,
+      dataSources,
       issues,
       keyedNodes,
       ruleId,
@@ -587,6 +610,7 @@ function validateTrigger(args: {
 function validateActions(args: {
   actions: unknown;
   block: Block | null;
+  dataSources: readonly FormDataSource[] | undefined;
   isEdge: boolean;
   issues: ValidationIssue[];
   keyedNodes: Map<string, KeyedNodeUnion>;
@@ -597,6 +621,7 @@ function validateActions(args: {
   const {
     actions,
     block,
+    dataSources,
     isEdge,
     issues,
     keyedNodes,
@@ -623,6 +648,7 @@ function validateActions(args: {
     const validated = validateAction({
       action,
       block,
+      dataSources,
       isEdge,
       issues,
       keyedNodes,
@@ -643,6 +669,7 @@ function validateActions(args: {
 function validateAction(args: {
   action: unknown;
   block: Block | null;
+  dataSources: readonly FormDataSource[] | undefined;
   isEdge: boolean;
   issues: ValidationIssue[];
   keyedNodes: Map<string, KeyedNodeUnion>;
@@ -654,6 +681,7 @@ function validateAction(args: {
   const {
     action,
     block,
+    dataSources,
     isEdge,
     issues,
     keyedNodes,
@@ -697,6 +725,8 @@ function validateAction(args: {
     });
     validateActionDescriptorSlots({
       action: typed,
+      block,
+      dataSources,
       issues,
       keyedNodes,
       priorOutputs,
@@ -714,6 +744,8 @@ function validateAction(args: {
   });
   validateActionDescriptorSlots({
     action: typed,
+    block,
+    dataSources,
     issues,
     keyedNodes,
     priorOutputs,
@@ -840,6 +872,8 @@ function validateEffectActionExtras(args: {
  */
 function validateActionDescriptorSlots(args: {
   action: FieldLinkageAction;
+  block: Block | null;
+  dataSources: readonly FormDataSource[] | undefined;
   issues: ValidationIssue[];
   keyedNodes: Map<string, KeyedNodeUnion>;
   priorOutputs: Set<string>;
@@ -848,6 +882,8 @@ function validateActionDescriptorSlots(args: {
 }): void {
   const {
     action,
+    block,
+    dataSources,
     issues,
     keyedNodes,
     priorOutputs,
@@ -909,6 +945,16 @@ function validateActionDescriptorSlots(args: {
       value: slot.value,
       where: `${where}.${slot.path}`
     });
+    validateWriteFit({
+      block,
+      dataSources,
+      issues,
+      keyedNodes,
+      ruleId,
+      target: slot.target,
+      value: slot.value,
+      where: `${where}.${slot.path}`
+    });
   }
 
   const variableSlot = getActionVariable(action);
@@ -958,6 +1004,55 @@ function validateActionDescriptorSlots(args: {
 }
 
 /**
+ * Warn when a rule writes a literal its target's control cannot hold, or
+ * assigns to a control nothing may write. A `set_fields` target that takes no
+ * writes is already an error of its own.
+ */
+function validateWriteFit(args: {
+  block: Block | null;
+  dataSources: readonly FormDataSource[] | undefined;
+  issues: ValidationIssue[];
+  keyedNodes: Map<string, KeyedNodeUnion>;
+  ruleId: string | undefined;
+  target: WriteTarget | undefined;
+  value: unknown;
+  where: string;
+}): void {
+  const {
+    block,
+    dataSources,
+    issues,
+    keyedNodes,
+    ruleId,
+    target,
+    value,
+    where
+  } = args;
+
+  if (target === undefined) {
+    return;
+  }
+
+  const field = target.kind === "self" ? block : keyedNodes.get(target.key);
+
+  if (!field || !isLeafField(field) || !isKeyedNode(field)) {
+    return;
+  }
+
+  if (!isWritableTargetField(field)) {
+    if (target.kind === "self") {
+      issues.push(createIssue(where, "assign_ignored", { field: fieldName(field) }, ruleId));
+    }
+
+    return;
+  }
+
+  if (isRecord(value) && value.kind === "literal" && !canWriteLiteral(field, value.value, dataSources)) {
+    issues.push(createIssue(where, "literal_unfit", { field: fieldName(field), value: literalText(value.value) }, ruleId));
+  }
+}
+
+/**
  * Validate a condition tree. Returns `true` only when the tree is structurally
  * sound — every node a plain object of a known kind, group children arrays,
  * `sourceKey` / `source` strings — i.e. safe for `collectConditionSourceKeys`
@@ -966,6 +1061,7 @@ function validateActionDescriptorSlots(args: {
  */
 function validateCondition(args: {
   condition: unknown;
+  dataSources: readonly FormDataSource[] | undefined;
   issues: ValidationIssue[];
   keyedNodes: Map<string, KeyedNodeUnion>;
   ruleId: string | undefined;
@@ -973,6 +1069,7 @@ function validateCondition(args: {
 }): boolean {
   const {
     condition,
+    dataSources,
     issues,
     keyedNodes,
     ruleId,
@@ -988,6 +1085,7 @@ function validateCondition(args: {
     case "leaf": {
       return validateLeafCondition({
         condition,
+        dataSources,
         issues,
         keyedNodes,
         ruleId,
@@ -998,6 +1096,7 @@ function validateCondition(args: {
     case "group": {
       return validateGroupCondition({
         condition,
+        dataSources,
         issues,
         keyedNodes,
         ruleId,
@@ -1098,6 +1197,7 @@ export function validateScopePath(args: {
 
 function validateLeafCondition(args: {
   condition: Record<string, unknown>;
+  dataSources: readonly FormDataSource[] | undefined;
   issues: ValidationIssue[];
   keyedNodes: Map<string, KeyedNodeUnion>;
   ruleId: string | undefined;
@@ -1105,6 +1205,7 @@ function validateLeafCondition(args: {
 }): boolean {
   const {
     condition,
+    dataSources,
     issues,
     keyedNodes,
     ruleId,
@@ -1133,13 +1234,93 @@ function validateLeafCondition(args: {
   if (typeof operator !== "string" || !OPERATOR_SET.has(operator)) {
     issues.push(createIssue(`${where}.operator`, "operator_invalid", undefined, ruleId));
     valid = false;
+  } else if (typeof sourceKey === "string") {
+    validateConditionFit({
+      dataSources,
+      issues,
+      keyedNodes,
+      operator: operator as LinkageOperator,
+      ruleId,
+      sourceKey,
+      value: condition.value,
+      where
+    });
   }
 
   return valid;
 }
 
+/**
+ * The name messages call a field by: its label, else its key.
+ */
+function fieldName(field: KeyedNodeUnion): string {
+  return nodeLabel(field) ?? field.key;
+}
+
+function literalText(value: unknown): string {
+  if (Array.isArray(value)) {
+    return value.map(entry => literalText(entry)).join("、");
+  }
+
+  return typeof value === "object" ? JSON.stringify(value) : String(value);
+}
+
+/**
+ * Warn when the source field's control does not support the comparison, or can
+ * never hold the value compared with. Only a whole form value has the control's
+ * shape: a path into one, a context slot and a fixed row's snapshot cell are
+ * left alone.
+ */
+function validateConditionFit(args: {
+  dataSources: readonly FormDataSource[] | undefined;
+  issues: ValidationIssue[];
+  keyedNodes: Map<string, KeyedNodeUnion>;
+  operator: LinkageOperator;
+  ruleId: string | undefined;
+  sourceKey: string;
+  value: unknown;
+  where: string;
+}): void {
+  const {
+    dataSources,
+    issues,
+    keyedNodes,
+    operator,
+    ruleId,
+    sourceKey,
+    value,
+    where
+  } = args;
+  const source = parseLeafSource(sourceKey);
+  const field = source.kind === "form" && source.path.length === 0 ? keyedNodes.get(source.key) : undefined;
+
+  if (field === undefined || !isLeafField(field)) {
+    return;
+  }
+
+  if (!operatorsForField(field).includes(operator)) {
+    issues.push(createIssue(
+      `${where}.operator`,
+      "operator_unsupported",
+      { field: fieldName(field), operator: LINKAGE_OPERATOR_LABELS[operator] },
+      ruleId
+    ));
+    return;
+  }
+
+  if (isWritableTargetField(field) && !canMatchCondition(field, operator, value, dataSources)) {
+    issues.push(createIssue(
+      `${where}.value`,
+      "condition_value_unreachable",
+      { field: fieldName(field), value: literalText(value) },
+      ruleId
+    ));
+  }
+}
+
 function validateGroupCondition(args: {
   condition: Record<string, unknown>;
+  dataSources: readonly FormDataSource[] | undefined;
   issues: ValidationIssue[];
   keyedNodes: Map<string, KeyedNodeUnion>;
   ruleId: string | undefined;
@@ -1147,6 +1328,7 @@ function validateGroupCondition(args: {
 }): boolean {
   const {
     condition,
+    dataSources,
     issues,
     keyedNodes,
     ruleId,
@@ -1177,6 +1359,7 @@ function validateGroupCondition(args: {
   for (const [childIndex, child] of children.entries()) {
     const childValid = validateCondition({
       condition: child,
+      dataSources,
       issues,
       keyedNodes,
       ruleId,

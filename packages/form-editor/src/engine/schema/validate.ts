@@ -1,4 +1,4 @@
-import type { FieldLinkage, FormSchema, FormVariable, PresentationLayer } from "../../types";
+import type { FieldLinkage, FormDataSource, FormSchema, FormVariable, PresentationLayer } from "../../types";
 import type { DeviceRegistries, FormFieldRegistry } from "../registry/form-field-registry";
 import type { ValidationIssue } from "../validation";
 
@@ -118,6 +118,8 @@ export function validateSchema(candidate: unknown, registries: DeviceRegistries)
   validateVariables(schema.variables, issues);
 
   const { dataSourceIds, dataSourcesById } = validateDataSources(schema.dataSources, issues);
+  // Only sound sources may be read as typed ones.
+  const dataSources = hasErrorIssues(issues) ? undefined : schema.dataSources;
 
   const { presentations } = schema;
 
@@ -130,6 +132,7 @@ export function validateSchema(candidate: unknown, registries: DeviceRegistries)
   // against its root keyed nodes); the mobile tree is validated structurally on
   // its own.
   validatePresentation({
+    dataSources,
     dataSourceIds,
     dataSourcesById,
     formLinkage: schema.linkage,
@@ -141,6 +144,7 @@ export function validateSchema(candidate: unknown, registries: DeviceRegistries)
 
   if (presentations.mobile !== undefined) {
     validatePresentation({
+      dataSources,
       dataSourceIds,
       dataSourcesById,
       formLinkage: undefined,
@@ -371,6 +375,7 @@ function validateOptionMapping(
  * the pc tree only, so it is not validated twice.
  */
 function validatePresentation(args: {
+  dataSources: readonly FormDataSource[] | undefined;
   dataSourceIds: ReadonlySet<string>;
   dataSourcesById: ReadonlyMap<string, Record<string, unknown>>;
   formLinkage: FieldLinkage | undefined;
@@ -380,6 +385,7 @@ function validatePresentation(args: {
   where: string;
 }): void {
   const {
+    dataSources,
     dataSourceIds,
     dataSourcesById,
     formLinkage,
@@ -420,7 +426,7 @@ function validatePresentation(args: {
   }
 
   if (!hasErrorIssues(issues.slice(before))) {
-    issues.push(...validateLinkageSchema(layer, formLinkage).issues);
+    issues.push(...validateLinkageSchema(layer, formLinkage, dataSources).issues);
   }
 }
 

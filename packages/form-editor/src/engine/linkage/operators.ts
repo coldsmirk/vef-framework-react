@@ -24,6 +24,28 @@ export const LINKAGE_OPERATORS: readonly LinkageOperator[] = [
 ];
 
 /**
+ * What each operator reads as in the designer and in validation messages.
+ */
+export const LINKAGE_OPERATOR_LABELS: Readonly<Record<LinkageOperator, string>> = {
+  eq: "等于",
+  ne: "不等于",
+  gt: "大于",
+  lt: "小于",
+  gte: "大于等于",
+  lte: "小于等于",
+  contains: "包含",
+  empty: "为空",
+  notEmpty: "不为空"
+};
+
+/**
+ * Whether `operator` compares against a value; `empty` / `notEmpty` do not.
+ */
+export function operatorNeedsValue(operator: LinkageOperator): boolean {
+  return operator !== "empty" && operator !== "notEmpty";
+}
+
+/**
  * True when a value is considered "empty" for linkage purposes — covers
  * the typical user-facing notion of empty (nullish / blank string / `[]`).
  * Numbers (including `0`), booleans, and non-empty objects are NOT empty. An
@@ -129,14 +151,14 @@ function areComparableValuesEqual(left: unknown, right: unknown): boolean {
  */
 const TEMPORAL_TEXT_PATTERN = /^\d{4}(?:-(?:Q[1-4]|\d{2}(?:-\d{2}(?: \d{2}:\d{2}(?::\d{2})?)?)?))?$/;
 
-function isTemporalText(value: unknown): value is string {
+export function isTemporalText(value: unknown): value is string {
   return typeof value === "string" && TEMPORAL_TEXT_PATTERN.test(value);
 }
 
 /**
  * Whether the ordering operators can place `value` on the number line.
  */
-function isNumericValue(value: unknown): boolean {
+export function isNumericValue(value: unknown): boolean {
   return !isEmptyRuntimeValue(value) && Number.isFinite(Number(value));
 }
 
