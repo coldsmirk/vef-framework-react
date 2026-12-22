@@ -175,7 +175,7 @@ export const textfieldDefinition: FieldDefinition = defineFieldDefinition<Textfi
     commit: "entry",
     icon: "type",
     // Returns type-specific defaults only. The store fills `id` / `key`
-    // (`generateUniqueKey` gives each new textfield a unique data-binding key).
+    // (each new textfield gets a data-binding key unique on both devices).
     // Omitting `span` here means full row.
     create: () => {
       return {

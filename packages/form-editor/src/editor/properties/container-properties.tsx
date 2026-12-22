@@ -46,6 +46,7 @@ import { ROW_COLS } from "../../types";
 import { removeTabWithConfirm } from "../remove-node-confirm";
 import { panelBodyCss } from "../styles";
 import { BlockLayoutSection } from "./block-layout-section";
+import { commitBlockKey } from "./commit-block-key";
 import { ContainerLinkageSection } from "./entries/linkage/container-linkage-section";
 import { OptionSourceEditor } from "./entries/options-source";
 import { optionSourceHasPayload } from "./entries/options-source/source-mutators";
@@ -636,8 +637,8 @@ function SubformEditor({ subform, update }: { subform: SubformNode; update: Upda
     <>
       <div css={fieldCss}>
         <span css={labelCss}>字段 Key</span>
-        <KeyInput value={subform.key} onCommit={key => storeApi.getState().setBlockKey({ nodeId: subform.id, key })} />
-        <span css={hintCss}>提交时用作 JSON 键名，各行记录以数组存于该键下</span>
+        <KeyInput value={subform.key} onCommit={key => commitBlockKey(storeApi, subform.id, key)} />
+        <span css={hintCss}>提交时用作 JSON 键名，各行记录以数组存于该键下；PC 与移动端 Key 相同即为同一个子表单</span>
       </div>
 
       <div css={fieldCss}>

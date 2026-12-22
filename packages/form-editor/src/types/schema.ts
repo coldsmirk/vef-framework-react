@@ -1248,9 +1248,10 @@ export type KeyedNodeUnion = Extract<Block, KeyedNode>;
  * The DATA layer is shared, though — variables, data sources, and keys. A key
  * names one value on both devices, which is what `walkUniqueRootKeyedFields`
  * relies on when it folds the two trees into one field inventory deduped by
- * key. So renaming a field that both devices carry renames it on both
- * (`setBlockKey`); letting the two drift apart would project one field as two
- * and hand the backend a phantom.
+ * key. So keys are unique per device, and giving a field the key the other
+ * device already holds makes the two one field; renaming a field that both
+ * devices carry renames it on both (`setBlockKey`), since letting the two drift
+ * apart would project one field as two and hand the backend a phantom.
  */
 export type PresentationDevice = "pc" | "mobile";
 

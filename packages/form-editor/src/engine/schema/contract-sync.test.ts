@@ -2,6 +2,7 @@ import type {
   CheckboxGroupField,
   CodeEditorField,
   DateField,
+  FormField,
   MultiSelectField,
   NumberField,
   RadioField,
@@ -14,9 +15,38 @@ import type {
   UploadField
 } from "../../types";
 
-import { hasNodeContractChange, syncNodeContractToTwin } from "./contract-sync";
+import { canShareBinding, hasNodeContractChange, syncNodeContractToTwin } from "./contract-sync";
+
+function leaf(type: "switch" | "checkbox" | "textfield" | "number"): FormField {
+  return {
+    id: type,
+    type,
+    key: "value"
+  };
+}
 
 describe("contract-sync", () => {
+  describe("canShareBinding", () => {
+    const subform: SubformNode = {
+      id: "S1",
+      type: "subform",
+      variant: "stack",
+      key: "value",
+      template: []
+    };
+
+    it("accepts controls that hold the same kind of value", () => {
+      expect(canShareBinding(leaf("switch"), leaf("checkbox"))).toBe(true);
+      expect(canShareBinding(leaf("textfield"), leaf("textfield"))).toBe(true);
+      expect(canShareBinding(subform, { ...subform, id: "S2" })).toBe(true);
+    });
+
+    it("rejects controls that hold different kinds of value", () => {
+      expect(canShareBinding(leaf("textfield"), leaf("number"))).toBe(false);
+      expect(canShareBinding(leaf("textfield"), subform)).toBe(false);
+    });
+  });
+
   describe("leaf fields", () => {
     it("ignores purely presentational edits and preserves twin identity", () => {
       const before: TextfieldField = {

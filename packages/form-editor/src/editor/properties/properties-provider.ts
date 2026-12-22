@@ -88,7 +88,7 @@ export function buildPropertiesDescriptor(
         id: "key",
         label: "字段 Key",
         type: "key",
-        description: "提交时用作 JSON 键名",
+        description: "提交时用作 JSON 键名；PC 与移动端 Key 相同即为同一个字段",
         read: field => field.key,
         // Sanitize to a binding-safe, non-empty key. Live edits route through
         // the store's `setBlockKey`, which also de-duplicates within the value

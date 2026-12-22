@@ -16,6 +16,7 @@ import { useCurrentLayer, useFormEditorStore, useFormEditorStoreApi } from "../.
 import { useEditorLayout } from "../editor-layout-context";
 import { panelBodyCss, propertiesDockCss, propertiesDrawerTriggerCss } from "../styles";
 import { BlockLayoutSection, LabelPositionSection } from "./block-layout-section";
+import { commitBlockKey } from "./commit-block-key";
 import { ContainerProperties } from "./container-properties";
 import { BUILT_IN_PROPERTY_ENTRIES } from "./entries/built-ins";
 import { FormPropertiesTab } from "./form-properties-tab";
@@ -365,7 +366,7 @@ function ControlProperties({ activeTab, onTabChange }: ControlPropertiesProps): 
     // per-scope uniqueness) that a field-level write lens cannot provide, so
     // route it to the dedicated store action.
     if (entry.id === "key" && typeof value === "string") {
-      storeApi.getState().setBlockKey({ nodeId: field.id, key: value });
+      commitBlockKey(storeApi, field.id, value);
       return;
     }
 

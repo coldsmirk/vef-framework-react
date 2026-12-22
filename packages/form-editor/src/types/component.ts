@@ -76,7 +76,7 @@ export type FieldGroup
  * Initial attributes returned by a field's `create()` factory.
  *
  * Engine-managed properties (`id`, `key`) are populated by the store's insert
- * action — `id` via `createId`, `key` via `generateUniqueKey` for keyed
+ * action — `id` via `createId`, `key` minted unique on both devices for keyed
  * fields. The factory therefore returns the type-specific defaults only —
  * covering leaf fields and containers alike (a container's factory returns its
  * empty body).

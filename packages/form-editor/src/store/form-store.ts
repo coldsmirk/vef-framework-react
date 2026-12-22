@@ -4,13 +4,13 @@ import type { DateGranularityField } from "../engine/schema/date-granularity";
 import type { DropTarget } from "../engine/schema/edit-ops";
 import type { DateGranularityScrubTarget } from "../engine/schema/reconcile";
 import type { ScopePath } from "../engine/schema/walk";
-import type { Block, DateGranularity, FieldCreateResult, FieldDefinition, FlexSlot, FormDataSource, FormField, FormSchema, FormVariable, LabelPosition, PresentationDevice, PresentationLayer, StackSlot } from "../types";
+import type { Block, DateGranularity, FieldCreateResult, FieldDefinition, FlexSlot, FormDataSource, FormField, FormSchema, FormVariable, KeyedNodeUnion, LabelPosition, PresentationDevice, PresentationLayer, StackSlot } from "../types";
 
 import { createComponentStore } from "@vef-framework-react/core";
 
 import { createId, idPrefixForType } from "../engine/ids";
-import { collectScopeKeys, collectSubtreeKeysByScope, generateUniqueKey, isKeyedNode, nextUniqueKey, sanitizeKey } from "../engine/keys";
-import { hasNodeContractChange, syncNodeContractToTwin } from "../engine/schema/contract-sync";
+import { collectScopeKeys, collectSubtreeKeysByScope, isKeyedNode, nextUniqueKey, sanitizeKey } from "../engine/keys";
+import { adoptNodeContract, canShareBinding, hasNodeContractChange, syncNodeContractToTwin } from "../engine/schema/contract-sync";
 import { isDateGranularityField, withFieldGranularity } from "../engine/schema/date-granularity";
 import { cloneBlock, insertBlock, moveBlock, setColumnWidth as setColumnWidthOp, setFlex as setFlexOp, setSpan as setSpanOp, setStackSlot as setStackSlotOp, targetScope } from "../engine/schema/edit-ops";
 import {
@@ -131,6 +131,22 @@ export interface HistoryEntry {
   schema: FormSchema;
   device: EditorDeviceMode;
 }
+
+/**
+ * What {@link FormEditorStoreState.setBlockKey} did with the key it was given.
+ *
+ * - `renamed` — the binding carries the requested key, on both devices.
+ * - `joined` — the other device holds that key: the block is now the same
+ * binding as `counterpart` and took over its data contract.
+ * - `suffixed` — the key could not be used as typed, so the binding carries
+ * `key` instead: it is `taken` in this scope, or the other device binds it to a
+ * control holding an `incompatible` kind of value.
+ */
+export type BlockKeyOutcome
+  = | { kind: "unchanged" }
+    | { kind: "renamed"; key: string }
+    | { kind: "joined"; key: string; counterpart: KeyedNodeUnion }
+    | { kind: "suffixed"; key: string; requested: string; conflict: "taken" | "incompatible" };
 
 /**
  * Options accepted by the property-editing actions ({@link FormEditorStoreState.editField} /
@@ -318,15 +334,21 @@ export interface FormEditorStoreState {
   editField: (args: { fieldId: string; updater: (field: FormField) => FormField }, options?: EditCoalesceOptions) => void;
   /**
    * Set a keyed block's data-binding key — a leaf field's or a subform's — from
-   * raw user input: sanitize it, keep the current key when the input sanitizes
-   * to empty, and de-duplicate it within the block's value scope. Linkage
-   * references to the old key in that scope follow the rename (including the
-   * form-level linkage for root-scope pc keys), and so does the same binding on
-   * the other device, so the editor never leaves them dangling. A subform's
-   * template needs nothing: the scope it opens is derived from the tree, never
-   * stored.
+   * raw user input: sanitize it, and keep the current key when the input
+   * sanitizes to empty.
+   *
+   * Keys are unique per device and value scope, and the same key on both devices
+   * is one binding. A key only the other device holds therefore makes this block
+   * that binding: it takes over the other block's data contract, and the other
+   * device is left as it is. Any other key renames the binding on both devices,
+   * de-duplicated with a suffix. The outcome says which of these happened.
+   *
+   * Linkage references to the old key in the block's scope follow (including the
+   * form-level linkage for root-scope pc keys), so the editor never leaves them
+   * dangling. A subform's template needs nothing: the scope it opens is derived
+   * from the tree, never stored.
    */
-  setBlockKey: (args: { nodeId: string; key: string }) => void;
+  setBlockKey: (args: { nodeId: string; key: string }) => BlockKeyOutcome;
   /**
    * Switch a `date` or `daterange` field's calendar granularity (`year` /
    * `quarter` / `month` / `day`, with `"day"` normalized to omitted), sync its
@@ -397,7 +419,7 @@ export function isSidebarVisible(state: Pick<FormEditorStoreState, "viewMode">):
  * construction — `id` is engine-minted and `key` is allocated exactly when the
  * definition declares itself keyed.
  */
-function buildField(definition: FieldDefinition, layer: PresentationLayer, scope: ScopePath): Block {
+function buildField(definition: FieldDefinition, schema: FormSchema, scope: ScopePath): Block {
   const base: FieldCreateResult & { id: string; key?: string } = {
     ...definition.config.create(),
     id: createId(idPrefixForType(definition.config.type))
@@ -406,8 +428,10 @@ function buildField(definition: FieldDefinition, layer: PresentationLayer, scope
   if (definition.config.keyed) {
     // The type discriminator may contain charset the key grammar forbids
     // (e.g. "code-editor"); sanitize so a minted key always passes
-    // validateSchema's KEY_CHARSET check.
-    base.key = generateUniqueKey(layer, sanitizeKey(definition.config.type) || "field", scope);
+    // validateSchema's KEY_CHARSET check. A new block is a new binding, so its
+    // key is free on both devices: one the other device holds would silently
+    // make the two the same field.
+    base.key = nextUniqueKey(collectScopeKeysAcrossDevices(schema, scope), sanitizeKey(definition.config.type) || "field");
   }
 
   return base as Block;
@@ -787,7 +811,7 @@ const result: ReturnedComponentStoreResult<FormEditorStoreState, { schema?: Form
         const { device, schema } = get();
         const layer = currentLayer(schema, device);
         const dropTarget = target ?? { kind: "append" };
-        const block = buildField(definition, layer, targetScope(layer, dropTarget));
+        const block = buildField(definition, schema, targetScope(layer, dropTarget));
         const next = insertBlock(layer, block, dropTarget);
 
         // insertBlock returns the input reference when the target cannot be
@@ -935,9 +959,10 @@ const result: ReturnedComponentStoreResult<FormEditorStoreState, { schema?: Form
         }
 
         // The clone lands as a sibling right after the source, so it shares the
-        // source's value scope; allocate its keys against that scope only.
+        // source's value scope; allocate its keys against that scope only — on
+        // both devices, since a copy is a new binding.
         const scope = findScope(layer, nodeId) ?? [];
-        const used = collectScopeKeys(layer, scope);
+        const used = collectScopeKeysAcrossDevices(schema, scope);
         const clone = cloneBlock(source, base => nextUniqueKey(used, base));
         const next = insertBlock(layer, clone, {
           kind: "beside",
@@ -1058,7 +1083,7 @@ const result: ReturnedComponentStoreResult<FormEditorStoreState, { schema?: Form
         // set — an imported one whose key is empty, which `validateSchema`
         // flags as `key_required` and which no other action can repair.
         if (!block || !("key" in block)) {
-          return;
+          return { kind: "unchanged" };
         }
 
         const scope = findScope(layer, nodeId) ?? [];
@@ -1067,20 +1092,60 @@ const result: ReturnedComponentStoreResult<FormEditorStoreState, { schema?: Form
         // than dropping the block's binding. A block that has no key yet has
         // nothing to keep, so it falls back to its type instead of staying
         // unusable.
-        const base = sanitized.length > 0 ? sanitized : block.key || sanitizeKey(block.type);
-        // Unique within the scope across BOTH presentations. The two device
-        // trees are designed independently, but the data layer is shared — the
-        // projection dedupes root-scope keys across them — so renaming onto a
-        // key the other device already binds to a DIFFERENT block would merge
-        // two bindings into one.
+        const requested = sanitized.length > 0 ? sanitized : block.key || sanitizeKey(block.type);
+
+        if (requested === block.key) {
+          return { kind: "unchanged" };
+        }
+
+        const otherDevice = oppositeDevice(device);
+        const otherLayer = resolvePresentation(schema, otherDevice);
+        const isFreeHere = !collectScopeKeys(layer, scope).has(requested);
+        const counterpart = isFreeHere && otherLayer !== undefined
+          ? findKeyedNodeByKeyInScope(otherLayer, scope, requested)
+          : undefined;
+
+        // Each device keeps its own keys unique; the same key on both devices is
+        // one binding. So a key the other device already holds is not taken — it
+        // is how a designer says this block is that one. Only this block moves:
+        // whatever the other device binds to its old key stays as it is.
+        if (counterpart !== undefined && canShareBinding(block, counterpart)) {
+          checkpointCoalescing(`block-key:${nodeId}`);
+          set({
+            schema: joinCounterpart({
+              schema,
+              device,
+              scope,
+              block,
+              counterpart
+            })
+          });
+
+          return {
+            kind: "joined",
+            key: requested,
+            counterpart
+          };
+        }
+
+        // Any other rename moves the binding itself, on both devices, so the key
+        // it lands on has to be free on both.
         const used = collectScopeKeysAcrossDevices(schema, scope);
 
         used.delete(block.key);
 
-        const unique = nextUniqueKey(used, base);
+        const unique = nextUniqueKey(used, requested);
+        const outcome: BlockKeyOutcome = unique === requested
+          ? { kind: "renamed", key: unique }
+          : {
+              kind: "suffixed",
+              key: unique,
+              requested,
+              conflict: counterpart === undefined ? "taken" : "incompatible"
+            };
 
         if (unique === block.key) {
-          return;
+          return outcome;
         }
 
         const previousKey = block.key;
@@ -1096,8 +1161,6 @@ const result: ReturnedComponentStoreResult<FormEditorStoreState, { schema?: Form
         // would project as two separate fields and hand the backend a phantom.
         // A device that simply does not carry this block is a legitimate design
         // difference and is left untouched.
-        const otherDevice: PresentationDevice = device === "pc" ? "mobile" : "pc";
-        const otherLayer = resolvePresentation(nextSchema, otherDevice);
         const candidate = otherLayer === undefined ? undefined : findKeyedNodeByKeyInScope(otherLayer, scope, previousKey);
         const twin = candidate !== undefined && isLeafField(candidate) === isLeafField(block) ? candidate : undefined;
 
@@ -1112,7 +1175,7 @@ const result: ReturnedComponentStoreResult<FormEditorStoreState, { schema?: Form
         // The form-level linkage resolves against the PC root scope, so it
         // reconciles whenever the PC key changed — whether this rename started
         // there or reached it through the twin above.
-        const pcKeyChanged = device === "pc" || (twin !== undefined && otherDevice === "pc");
+        const pcKeyChanged = device === "pc" || twin !== undefined;
 
         if (pcKeyChanged && scope.length === 0) {
           nextSchema = renameFormRootKeyReferences(nextSchema, previousKey, unique);
@@ -1120,6 +1183,8 @@ const result: ReturnedComponentStoreResult<FormEditorStoreState, { schema?: Form
 
         checkpointCoalescing(`block-key:${nodeId}`);
         set({ schema: nextSchema });
+
+        return outcome;
       },
 
       setDateGranularity: ({ fieldId, granularity }) => {
@@ -1162,14 +1227,8 @@ const result: ReturnedComponentStoreResult<FormEditorStoreState, { schema?: Form
           }
         }
 
-        const pcRootAffected = scope.length === 0 && (device === "pc" || twin !== undefined);
-
-        if (pcRootAffected && nextSchema.linkage !== undefined) {
-          const linkage = scrubLinkageDateLiterals(nextSchema.linkage, target);
-
-          if (linkage !== nextSchema.linkage) {
-            nextSchema = { ...nextSchema, linkage };
-          }
+        if (scope.length === 0 && (device === "pc" || twin !== undefined)) {
+          nextSchema = scrubFormLinkageDateLiterals(nextSchema, target);
         }
 
         if (nextSchema === schema) {
@@ -1417,18 +1476,18 @@ function memoizeByLayer<T>(compute: (layer: PresentationLayer) => T): (layer: Pr
 
 const fieldCountOfLayer = memoizeByLayer(countFields);
 
+function oppositeDevice(device: PresentationDevice): PresentationDevice {
+  return device === "pc" ? "mobile" : "pc";
+}
+
 /**
- * Field count of the active device's presentation, for `useFormEditorStore`
- * subscribers (toolbar / footer stats). Layer-identity memoized.
- */
-/**
- * The keys bound directly within one value scope, across BOTH presentations.
+ * The keys bound directly within one value scope, across BOTH presentations —
+ * what a key the editor picks has to avoid.
  *
  * A key is the data layer, which the two device trees share: the projection
  * (`walkUniqueRootKeyedFields`) folds root-scope fields from pc and mobile into
- * ONE inventory deduped by key. Checking uniqueness per device would let a
- * rename land on a key the other device binds to a different field, silently
- * merging the two.
+ * ONE inventory deduped by key. Two devices sharing a key is a designer's
+ * decision; a minted key landing on one would merge two fields unasked.
  */
 function collectScopeKeysAcrossDevices(schema: FormSchema, scope: ScopePath): Set<string> {
   const keys = collectScopeKeys(schema.presentations.pc, scope);
@@ -1528,7 +1587,7 @@ function syncEditedNodeToTwin({
     return schema;
   }
 
-  const otherDevice: PresentationDevice = device === "pc" ? "mobile" : "pc";
+  const otherDevice = oppositeDevice(device);
   const otherLayer = resolvePresentation(schema, otherDevice);
 
   if (otherLayer === undefined) {
@@ -1549,6 +1608,63 @@ function syncEditedNodeToTwin({
   }
 
   return nextOtherLayer === otherLayer ? schema : withPresentation(schema, otherDevice, nextOtherLayer);
+}
+
+/**
+ * Rebind `block` to the key of `counterpart`, its new twin on the other device,
+ * and take over the twin's data contract: the binding is already defined there,
+ * and two different definitions of one field are what a deploy refuses.
+ */
+function joinCounterpart({
+  block,
+  counterpart,
+  device,
+  schema,
+  scope
+}: {
+  schema: FormSchema;
+  device: PresentationDevice;
+  scope: ScopePath;
+  block: KeyedNodeUnion;
+  counterpart: KeyedNodeUnion;
+}): FormSchema {
+  const { key } = counterpart;
+  const isPcRoot = device === "pc" && scope.length === 0;
+  const joined = adoptNodeContract(counterpart, { ...block, key });
+  let layer = updateNodeOp(currentLayer(schema, device), block.id, () => joined);
+
+  layer = renameKeyReferences(layer, scope, block.key, key);
+  layer = applyFixedRowKeyRenames(layer, joined, scope, collectFixedRowKeyRenames(block, joined));
+
+  let nextSchema = withPresentation(schema, device, layer);
+
+  if (isPcRoot) {
+    nextSchema = renameFormRootKeyReferences(nextSchema, block.key, key);
+  }
+
+  if (!isLeafField(counterpart) || !isDateGranularityField(counterpart)) {
+    return nextSchema;
+  }
+
+  const target: DateGranularityScrubTarget = {
+    key,
+    fieldType: counterpart.type,
+    nextGranularity: counterpart.granularity ?? "day"
+  };
+
+  nextSchema = withPresentation(nextSchema, device, applyGranularityToLayer(layer, scope, block.id, target));
+
+  return isPcRoot ? scrubFormLinkageDateLiterals(nextSchema, target) : nextSchema;
+}
+
+function scrubFormLinkageDateLiterals(schema: FormSchema, target: DateGranularityScrubTarget): FormSchema {
+  if (schema.linkage === undefined) {
+    return schema;
+  }
+
+  const linkage = scrubLinkageDateLiterals(schema.linkage, target);
+
+  return linkage === schema.linkage ? schema : { ...schema, linkage };
 }
 
 function applyGranularityToLayer(
@@ -1581,7 +1697,7 @@ function findDateGranularityTwin(
   otherLayer: PresentationLayer | undefined;
   twin: DateGranularityField | undefined;
 } {
-  const otherDevice: PresentationDevice = device === "pc" ? "mobile" : "pc";
+  const otherDevice = oppositeDevice(device);
   const otherLayer = resolvePresentation(schema, otherDevice);
   const candidate = otherLayer === undefined ? undefined : findKeyedNodeByKeyInScope(otherLayer, scope, field.key);
   const twin = candidate !== undefined && isLeafField(candidate) && candidate.type === field.type ? candidate : undefined;
@@ -1630,6 +1746,10 @@ export function hasDateGranularityLiterals(
   return pcRootAffected && schema.linkage !== undefined && hasLinkageDateLiterals(schema.linkage, field.key);
 }
 
+/**
+ * Field count of the active device's presentation, for `useFormEditorStore`
+ * subscribers (toolbar / footer stats). Layer-identity memoized.
+ */
 export function selectFieldCount(state: FormEditorStoreState): number {
   return fieldCountOfLayer(currentLayer(state.schema, state.device));
 }

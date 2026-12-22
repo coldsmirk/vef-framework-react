@@ -4,8 +4,10 @@ import type {
   Block,
   DateField,
   FieldLinkageRule,
+  FormField,
   FormSchema,
   NumberField,
+  PresentationLayer,
   RadioField,
   SectionNode,
   SelectField,
@@ -15,7 +17,7 @@ import type {
   TextfieldField,
   UploadField
 } from "../types";
-import type { FormEditorStoreApi } from "./form-store";
+import type { BlockKeyOutcome, FormEditorStoreApi } from "./form-store";
 
 import { act, renderHook } from "@testing-library/react";
 
@@ -80,6 +82,17 @@ function subformOf(id: string, key: string, template: Block[] = []): SubformNode
   };
 }
 
+function matrixOf(id: string, key: string, itemKey: string, template: Block[] = []): SubformNode {
+  return {
+    ...subformOf(id, key, template),
+    rows: {
+      mode: "fixed",
+      item: { key: itemKey },
+      rowSource: { kind: "single", dataSource: { kind: "static", options: [{ label: "项1", value: "1" }] } }
+    }
+  };
+}
+
 function conditionRule(id: string, sourceKey: string): FieldLinkageRule {
   return {
     id,
@@ -102,6 +115,20 @@ function schemaOf(children: Block[], extra: Partial<FormSchema> = {}): FormSchem
     presentations: { pc: { children } },
     ...extra
   };
+}
+
+function deviceSchema(pc: Block[], mobile: Block[], extra: Partial<FormSchema> = {}): FormSchema {
+  return schemaOf([], { presentations: { pc: { children: pc }, mobile: { children: mobile } }, ...extra });
+}
+
+function setKey(api: FormEditorStoreApi, nodeId: string, key: string): BlockKeyOutcome {
+  let outcome: BlockKeyOutcome = { kind: "unchanged" };
+
+  act(() => {
+    outcome = api.getState().setBlockKey({ nodeId, key });
+  });
+
+  return outcome;
 }
 
 function tabsSchema(): FormSchema {
@@ -1130,6 +1157,40 @@ describe("form store", () => {
     });
   });
 
+  describe("minted keys", () => {
+    it("gives a field dropped on one device a key the other device does not hold", () => {
+      const api = setup();
+      const pcFields = [tf("fa", "textfield", { label: "姓名" })];
+      act(() => api.getState().setSchema(deviceSchema(pcFields, [tf("m1", "note")])));
+      act(() => api.getState().setDevice("mobile"));
+
+      act(() => api.getState().insertField({ definition: textfieldDefinition }));
+      const fieldId = api.getState().selectedId as string;
+      act(() => api.getState().editField({
+        fieldId,
+        updater: field => ({ ...field, validate: { required: true } } as FormField)
+      }));
+
+      // A shared key would have made the new field the pc one, and the edit
+      // would have reached 姓名.
+      expect(mobileKeyOf(api.getState().schema, fieldId)).toBe("textfield_2");
+      expect(api.getState().schema.presentations.pc.children).toEqual(pcFields);
+    });
+
+    it("gives a duplicate a key the other device does not hold", () => {
+      const api = setup();
+      act(() => api.getState().setSchema(deviceSchema(
+        [tf("fa", "phone"), tf("fb", "phone_2")],
+        [tf("m1", "phone")]
+      )));
+      act(() => api.getState().setDevice("mobile"));
+
+      act(() => api.getState().duplicateNode("m1"));
+
+      expect(mobileKeyOf(api.getState().schema, api.getState().selectedId as string)).toBe("phone_3");
+    });
+  });
+
   describe("setBlockKey", () => {
     it("names a field whose imported key is empty", () => {
       // `isKeyedField` is a VALUE guard, so it refused the one field that most
@@ -1280,25 +1341,205 @@ describe("form store", () => {
       expect(api.getState().schema.linkage).toBe(formLinkage);
     });
 
-    it("does not rename onto a key the other device binds to a different field", () => {
-      // Uniqueness spans both trees: `amount` on pc and `note` on mobile are
-      // two fields, and merging them under one key would make the projection
-      // emit one entry for two different bindings.
+    it("joins the field the other device binds to the typed key and takes over its data contract", () => {
       const api = setup();
-      act(() => api.getState().setSchema({
-        id: "Form_1",
-        version: 2,
-        presentations: {
-          pc: { children: [tf("fa", "amount")] },
-          mobile: { children: [tf("m1", "note")] }
-        }
-      }));
+      const pcField = tf("fa", "phone", { label: "电话", validate: { required: true, maxLength: 11 } });
+      act(() => api.getState().setSchema(deviceSchema(
+        [pcField],
+        [tf("m1", "other", { label: "手机号", validate: { minLength: 2 } })]
+      )));
       act(() => api.getState().setDevice("mobile"));
 
-      act(() => api.getState().setBlockKey({ nodeId: "m1", key: "amount" }));
+      const outcome = setKey(api, "m1", "phone");
 
+      expect(outcome).toEqual({
+        kind: "joined",
+        key: "phone",
+        counterpart: pcField
+      });
+      expect(api.getState().schema.presentations.pc.children).toEqual([pcField]);
+      // The label is presentation, so it stays the mobile field's own.
+      expect(api.getState().schema.presentations.mobile?.children).toEqual([tf("m1", "phone", { label: "手机号", validate: { required: true, maxLength: 11 } })]);
+    });
+
+    it("leaves the old binding to the other device when a shared field joins another one", () => {
+      const api = setup();
+      const pcFields = [tf("fa", "textfield"), tf("fb", "phone")];
+      const linkage = { rules: [conditionRule("form-r1", "textfield")] };
+      const watcher = tf("m2", "note", { linkage: { rules: [conditionRule("r1", "textfield")] } });
+      act(() => api.getState().setSchema(deviceSchema(pcFields, [tf("m1", "textfield"), watcher], { linkage })));
+      act(() => api.getState().setDevice("mobile"));
+
+      setKey(api, "m1", "phone");
+
+      const { schema } = api.getState();
+      expect(schema.presentations.pc.children).toEqual(pcFields);
+      expect(schema.linkage).toBe(linkage);
+      expect(mobileKeyOf(schema, "m1")).toBe("phone");
+      expect(findNode(schema.presentations.mobile as PresentationLayer, "m2")?.linkage?.rules?.[0]?.trigger).toMatchObject({
+        condition: { sourceKey: "phone" }
+      });
+    });
+
+    it("moves the form linkage along when a pc field joins a mobile one", () => {
+      const api = setup();
+      act(() => api.getState().setSchema(deviceSchema(
+        [tf("fa", "amount")],
+        [tf("m1", "price")],
+        { linkage: { rules: [conditionRule("form-r1", "amount")] } }
+      )));
+
+      setKey(api, "fa", "price");
+
+      expect(keyOf(api.getState().schema, "fa")).toBe("price");
+      expect(api.getState().schema.linkage?.rules?.[0]?.trigger).toMatchObject({
+        condition: { sourceKey: "price" }
+      });
+    });
+
+    it("undoes a join in one step", () => {
+      const api = setup();
+      const initial = deviceSchema([tf("fa", "phone", { validate: { required: true } })], [tf("m1", "other")]);
+      act(() => api.getState().setSchema(initial));
+      act(() => api.getState().setDevice("mobile"));
+
+      setKey(api, "m1", "phone");
+      act(() => api.getState().undo());
+
+      expect(api.getState().schema).toEqual(initial);
+    });
+
+    it("takes over the granularity of a joined date and drops the literals it invalidates", () => {
+      const api = setup();
+      const dayLiteral: FieldLinkageRule = {
+        id: "r1",
+        trigger: {
+          kind: "condition",
+          condition: {
+            kind: "leaf",
+            sourceKey: "started",
+            operator: "eq",
+            value: "2026-12-21"
+          }
+        },
+        actions: [{ type: "hide" }]
+      };
+      act(() => api.getState().setSchema(deviceSchema(
+        [
+          {
+            id: "d1",
+            type: "date",
+            key: "month",
+            granularity: "month"
+          }
+        ],
+        [
+          {
+            id: "d2",
+            type: "date",
+            key: "started"
+          },
+          tf("m1", "note", { linkage: { rules: [dayLiteral] } })
+        ]
+      )));
+      act(() => api.getState().setDevice("mobile"));
+
+      setKey(api, "d2", "month");
+
+      const mobile = api.getState().schema.presentations.mobile as PresentationLayer;
+      expect(findNode(mobile, "d2")).toMatchObject({ key: "month", granularity: "month" });
+      expect(JSON.stringify(findNode(mobile, "m1"))).not.toContain("2026-12-21");
+    });
+
+    it("suffixes a key the other device binds to an incompatible control", () => {
+      const api = setup();
+      act(() => api.getState().setSchema(deviceSchema(
+        [
+          {
+            id: "n1",
+            type: "number",
+            key: "amount"
+          }
+        ],
+        [tf("m1", "note")]
+      )));
+      act(() => api.getState().setDevice("mobile"));
+
+      const outcome = setKey(api, "m1", "amount");
+
+      expect(outcome).toEqual({
+        kind: "suffixed",
+        key: "amount_2",
+        requested: "amount",
+        conflict: "incompatible"
+      });
       expect(mobileKeyOf(api.getState().schema, "m1")).toBe("amount_2");
-      expect(keyOf(api.getState().schema, "fa")).toBe("amount");
+      expect(keyOf(api.getState().schema, "n1")).toBe("amount");
+    });
+
+    it("suffixes a key another field of the same device holds, even when the other device holds it too", () => {
+      const api = setup();
+      act(() => api.getState().setSchema(deviceSchema(
+        [tf("fa", "phone")],
+        [tf("m1", "phone"), tf("m2", "note")]
+      )));
+      act(() => api.getState().setDevice("mobile"));
+
+      const outcome = setKey(api, "m2", "phone");
+
+      expect(outcome).toMatchObject({
+        kind: "suffixed",
+        key: "phone_2",
+        conflict: "taken"
+      });
+      expect(mobileKeyOf(api.getState().schema, "m1")).toBe("phone");
+    });
+
+    it("joins the subform the other device binds to the typed key", () => {
+      const api = setup();
+      const pcSubform: SubformNode = {
+        ...subformOf("S1", "lines"),
+        rows: {
+          mode: "dynamic",
+          min: 1,
+          max: 5
+        }
+      };
+      const mobileSubform = subformOf("M1", "subform", [tf("col", "note")]);
+      act(() => api.getState().setSchema(deviceSchema([pcSubform], [mobileSubform])));
+      act(() => api.getState().setDevice("mobile"));
+
+      const outcome = setKey(api, "M1", "lines");
+
+      expect(outcome.kind).toBe("joined");
+      expect(api.getState().schema.presentations.mobile?.children[0]).toMatchObject({
+        key: "lines",
+        rows: {
+          mode: "dynamic",
+          min: 1,
+          max: 5
+        },
+        template: [{ key: "note" }]
+      });
+      expect(api.getState().schema.presentations.pc.children[0]).toEqual(pcSubform);
+    });
+
+    it("rewrites a joined matrix's row references to the item key it takes over", () => {
+      const api = setup();
+      const column = tf("col", "note", { linkage: { rules: [conditionRule("r1", "row")] } });
+      act(() => api.getState().setSchema(deviceSchema(
+        [matrixOf("S1", "checks", "item")],
+        [matrixOf("M1", "subform", "row", [column])]
+      )));
+      act(() => api.getState().setDevice("mobile"));
+
+      setKey(api, "M1", "checks");
+
+      const mobile = api.getState().schema.presentations.mobile as PresentationLayer;
+      expect(findNode(mobile, "M1")).toMatchObject({ key: "checks", rows: { item: { key: "item" } } });
+      expect(findNode(mobile, "col")?.linkage?.rules?.[0]?.trigger).toMatchObject({
+        condition: { sourceKey: "item" }
+      });
     });
 
     it("renames a subform and the references to it in its own scope", () => {

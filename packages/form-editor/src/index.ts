@@ -189,6 +189,7 @@ export {
   useCurrentLayer,
   useFormEditorStore,
   useFormEditorStoreApi,
+  type BlockKeyOutcome,
   type DataEntryRef,
   type EditCoalesceOptions,
   type EditorDeviceMode,

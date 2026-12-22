@@ -47,7 +47,8 @@ type ValidationRules = NonNullable<Validatable["validate"]>;
  * Distinct widget types that bind the same runtime value shape and share
  * data-contract properties (e.g. `code-editor` degrades to `textarea` during
  * PC → mobile conversion, and `select`/`radio` or `multi-select`/`checkbox-group`
- * are alternate controls over the same flat option source).
+ * are alternate controls over the same flat option source, and `switch` /
+ * `checkbox` over the same boolean).
  *
  * `tree-select` and `tree-multi-select` are deliberately excluded from the flat
  * choice families: flat controls project top-level options only, whereas tree
@@ -60,7 +61,9 @@ const CONTRACT_EQUIVALENT_FAMILIES: Readonly<Record<string, string>> = {
   select: "single-choice",
   radio: "single-choice",
   "multi-select": "multi-choice",
-  "checkbox-group": "multi-choice"
+  "checkbox-group": "multi-choice",
+  switch: "boolean",
+  checkbox: "boolean"
 };
 
 /**
@@ -336,82 +339,81 @@ function setOrDeleteProperty<T extends object, K extends keyof T>(
   }
 }
 
-function syncLeafContractToTwin(before: FormField, after: FormField, twin: FormField): FormField {
-  if (before.type !== after.type || !areContractCompatibleLeafTypes(after.type, twin.type)) {
+/**
+ * Align `twin` with the data contract of `after`: only the properties that
+ * changed since `before`, or all of them when there is no `before`.
+ */
+function syncLeafContractToTwin(before: FormField | undefined, after: FormField, twin: FormField): FormField {
+  if ((before !== undefined && before.type !== after.type) || !areContractCompatibleLeafTypes(after.type, twin.type)) {
     return twin;
   }
 
   let next: FormField = twin;
-  let cloned = false;
 
-  const mutable = (): Record<string, unknown> => {
-    if (!cloned) {
-      next = { ...next };
-      cloned = true;
+  const align = (property: string, read: (field: FormField) => unknown): void => {
+    const value = read(after);
+
+    if ((before !== undefined && isDeepEqual(read(before), value)) || isDeepEqual(read(next), value)) {
+      return;
     }
 
-    return next as unknown as Record<string, unknown>;
+    const draft: Record<string, unknown> = { ...next };
+
+    setOrDeleteProperty(draft, property, value);
+    next = draft as unknown as FormField;
   };
 
-  if (
-    !NON_VALIDATABLE_LEAF_TYPES.has(after.type)
-    && !NON_VALIDATABLE_LEAF_TYPES.has(twin.type)
-  ) {
-    const beforeValidate = readValidate(before);
-    const afterValidate = readValidate(after);
-
-    if (!isDeepEqual(beforeValidate, afterValidate) && !isDeepEqual(readValidate(next), afterValidate)) {
-      setOrDeleteProperty(mutable(), "validate", afterValidate);
-    }
+  if (!NON_VALIDATABLE_LEAF_TYPES.has(after.type) && !NON_VALIDATABLE_LEAF_TYPES.has(twin.type)) {
+    align("validate", readValidate);
   }
 
-  if (
-    OPTION_SOURCE_FIELD_TYPES.has(after.type)
-    && OPTION_SOURCE_FIELD_TYPES.has(twin.type)
-  ) {
-    const beforeSource = readDataSource(before);
-    const afterSource = readDataSource(after);
-
-    if (!isDeepEqual(beforeSource, afterSource) && !isDeepEqual(readDataSource(next), afterSource)) {
-      setOrDeleteProperty(mutable(), "dataSource", afterSource);
-    }
+  if (OPTION_SOURCE_FIELD_TYPES.has(after.type) && OPTION_SOURCE_FIELD_TYPES.has(twin.type)) {
+    align("dataSource", readDataSource);
   }
 
-  const beforeColumnType = readColumnType(before);
-  const afterColumnType = readColumnType(after);
+  align("columnType", readColumnType);
 
-  if (beforeColumnType !== afterColumnType && readColumnType(next) !== afterColumnType) {
-    setOrDeleteProperty(mutable(), "columnType", afterColumnType);
+  if (after.type === "number" && twin.type === "number") {
+    align("precision", readPrecision);
   }
 
-  if (before.type === "number" && after.type === "number" && next.type === "number") {
-    const beforePrecision = before.precision;
-    const afterPrecision = after.precision;
-
-    if (beforePrecision !== afterPrecision && next.precision !== afterPrecision) {
-      setOrDeleteProperty(mutable(), "precision", afterPrecision);
-    }
+  if (after.type === "upload" && twin.type === "upload") {
+    align("maxCount", readUploadMaxCount);
   }
 
-  if (before.type === "upload" && after.type === "upload" && next.type === "upload") {
-    const beforeMaxCount = before.maxCount;
-    const afterMaxCount = after.maxCount;
-
-    if (beforeMaxCount !== afterMaxCount && next.maxCount !== afterMaxCount) {
-      setOrDeleteProperty(mutable(), "maxCount", afterMaxCount);
-    }
-  }
-
-  if (isTreeSelectField(before) && isTreeSelectField(after) && isTreeSelectField(next)) {
-    const beforeLeafOnly = readLeafOnly(before);
-    const afterLeafOnly = readLeafOnly(after);
-
-    if (beforeLeafOnly !== afterLeafOnly && readLeafOnly(next) !== afterLeafOnly) {
-      setOrDeleteProperty(mutable(), "leafOnly", afterLeafOnly);
-    }
+  if (isTreeSelectField(after) && isTreeSelectField(twin)) {
+    align("leafOnly", readLeafOnly);
   }
 
   return next;
+}
+
+/**
+ * Whether two blocks can be the same binding on PC and mobile: two subforms, or
+ * two leaf fields whose controls hold the same value shape.
+ */
+export function canShareBinding(a: Block, b: Block): boolean {
+  return isLeafField(a) && isLeafField(b)
+    ? areContractCompatibleLeafTypes(a.type, b.type)
+    : a.type === "subform" && b.type === "subform";
+}
+
+/**
+ * Give `block` the whole data contract of `source`, the block it now shares a
+ * key with on the other device. Presentational properties stay its own, and so
+ * does date granularity, which the store aligns together with the linkage
+ * literals it invalidates.
+ */
+export function adoptNodeContract(source: Block, block: Block): Block {
+  if (source.type === "subform" && block.type === "subform") {
+    return syncSubformRowsToTwin(source, block);
+  }
+
+  if (isLeafField(source) && isLeafField(block)) {
+    return syncLeafContractToTwin(undefined, source, block);
+  }
+
+  return block;
 }
 
 /**
