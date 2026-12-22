@@ -634,7 +634,8 @@ describe("http/HttpClient", () => {
       const getAuthTokens = vi.fn(getOldTokens);
       const setAuthTokens = vi.fn();
       const refreshToken = vi.fn(() => refreshDeferred.promise);
-      mocks.instance.call.mockResolvedValue(makeOkResponse(null));
+      const retriedResponse = makeOkResponse(null);
+      mocks.instance.call.mockResolvedValue(retriedResponse);
 
       const { handlers } = buildHttpClient({
         tokenExpiredCode: EXPIRED_CODE,
@@ -647,15 +648,11 @@ describe("http/HttpClient", () => {
       const p2 = handlers.responseError(makeAxiosError(401, EXPIRED_BODY));
       const p3 = handlers.responseError(makeAxiosError(401, EXPIRED_BODY));
 
-      // Let microtasks settle so the refresh kicks off.
-      await Promise.resolve();
-      await Promise.resolve();
-
-      expect(refreshToken).toHaveBeenCalledTimes(1);
+      await vi.waitFor(() => expect(refreshToken).toHaveBeenCalledTimes(1));
 
       refreshDeferred.resolve(renewedTokens);
-      await Promise.allSettled([p1, p2, p3]);
 
+      await expect(Promise.all([p1, p2, p3])).resolves.toEqual([retriedResponse, retriedResponse, retriedResponse]);
       expect(refreshToken).toHaveBeenCalledTimes(1);
       expect(setAuthTokens).toHaveBeenCalledTimes(1);
       expect(setAuthTokens).toHaveBeenCalledWith(renewedTokens);

@@ -9,7 +9,7 @@ import { createCipheriv, createDecipheriv } from "node:crypto";
 import { createServer } from "node:http";
 import { gunzipSync } from "node:zlib";
 
-import { BODY_ENCODING_HEADER } from "./constants";
+import { BODY_ENCODING_HEADER, SKIP_AUTH_HEADER, SKIP_AUTH_VALUE } from "./constants";
 
 interface TestServer {
   baseUrl: string;
@@ -493,6 +493,142 @@ describe("http/HttpClient Node adapter", () => {
       refresh.reject(new Error("refresh failed"));
       consoleError.mockRestore();
       await server.close();
+    }
+  });
+});
+
+describe("http/HttpClient token refresh with overlapping requests", () => {
+  const expiredCode = 1002;
+  const oldTokens: Readonly<AuthTokens> = { accessToken: "OLD", refreshToken: "RT" };
+  const renewedTokens: Readonly<AuthTokens> = { accessToken: "NEW", refreshToken: "RT2" };
+
+  interface ExpiringSession {
+    client: HttpClient;
+    onUnauthenticated: ReturnType<typeof vi.fn>;
+    refreshToken: ReturnType<typeof vi.fn>;
+    close: () => Promise<void>;
+  }
+
+  /**
+   * A server that accepts only the renewed token and may hold back its answer
+   * to a request carrying the old one, so a test decides when each 401 lands.
+   */
+  async function startExpiringSession(
+    holdExpired: Record<string, Promise<void>>,
+    refresh: (client: HttpClient) => Promise<Readonly<AuthTokens>>
+  ): Promise<ExpiringSession> {
+    const server = await startServer((request, response) => {
+      const answer = (status: number, body: object) => {
+        response.writeHead(status, { "Content-Type": "application/json" });
+        response.end(JSON.stringify(body));
+      };
+
+      if (request.headers.authorization === "Bearer NEW") {
+        answer(200, {
+          code: 0,
+          message: "ok",
+          data: request.url
+        });
+        return;
+      }
+
+      void Promise.resolve(holdExpired[request.url ?? ""]).then(() => answer(401, {
+        code: expiredCode,
+        message: "token expired",
+        data: null
+      }));
+    });
+    let currentTokens = oldTokens;
+    const onUnauthenticated = vi.fn();
+    const refreshToken = vi.fn<() => Promise<Readonly<AuthTokens>>>();
+    const client = new HttpClientConstructor({
+      baseUrl: server.baseUrl,
+      getAuthTokens: () => currentTokens,
+      setAuthTokens: tokens => {
+        currentTokens = tokens;
+      },
+      refreshToken,
+      tokenExpiredCode: expiredCode,
+      onUnauthenticated,
+      showInfoMessage: vi.fn()
+    });
+    refreshToken.mockImplementation(() => refresh(client));
+
+    return {
+      client,
+      onUnauthenticated,
+      refreshToken,
+      close: server.close
+    };
+  }
+
+  it("retries a request whose 401 arrives while another request is refreshing", async () => {
+    const refreshStarted = Promise.withResolvers<void>();
+    const finishRefresh = Promise.withResolvers<void>();
+    const session = await startExpiringSession({ "/second": refreshStarted.promise }, async () => {
+      refreshStarted.resolve();
+      await finishRefresh.promise;
+      return renewedTokens;
+    });
+
+    try {
+      const requests = Promise.allSettled([session.client.get("/first"), session.client.get("/second")]);
+
+      await refreshStarted.promise;
+      // Leave the second 401 time to reach the client before the refresh ends.
+      await new Promise(resolve => {
+        setTimeout(resolve, 50);
+      });
+      finishRefresh.resolve();
+
+      expect(await requests).toMatchObject([
+        { status: "fulfilled", value: { data: "/first" } },
+        { status: "fulfilled", value: { data: "/second" } }
+      ]);
+      expect(session.refreshToken).toHaveBeenCalledTimes(1);
+      expect(session.onUnauthenticated).not.toHaveBeenCalled();
+    } finally {
+      await session.close();
+    }
+  });
+
+  it("retries a request whose 401 arrives after the token was renewed without refreshing again", async () => {
+    const renewed = Promise.withResolvers<void>();
+    const session = await startExpiringSession({ "/late": renewed.promise }, () => Promise.resolve(renewedTokens));
+
+    try {
+      const late = session.client.get("/late");
+
+      await expect(session.client.get("/first")).resolves.toMatchObject({ data: "/first" });
+      renewed.resolve();
+
+      await expect(late).resolves.toMatchObject({ data: "/late" });
+      expect(session.refreshToken).toHaveBeenCalledTimes(1);
+      expect(session.onUnauthenticated).not.toHaveBeenCalled();
+    } finally {
+      renewed.resolve();
+      await session.close();
+    }
+  });
+
+  it("ends the session once when the refresh request itself is answered with an expired 401", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const refreshStarted = Promise.withResolvers<void>();
+    const session = await startExpiringSession({ "/second": refreshStarted.promise }, async client => {
+      refreshStarted.resolve();
+      const result = await client.post<AuthTokens>("/refresh", { headers: { [SKIP_AUTH_HEADER]: SKIP_AUTH_VALUE } });
+      return result.data;
+    });
+
+    try {
+      const requests = await Promise.allSettled([session.client.get("/first"), session.client.get("/second")]);
+
+      expect(requests.map(request => request.status)).toEqual(["rejected", "rejected"]);
+      expect(session.refreshToken).toHaveBeenCalledTimes(1);
+      expect(session.onUnauthenticated).toHaveBeenCalledTimes(1);
+    } finally {
+      consoleError.mockRestore();
+      await session.close();
     }
   });
 });

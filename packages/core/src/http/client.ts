@@ -18,6 +18,7 @@ import {
 import { BusinessError } from "./errors";
 
 const RESPONSE_MODE_KEY = "__vefResponseMode";
+const SKIP_AUTH_KEY = "__vefSkipAuth";
 
 /**
  * Hands an already-encoded request body to the transport untouched.
@@ -212,6 +213,7 @@ export class HttpClient {
 
     if (skipAuth) {
       delete config.headers[SKIP_AUTH_HEADER];
+      Reflect.set(config, SKIP_AUTH_KEY, true);
     } else {
       await this.injectAccessToken(config);
     }
@@ -336,16 +338,26 @@ export class HttpClient {
     code: number | undefined
   ): Promise<AxiosResponse<unknown> | void> {
     const { tokenExpiredCode = [] } = this.#options;
+    const { config } = error.response!;
+
+    // A request that skipped authentication presented no token, so its 401 says
+    // nothing about the session. The refresh request is one: its failure belongs
+    // to the refresh cycle, and waiting for that cycle here would deadlock.
+    if (Reflect.get(config, SKIP_AUTH_KEY) === true) {
+      return;
+    }
 
     if (code === undefined || !this.matchesCode(code, tokenExpiredCode)) {
       await this.#options.onUnauthenticated?.();
       return;
     }
 
-    // If already refreshing token and received 401, the refresh request itself failed.
-    // Throw immediately to avoid deadlock.
-    if (this.#refreshCycle) {
-      throw error;
+    // The token was renewed while this request was in flight, so only the token
+    // it carried has expired. Refreshing again would spend a refresh token the
+    // server has just issued and may not accept yet. A refresh still running is
+    // joined below instead.
+    if (!this.#refreshCycle && await this.carriesReplacedToken(config)) {
+      return this.retryRequest(config);
     }
 
     const { cycle } = this.tryRefreshToken(async () => {
@@ -353,10 +365,10 @@ export class HttpClient {
       this.logInfo(expiredMessage);
       await this.#options.onUnauthenticated?.();
     });
-    const success = await this.waitForTokenRefresh(cycle.promise, error.response!.config);
+    const success = await this.waitForTokenRefresh(cycle.promise, config);
 
     if (success) {
-      return this.retryRequest(error.response!.config);
+      return this.retryRequest(config);
     }
 
     await cycle.failureHandled;
@@ -396,20 +408,38 @@ export class HttpClient {
   }
 
   /**
+   * Build the Authorization header for the current access token, if there is one.
+   */
+  private async currentAuthorization(): Promise<string | undefined> {
+    const tokens = await this.#options.getAuthTokens?.();
+
+    return tokens?.accessToken ? `Bearer ${tokens.accessToken}` : undefined;
+  }
+
+  /**
    * Inject access token into request Authorization header.
    */
   private async injectAccessToken(config: InternalAxiosRequestConfig): Promise<void> {
-    const { getAuthTokens } = this.#options;
+    const authorization = await this.currentAuthorization();
 
-    if (!getAuthTokens) {
-      return;
+    if (authorization) {
+      config.headers.Authorization = authorization;
+    }
+  }
+
+  /**
+   * Whether the request was sent with an access token that has since been replaced.
+   */
+  private async carriesReplacedToken(config: InternalAxiosRequestConfig): Promise<boolean> {
+    const sent = config.headers.Authorization;
+
+    if (!isString(sent)) {
+      return false;
     }
 
-    const tokens = await getAuthTokens();
+    const current = await this.currentAuthorization();
 
-    if (tokens?.accessToken) {
-      config.headers.Authorization = `Bearer ${tokens.accessToken}`;
-    }
+    return current !== undefined && current !== sent;
   }
 
   /**
