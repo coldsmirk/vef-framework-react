@@ -75,13 +75,13 @@ export function matchLeaf(
 
     case "ne": { return !areComparableValuesEqual(sourceValue, expectedValue); }
 
-    case "gt": { return compareNumbers(sourceValue, expectedValue, (l, r) => l > r); }
+    case "gt": { return matchesOrder(sourceValue, expectedValue, order => order > 0); }
 
-    case "lt": { return compareNumbers(sourceValue, expectedValue, (l, r) => l < r); }
+    case "lt": { return matchesOrder(sourceValue, expectedValue, order => order < 0); }
 
-    case "gte": { return compareNumbers(sourceValue, expectedValue, (l, r) => l >= r); }
+    case "gte": { return matchesOrder(sourceValue, expectedValue, order => order >= 0); }
 
-    case "lte": { return compareNumbers(sourceValue, expectedValue, (l, r) => l <= r); }
+    case "lte": { return matchesOrder(sourceValue, expectedValue, order => order <= 0); }
 
     case "contains": { return containsValue(sourceValue, expectedValue); }
 
@@ -122,11 +122,33 @@ function areComparableValuesEqual(left: unknown, right: unknown): boolean {
   return String(left) === String(right);
 }
 
-function compareNumbers(
-  left: unknown,
-  right: unknown,
-  predicate: (left: number, right: number) => boolean
-): boolean {
+/**
+ * The date and time texts the date controls hold, at any granularity: `YYYY`,
+ * `YYYY-Qn`, `YYYY-MM`, `YYYY-MM-DD` and `YYYY-MM-DD HH:mm:ss`. Text of this
+ * form sorts chronologically.
+ */
+const TEMPORAL_TEXT_PATTERN = /^\d{4}(?:-(?:Q[1-4]|\d{2}(?:-\d{2}(?: \d{2}:\d{2}(?::\d{2})?)?)?))?$/;
+
+function isTemporalText(value: unknown): value is string {
+  return typeof value === "string" && TEMPORAL_TEXT_PATTERN.test(value);
+}
+
+/**
+ * Whether the ordering operators can place `value` on the number line.
+ */
+function isNumericValue(value: unknown): boolean {
+  return !isEmptyRuntimeValue(value) && Number.isFinite(Number(value));
+}
+
+/**
+ * Ordered comparison for `gt` / `lt` / `gte` / `lte`: numerically when both
+ * sides are numbers (`"10"` > `"9"`), chronologically when both are the texts a
+ * date control holds. Anything else has no order and never matches.
+ *
+ * Lockstep pair: the Go approval backend's `compareOrdered`
+ * (`internal/approval/strategy/condition.go`), which orders ISO dates as text.
+ */
+function matchesOrder(left: unknown, right: unknown, accepts: (order: number) => boolean): boolean {
   // An empty / unset operand must not coerce to 0 (`Number(null) === 0`,
   // `Number("") === 0`). On the source side that would make an empty field
   // satisfy `gte 0`; on the expected side an unfilled condition (`gt` with no
@@ -137,14 +159,15 @@ function compareNumbers(
     return false;
   }
 
-  const leftNumber = Number(left);
-  const rightNumber = Number(right);
-
-  if (!Number.isFinite(leftNumber) || !Number.isFinite(rightNumber)) {
-    return false;
+  if (isNumericValue(left) && isNumericValue(right)) {
+    return accepts(Number(left) - Number(right));
   }
 
-  return predicate(leftNumber, rightNumber);
+  if (isTemporalText(left) && isTemporalText(right)) {
+    return accepts(left === right ? 0 : left > right ? 1 : -1);
+  }
+
+  return false;
 }
 
 function containsValue(sourceValue: unknown, expectedValue: unknown): boolean {

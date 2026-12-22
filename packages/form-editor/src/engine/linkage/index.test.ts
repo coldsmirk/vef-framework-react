@@ -1200,6 +1200,19 @@ describe("linkage engine", () => {
       expect(matchLeaf(leafOf("gt", "9"), { v: "10" })).toBe(true);
     });
 
+    it("orders the texts of the date controls chronologically", () => {
+      expect(matchLeaf(leafOf("gt", "2026-01-01"), { v: "2026-05-01" })).toBe(true);
+      expect(matchLeaf(leafOf("lt", "2026-01-01"), { v: "2026-05-01" })).toBe(false);
+      expect(matchLeaf(leafOf("gte", "2026-05-01"), { v: "2026-05-01" })).toBe(true);
+      expect(matchLeaf(leafOf("lte", "2026-Q2"), { v: "2026-Q1" })).toBe(true);
+      expect(matchLeaf(leafOf("gt", "2026-05-01 09:00:00"), { v: "2026-05-01 10:30:00" })).toBe(true);
+    });
+
+    it("never orders texts that are neither numbers nor dates", () => {
+      expect(matchLeaf(leafOf("gt", "a"), { v: "b" })).toBe(false);
+      expect(matchLeaf(leafOf("gt", 5), { v: "2026-05-01" })).toBe(false);
+    });
+
     it("matches cross-type equality through string coercion", () => {
       expect(matchLeaf(leafOf("eq", 5), { v: "5" })).toBe(true);
       expect(matchLeaf(leafOf("eq", "5"), { v: 5 })).toBe(true);
