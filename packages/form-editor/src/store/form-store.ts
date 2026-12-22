@@ -1,5 +1,6 @@
 import type { ReturnedComponentStoreResult, UnboundStore } from "@vef-framework-react/core";
 
+import type { DeviceRegistries } from "../engine/registry/form-field-registry";
 import type { DateGranularityField } from "../engine/schema/date-granularity";
 import type { DropTarget } from "../engine/schema/edit-ops";
 import type { DateGranularityScrubTarget } from "../engine/schema/reconcile";
@@ -11,6 +12,7 @@ import { createComponentStore } from "@vef-framework-react/core";
 import { createId, idPrefixForType } from "../engine/ids";
 import { collectScopeKeys, collectSubtreeKeysByScope, isKeyedNode, nextUniqueKey, sanitizeKey } from "../engine/keys";
 import { adoptNodeContract, canShareBinding, hasNodeContractChange, syncNodeContractToTwin } from "../engine/schema/contract-sync";
+import { convertFieldType } from "../engine/schema/convert-field";
 import { isDateGranularityField, withFieldGranularity } from "../engine/schema/date-granularity";
 import { cloneBlock, insertBlock, moveBlock, setColumnWidth as setColumnWidthOp, setFlex as setFlexOp, setSpan as setSpanOp, setStackSlot as setStackSlotOp, targetScope } from "../engine/schema/edit-ops";
 import {
@@ -349,6 +351,14 @@ export interface FormEditorStoreState {
    * from the tree, never stored.
    */
   setBlockKey: (args: { nodeId: string; key: string }) => BlockKeyOutcome;
+  /**
+   * Switch an input field to another control, keeping it the same field: its
+   * key, placement, linkage and the references to it stay, and the settings both
+   * controls have carry over. The other device's copy follows when the new
+   * control holds another kind of value (see {@link convertFieldType}). One undo
+   * step; a no-op when the field cannot become a `type`.
+   */
+  setFieldType: (args: { fieldId: string; type: string; registries: DeviceRegistries }) => void;
   /**
    * Switch a `date` or `daterange` field's calendar granularity (`year` /
    * `quarter` / `month` / `day`, with `"day"` normalized to omitted), sync its
@@ -1185,6 +1195,28 @@ const result: ReturnedComponentStoreResult<FormEditorStoreState, { schema?: Form
         set({ schema: nextSchema });
 
         return outcome;
+      },
+
+      setFieldType: ({
+        fieldId,
+        registries,
+        type
+      }) => {
+        const { device, schema } = get();
+        const conversion = convertFieldType({
+          schema,
+          device,
+          fieldId,
+          type,
+          registries
+        });
+
+        if (conversion === undefined) {
+          return;
+        }
+
+        checkpoint();
+        set({ schema: conversion.schema });
       },
 
       setDateGranularity: ({ fieldId, granularity }) => {

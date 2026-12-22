@@ -15,7 +15,7 @@ import type {
   UploadField
 } from "../../types";
 
-import { canShareBinding, hasNodeContractChange, syncNodeContractToTwin } from "./contract-sync";
+import { adoptNodeContract, canShareBinding, hasNodeContractChange, syncNodeContractToTwin } from "./contract-sync";
 
 function leaf(type: "switch" | "checkbox" | "textfield" | "number"): FormField {
   return {
@@ -44,6 +44,23 @@ describe("contract-sync", () => {
     it("rejects controls that hold different kinds of value", () => {
       expect(canShareBinding(leaf("textfield"), leaf("number"))).toBe(false);
       expect(canShareBinding(leaf("textfield"), subform)).toBe(false);
+    });
+  });
+
+  describe("adoptNodeContract", () => {
+    it("clears the rules of a block joining a control that has none", () => {
+      const checkbox: FormField = {
+        id: "M1",
+        type: "checkbox",
+        key: "value",
+        validate: { required: true }
+      };
+
+      expect(adoptNodeContract(leaf("switch"), checkbox)).toEqual({
+        id: "M1",
+        type: "checkbox",
+        key: "value"
+      });
     });
   });
 

@@ -1,4 +1,4 @@
-import type { FieldGroup } from "../../types";
+import type { FieldDefinition, FieldGroup } from "../../types";
 
 /**
  * Display label for each palette category. Sourced from the prototype
@@ -26,3 +26,25 @@ export const FIELD_GROUP_ORDER: readonly FieldGroup[] = [
   "action",
   "presentation"
 ];
+
+/**
+ * Group field definitions by their `config.group`, in {@link FIELD_GROUP_ORDER},
+ * so every surface listing controls shows them the way the palette does.
+ */
+export function groupDefinitions(
+  definitions: readonly FieldDefinition[]
+): Array<[FieldGroup, FieldDefinition[]]> {
+  const buckets = new Map<FieldGroup, FieldDefinition[]>();
+
+  for (const definition of definitions) {
+    const { group } = definition.config;
+    const bucket = buckets.get(group) ?? [];
+
+    bucket.push(definition);
+    buckets.set(group, bucket);
+  }
+
+  return FIELD_GROUP_ORDER
+    .filter(group => buckets.has(group))
+    .map(group => [group, buckets.get(group) as FieldDefinition[]]);
+}

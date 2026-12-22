@@ -311,6 +311,34 @@ export function getNodeOptionSources(node: Block): FieldOptionSource[] {
 }
 
 /**
+ * Whether an option source declares more than one level: nested static options,
+ * or a remote mapping that builds a tree. A dictionary only ever offers its
+ * top-level entries.
+ */
+export function hasOptionLevels(
+  source: FieldOptionSource | undefined,
+  dataSources: readonly FormDataSource[] | undefined
+): boolean {
+  const resolved = source?.kind === "ref"
+    ? dataSources?.find(candidate => candidate.id === source.dataSourceId)
+    : source;
+
+  switch (resolved?.kind) {
+    case "static": {
+      return resolved.options.some(option => hasOptionChildren(option));
+    }
+
+    case "remote": {
+      return Boolean(resolved.mapping?.childrenKey) || Boolean(resolved.mapping?.parentKey);
+    }
+
+    default: {
+      return false;
+    }
+  }
+}
+
+/**
  * Resolve statically known options for a selection field: inline static lists
  * or a `ref` pointing at a static form-global data source. Remote and code-set
  * sources cannot be enumerated synchronously at design time and degrade to

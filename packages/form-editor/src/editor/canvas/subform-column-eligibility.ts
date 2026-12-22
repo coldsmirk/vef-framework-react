@@ -1,7 +1,8 @@
 import type { FormFieldRegistry } from "../../engine/registry/form-field-registry";
-import type { Block, FieldDefinition, PresentationLayer } from "../../types";
+import type { Block, PresentationLayer } from "../../types";
 import type { DropZoneAccept } from "./drop-zones";
 
+import { isInputDefinition } from "../../engine/registry/form-field-registry";
 import { isTableColumnField } from "../../engine/schema/subform";
 import { findNode } from "../../engine/schema/walk";
 import { isEditorDragData } from "../dnd";
@@ -25,16 +26,6 @@ export function isColumnEligibleNode(node: Block | undefined): boolean {
 }
 
 /**
- * Whether a palette field type would create a column-eligible field. A leaf field
- * registers a `Component`; `config.keyed` excludes non-keyed leaves (button /
- * divider / tip / paragraph). A container — including the keyed subform — has no
- * `Component`, so it is excluded too.
- */
-export function isColumnEligibleDefinition(definition: FieldDefinition | undefined): boolean {
-  return definition?.Component !== undefined && definition.config.keyed === true;
-}
-
-/**
  * The drop-zone `accept` predicate for a table subform's zones: take a dragged
  * source only when it would become a valid column — a new keyed leaf field from
  * the palette, or an existing keyed leaf block being moved. Rejecting at the drop
@@ -50,7 +41,7 @@ export function makeColumnAccept(registry: FormFieldRegistry, layer: Presentatio
     }
 
     if (data.kind === "palette") {
-      return isColumnEligibleDefinition(registry.getPaletteItem(data.paletteKey));
+      return isInputDefinition(registry.getPaletteItem(data.paletteKey));
     }
 
     return layer !== undefined && isColumnEligibleNode(findNode(layer, data.nodeId));

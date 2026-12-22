@@ -1,7 +1,6 @@
 import type { Block } from "../../types";
 
-import { createDefaultRegistry } from "../../engine/registry/defaults";
-import { isColumnEligibleDefinition, isColumnEligibleNode, isTableColumnField } from "./subform-column-eligibility";
+import { isColumnEligibleNode, isTableColumnField } from "./subform-column-eligibility";
 
 const keyedLeaf: Block = {
   id: "F1",
@@ -49,25 +48,5 @@ describe("isColumnEligibleNode", () => {
 
   it("rejects a container", () => {
     expect(isColumnEligibleNode(container)).toBe(false);
-  });
-});
-
-describe("isColumnEligibleDefinition", () => {
-  const registry = createDefaultRegistry();
-
-  it("accepts a keyed leaf field type", () => {
-    expect(isColumnEligibleDefinition(registry.get("textfield"))).toBe(true);
-  });
-
-  it("rejects a non-keyed leaf type", () => {
-    expect(isColumnEligibleDefinition(registry.get("button"))).toBe(false);
-  });
-
-  it("rejects a container type", () => {
-    expect(isColumnEligibleDefinition(registry.get("subform"))).toBe(false);
-  });
-
-  it("rejects an unknown type", () => {
-    expect(isColumnEligibleDefinition(registry.get("nope"))).toBe(false);
   });
 });

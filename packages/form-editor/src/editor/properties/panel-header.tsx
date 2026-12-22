@@ -83,15 +83,20 @@ export interface PanelHeaderProps {
    * shown in full on hover.
    */
   subtitle?: string;
+  /**
+   * What stands on the title's second line instead of a `subtitle`.
+   */
+  children?: ReactNode;
   onClose: () => void;
 }
 
 /**
  * Shared chrome for a properties-panel header: a bordered icon box, a title with
- * an optional monospace subtitle, and a deselect button. Used by the field and
+ * an optional second line, and a deselect button. Used by the field and
  * container property panels so the header layout lives in one place.
  */
 export function PanelHeader({
+  children,
   icon,
   onClose,
   subtitle,
@@ -104,6 +109,7 @@ export function PanelHeader({
       <div css={bodyCss}>
         <span css={titleCss}>{title}</span>
         {subtitle === undefined ? null : <span css={subtitleCss} title={subtitle}>{subtitle}</span>}
+        {children}
       </div>
 
       <Button

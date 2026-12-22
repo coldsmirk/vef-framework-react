@@ -6,11 +6,11 @@ import { css } from "@emotion/react";
 import { globalCssVars } from "@vef-framework-react/components";
 import { Feedback, useDraggable } from "@vef-framework-react/core";
 
+import { isInputDefinition } from "../../engine/registry/form-field-registry";
 import { currentLayer } from "../../engine/schema/presentation";
 import { findNode, isContainerNode } from "../../engine/schema/walk";
 import { EditorIcon } from "../../icons";
 import { useFormEditorStoreApi } from "../../store/form-store";
-import { isColumnEligibleDefinition } from "../canvas/subform-column-eligibility";
 import { FIELD_DRAG_TYPE, palettePointerSensors } from "../dnd";
 
 const itemCss = css({
@@ -186,7 +186,7 @@ export function PaletteItem({ definition, iconOnly = false }: PaletteItemProps):
     // fall through to the form tail, where they are a legitimate field.
     const acceptsDefinition = selected?.type !== "subform"
       || selected.variant !== "table"
-      || isColumnEligibleDefinition(definition);
+      || isInputDefinition(definition);
     const target = selected !== undefined
       && isContainerNode(selected)
       && selected.type !== "tabs"

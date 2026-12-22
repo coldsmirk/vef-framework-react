@@ -8,6 +8,7 @@ import type {
 } from "../../types";
 
 import { sanitizeKey } from "../../engine/keys";
+import { isConfiguredValue } from "../../engine/property-value";
 import { definePropertyEntry } from "../../types";
 
 /**
@@ -187,35 +188,5 @@ function countConfiguredEntry(field: FormField, entry: PropertyEntry): number {
     return linkage?.rules?.length ?? 0;
   }
 
-  return isEntryConfigured(field, entry) ? 1 : 0;
-}
-
-function isEntryConfigured(field: FormField, entry: PropertyEntry): boolean {
-  const value = entry.read(field);
-
-  if (value === null || value === undefined) {
-    return false;
-  }
-
-  if (typeof value === "string") {
-    return value.length > 0;
-  }
-
-  if (typeof value === "boolean") {
-    return value;
-  }
-
-  if (typeof value === "number") {
-    return Number.isFinite(value);
-  }
-
-  if (Array.isArray(value)) {
-    return value.length > 0;
-  }
-
-  if (typeof value === "object") {
-    return Object.keys(value).length > 0;
-  }
-
-  return Boolean(value);
+  return isConfiguredValue(entry.read(field)) ? 1 : 0;
 }

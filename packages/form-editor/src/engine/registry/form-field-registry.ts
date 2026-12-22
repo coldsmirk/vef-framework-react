@@ -5,6 +5,16 @@ import type { ContainerChromeSet, EntryComponentProps, EntryType, FieldDefinitio
 type Listener = () => void;
 
 /**
+ * Whether a definition is an input: a leaf control that binds a value. A
+ * container registers no `Component`; a button, a heading and their like are
+ * not keyed. Only an input can be a table subform's column, and only inputs
+ * switch into one another.
+ */
+export function isInputDefinition(definition: FieldDefinition | undefined): definition is FieldDefinition {
+  return definition?.Component !== undefined && definition.config.keyed;
+}
+
+/**
  * Runtime registry of field types and property-entry renderers.
  *
  * Editor surfaces (palette, canvas, properties panel) read from the registry

@@ -83,7 +83,11 @@ const OPTION_SOURCE_FIELD_TYPES: ReadonlySet<string> = new Set([
  */
 const NON_VALIDATABLE_LEAF_TYPES: ReadonlySet<string> = new Set(["switch"]);
 
-function areContractCompatibleLeafTypes(aType: string, bType: string): boolean {
+/**
+ * Whether two leaf controls bind the same kind of value, so each can stand for
+ * the other on its own device.
+ */
+export function areContractCompatibleLeafTypes(aType: string, bType: string): boolean {
   if (aType === bType) {
     return true;
   }
@@ -109,7 +113,9 @@ function normalizeValidate(validate: ValidationRules | undefined): ValidationRul
 }
 
 function readValidate(field: FormField): ValidationRules | undefined {
-  return normalizeValidate((field as Validatable).validate);
+  return NON_VALIDATABLE_LEAF_TYPES.has(field.type)
+    ? undefined
+    : normalizeValidate((field as Validatable).validate);
 }
 
 function readDataSource(field: FormField): FieldOptionSource | undefined {
@@ -189,10 +195,7 @@ function leafContractChanged(before: FormField, after: FormField): boolean {
     return false;
   }
 
-  if (
-    !NON_VALIDATABLE_LEAF_TYPES.has(before.type)
-    && !isDeepEqual(readValidate(before), readValidate(after))
-  ) {
+  if (!isDeepEqual(readValidate(before), readValidate(after))) {
     return true;
   }
 
@@ -363,7 +366,9 @@ function syncLeafContractToTwin(before: FormField | undefined, after: FormField,
     next = draft as unknown as FormField;
   };
 
-  if (!NON_VALIDATABLE_LEAF_TYPES.has(after.type) && !NON_VALIDATABLE_LEAF_TYPES.has(twin.type)) {
+  // A control without rules has none to share, so its twin gives up its own:
+  // one device demanding what the other cannot is what a deploy refuses.
+  if (!NON_VALIDATABLE_LEAF_TYPES.has(twin.type)) {
     align("validate", readValidate);
   }
 

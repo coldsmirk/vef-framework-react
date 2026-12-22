@@ -5,6 +5,7 @@ import type { FieldDefinition, FormField } from "../../types";
 import { css } from "@emotion/react";
 
 import { EditorIcon } from "../../icons";
+import { FieldTypePicker } from "./field-type-picker";
 import { PanelHeader } from "./panel-header";
 
 const iconImgCss = css({
@@ -20,9 +21,9 @@ export interface PropertiesHeaderProps {
 }
 
 /**
- * Header for the properties panel when a field is selected. Shows the
- * field's display name (or definition name as fallback) and its stable
- * `id` so the user can correlate the panel with an item in the canvas.
+ * Header for the properties panel when a field is selected: the field's display
+ * name (or its control's name as fallback) over the control it uses, which an
+ * input can switch from here.
  */
 export function PropertiesHeader({
   definition,
@@ -31,12 +32,13 @@ export function PropertiesHeader({
 }: PropertiesHeaderProps): ReactElement {
   return (
     <PanelHeader
-      subtitle={field.id}
       title={field.label || definition.config.name}
       icon={definition.config.iconUrl
         ? <img alt="" css={iconImgCss} src={definition.config.iconUrl} />
         : <EditorIcon name={definition.config.icon ?? "square"} />}
       onClose={onClose}
-    />
+    >
+      <FieldTypePicker definition={definition} field={field} />
+    </PanelHeader>
   );
 }

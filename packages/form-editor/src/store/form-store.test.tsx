@@ -1605,6 +1605,65 @@ describe("form store", () => {
     });
   });
 
+  describe("setFieldType", () => {
+    const registries = { pc: createDefaultRegistry(), mobile: createDefaultMobileRegistry() };
+
+    it("switches both devices' copies in one undo step and keeps the selection", () => {
+      const api = setup();
+      const schema = deviceSchema(
+        [
+          tf("P1", "amount"),
+          tf("P2", "note", { linkage: { rules: [conditionRule("R1", "amount")] } })
+        ],
+        [tf("M1", "amount")]
+      );
+
+      act(() => {
+        api.getState().setSchema(schema);
+        api.getState().selectNode("P1");
+        api.getState().setFieldType({
+          fieldId: "P1",
+          type: "number",
+          registries
+        });
+      });
+
+      const next = api.getState();
+
+      expect(findField(next.schema.presentations.pc, "P1")?.type).toBe("number");
+      expect(findNode(next.schema.presentations.mobile ?? { children: [] }, "M1")?.type).toBe("number");
+      expect(findField(next.schema.presentations.pc, "P2")?.linkage?.rules).toHaveLength(1);
+      expect(next.selectedId).toBe("P1");
+      expect(validateSchema(next.schema, registries).issues).toEqual([]);
+
+      act(() => {
+        api.getState().undo();
+      });
+
+      expect(api.getState().schema).toBe(schema);
+    });
+
+    it("pushes no history for a switch that changes nothing", () => {
+      const api = setup();
+
+      act(() => {
+        api.getState().setSchema(schemaOf([tf("P1", "amount")]));
+        api.getState().setFieldType({
+          fieldId: "P1",
+          type: "textfield",
+          registries
+        });
+        api.getState().setFieldType({
+          fieldId: "P1",
+          type: "section",
+          registries
+        });
+      });
+
+      expect(api.getState().canUndo()).toBe(false);
+    });
+  });
+
   describe("setDateGranularity", () => {
     it("switches granularity, syncs the cross-device twin, scrubs incompatible literals, and restores everything in one undo step", () => {
       const api = setup();

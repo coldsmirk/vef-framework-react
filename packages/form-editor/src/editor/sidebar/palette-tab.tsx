@@ -1,13 +1,11 @@
 import type { ReactElement } from "react";
 
-import type { FieldDefinition, FieldGroup } from "../../types";
-
 import { css } from "@emotion/react";
 import { globalCssVars, Input, ScrollArea } from "@vef-framework-react/components";
 
 import { EditorIcon } from "../../icons";
 import { useFieldRegistry } from "../../store/engine-provider";
-import { FIELD_GROUP_ORDER } from "../palette/field-groups";
+import { groupDefinitions } from "../palette/field-groups";
 import { PaletteGroup } from "../palette/palette-group";
 import { panelBodyCss } from "../styles";
 
@@ -32,28 +30,6 @@ const emptyCss = css({
   fontSize: globalCssVars.fontSize,
   color: globalCssVars.colorTextTertiary
 });
-
-/**
- * Group registered field definitions by their `config.group`. The result
- * is a tuple list preserving `FIELD_GROUP_ORDER` so the panel renders
- * categories in the same order across renders.
- */
-function groupDefinitions(
-  definitions: FieldDefinition[]
-): Array<[FieldGroup, FieldDefinition[]]> {
-  const buckets = new Map<FieldGroup, FieldDefinition[]>();
-
-  for (const definition of definitions) {
-    const { group } = definition.config;
-    const bucket = buckets.get(group) ?? [];
-    bucket.push(definition);
-    buckets.set(group, bucket);
-  }
-
-  return FIELD_GROUP_ORDER
-    .filter(group => buckets.has(group))
-    .map(group => [group, buckets.get(group) as FieldDefinition[]]);
-}
 
 export interface PaletteTabProps {
   keyword: string;

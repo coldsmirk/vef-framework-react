@@ -114,7 +114,10 @@ const checkboxProperties: PropertiesDescriptor = [
     tab: "validation",
     entries: [
       definePropertyEntry<CheckboxField, boolean | undefined>({
-        id: "required",
+        // Not the shared `required`: "must be ticked" is a different demand
+        // from "must be filled in", so a type switch must not carry one over
+        // as the other.
+        id: "mustCheck",
         label: "必须勾选",
         type: "checkbox",
         read: field => field.validate?.required,
