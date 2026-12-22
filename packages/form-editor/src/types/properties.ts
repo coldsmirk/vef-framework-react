@@ -16,6 +16,7 @@ export interface PropertyEntryTypeMap {
   select: undefined;
   icon: undefined;
   "date-granularity": undefined;
+  "file-types": undefined;
   "options-editor": undefined;
   "linkage-rules": undefined;
 }
@@ -54,6 +55,13 @@ export interface EntryComponentProps {
  * group's heterogeneous storage.
  */
 export interface PropertyEntry<TField extends FormField = FormField, TValue = unknown> {
+  /**
+   * Names the setting, unique within a control. Two controls that declare the
+   * same id with the same `type` mean the same setting: switching a field from
+   * one control to the other carries its value over, and a setting the new
+   * control does not declare is dropped. Give a setting with another meaning
+   * its own id.
+   */
   id: string;
   label: string;
   /**

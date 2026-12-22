@@ -15,6 +15,13 @@ describe("uploadFieldDefinition", () => {
     expect(uploadFieldDefinition.config.create()).toMatchObject({ type: "upload", maxCount: 1 });
   });
 
+  it("offers the label and helper text it renders", () => {
+    const ids = uploadFieldDefinition.properties.flatMap(group => group.entries).map(entry => entry.id);
+
+    expect(ids).toContain("label");
+    expect(ids).toContain("helperText");
+  });
+
   it("PC 与移动端注册表都能取到，否则移动端会渲染成未知字段类型", () => {
     expect(createDefaultRegistry().get("upload")?.Component).toBeDefined();
     expect(createDefaultMobileRegistry().get("upload")?.Component).toBeDefined();

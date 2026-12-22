@@ -760,7 +760,8 @@ export interface UploadField extends FormFieldBase, KeyedNode, Validatable {
    */
   public?: boolean;
   /**
-   * `accept` attribute forwarded to the file input (e.g. `.pdf,image/*`).
+   * `accept` attribute forwarded to the file input (e.g. `.pdf,image/*`);
+   * omitted, any file may be picked.
    */
   accept?: string;
   /**

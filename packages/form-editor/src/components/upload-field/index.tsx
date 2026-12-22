@@ -59,12 +59,34 @@ function UploadInput({
 function uploadProperties(): PropertiesDescriptor {
   return [
     {
+      id: "general",
+      label: "通用",
+      tab: "props",
+      entries: [
+        definePropertyEntry<UploadField, string | undefined>({
+          id: "label",
+          label: "标签",
+          type: "text",
+          read: field => field.label,
+          write: (field, label) => { return { ...field, label }; }
+        }),
+        definePropertyEntry<UploadField, string | undefined>({
+          id: "helperText",
+          label: "帮助文字",
+          type: "text",
+          placeholder: "可选 — 字段下方提示",
+          read: field => field.helperText,
+          write: (field, helperText) => { return { ...field, helperText }; }
+        })
+      ]
+    },
+    {
       id: "basic",
       label: "基础",
       tab: "props",
       entries: [
         definePropertyEntry<UploadField, number | undefined>({
-          id: "maxCount",
+          id: "maxFiles",
           label: "最多文件数",
           type: "number",
           description: "为 1 时值是单个存储键，大于 1 时是键数组",
@@ -74,8 +96,9 @@ function uploadProperties(): PropertiesDescriptor {
         definePropertyEntry<UploadField, string | undefined>({
           id: "accept",
           label: "允许的文件类型",
-          type: "text",
-          description: "输入框的 accept，如 .pdf,image/*",
+          type: "file-types",
+          placeholder: "不限制",
+          description: "可多选；列表里没有的格式直接输入扩展名，如 dwg",
           read: field => field.accept,
           write: (field, accept) => { return { ...field, accept }; }
         }),

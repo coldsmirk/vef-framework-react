@@ -6,6 +6,7 @@ import { lazy } from "react";
 
 import { CheckboxEntry } from "./checkbox-entry";
 import { DateGranularityEntry } from "./date-granularity-entry";
+import { FileTypesEntry } from "./file-types-entry";
 import { IconEntry } from "./icon-entry";
 import { KeyEntry } from "./key-entry";
 import { NumberEntry } from "./number-entry";
@@ -47,6 +48,7 @@ export const BUILT_IN_PROPERTY_ENTRIES: Partial<Record<EntryType, ComponentType<
   select: SelectEntry,
   icon: IconEntry,
   "date-granularity": DateGranularityEntry,
+  "file-types": FileTypesEntry,
   "options-editor": OptionsSourceEntry,
   "linkage-rules": LinkageRulesEntry
 };
