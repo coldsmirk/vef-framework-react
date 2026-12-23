@@ -13,7 +13,7 @@ import { initialRows, needsMigrationDialog, suggestRenames, toFieldMigrations } 
 import { FormMigrationDialog } from "./form-migration-dialog";
 
 /**
- * The design a table-storage flow is about to be saved with, and the
+ * The design a flow with storage tables is about to be saved with, and the
  * published design its existing data comes from.
  */
 export interface FormMigrationRequest {
@@ -64,8 +64,8 @@ interface PendingMigration {
 }
 
 /**
- * The confirmation a table-storage flow passes before a redesign is saved,
- * for any designer: the framework's own and a host's.
+ * The confirmation a flow with storage tables passes before a redesign is
+ * saved, for any designer: the framework's own and a host's.
  */
 export function useFormMigration(): FormMigrationSettlement {
   const flowApi = useFlowApi();

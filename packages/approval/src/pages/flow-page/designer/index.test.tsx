@@ -88,7 +88,6 @@ function renderBusinessDesigner(initialFlow: Flow | undefined) {
 
       case "get_graph": { return {
         version: {
-          storageMode: "table",
           flowSchema: {
             nodes: [
               { id: "start", kind: "start" },
@@ -304,7 +303,7 @@ describe("business kind design", () => {
     expect(screen.queryByRole("combobox", { name: "业务类型" })).not.toBeInTheDocument();
   });
 
-  it("keeps an existing flow's type and deploys its catalog with JSON storage", async () => {
+  it("keeps an existing flow's type and deploys its catalog without a form", async () => {
     const user = userEvent.setup({ pointerEventsCheck: PointerEventsCheckLevel.Never });
     const { writes } = renderBusinessDesigner({
       ...flow,
@@ -331,7 +330,6 @@ describe("business kind design", () => {
     expect(writes[0]?.params).toMatchObject({ voidPolicy: "approval", voidFlowCode: "cancel" });
     expect(writes[0]?.params).not.toHaveProperty("businessKind");
     expect(writes[0]?.params).not.toHaveProperty("businessBinding");
-    expect(writes[1]?.params).toMatchObject({ storageMode: "json" });
     expect(writes[1]?.params?.formSchema).toBeUndefined();
   });
 });
@@ -345,8 +343,7 @@ const dueChange = {
 };
 
 /**
- * A form flow whose published version stores its form in the flow's
- * tables, answering previews with the given changes.
+ * A form flow with storage tables, answering previews with the given changes.
  */
 function renderTableDesigner(changes: unknown[]) {
   const requests: ApiRequest[] = [];
@@ -362,7 +359,6 @@ function renderTableDesigner(changes: unknown[]) {
 
       case "get_graph": { return {
         version: {
-          storageMode: "table",
           formSchema: {
             version: 2,
             id: "form",
@@ -447,17 +443,18 @@ async function goToSubmit(user: ReturnType<typeof userEvent.setup>) {
   const next = nextLabel.closest("button")!;
 
   await user.click(next);
-  expect(screen.getByLabelText("存储表名")).toBeDisabled();
-  expect(screen.getByLabelText("存储表名")).toHaveValue("meet");
+  // The form step names the tables; the review step, still hidden, repeats them.
+  expect(screen.getAllByText("apv_form_meet")[0]).toBeVisible();
+  expect(screen.queryByRole("switch", { name: "独立存储表" })).not.toBeInTheDocument();
   await user.click(next);
   await user.click(next);
   await user.click(screen.getByText("部署并发布"));
 }
 
-describe("table storage design", () => {
+describe("redesigning a flow with storage tables", () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it("restates the existing tables' name and deploys without a dialog when only fields are added", async () => {
+  it("deploys without a dialog when only fields are added", async () => {
     const user = userEvent.setup({ pointerEventsCheck: PointerEventsCheckLevel.Never });
     const { actions, request } = renderTableDesigner([
       {
@@ -473,8 +470,7 @@ describe("table storage design", () => {
     await waitFor(() => expect(actions()).toEqual(["preview_form_migration", "update", "deploy", "publish_version"]));
     expect(screen.queryByText("迁移已有数据")).not.toBeInTheDocument();
     expect(request("preview_form_migration")[0]?.params).toMatchObject({ flowId: "f" });
-    expect(request("update")[0]?.params).toMatchObject({ formTableName: "meet" });
-    expect(request("deploy")[0]?.params).toMatchObject({ storageMode: "table" });
+    expect(request("update")[0]?.params).not.toHaveProperty("formTableName");
     expect(request("deploy")[0]?.params?.formMigration).toBeUndefined();
   });
 
@@ -516,5 +512,43 @@ describe("table storage design", () => {
     await waitFor(() => expect(screen.queryByText("迁移已有数据")).not.toBeInTheDocument());
     expect(actions()).toEqual(["preview_form_migration"]);
     expect(screen.getByText("部署并发布").closest("button")).toBeEnabled();
+  });
+});
+
+function renderCreateDesigner() {
+  const apiClient = mockApprovalApi(req => req.action === "list_kind_options"
+    ? {
+        assignees: [],
+        ccs: [],
+        initiators: []
+      }
+    : []);
+  render(<FlowDesignerDrawer open tenantId="t" onClose={vi.fn()} />, { apiClient });
+}
+
+describe("creating a flow with storage tables", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  // Every step's pane is mounted from the start, so the form step's switch is
+  // reachable before the wizard gets there.
+  it("proposes a table name from the flow code and explains a malformed one", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+    renderCreateDesigner();
+    await user.type(await screen.findByPlaceholderText("如 leave-request"), "Leave-Request");
+
+    const toggle = screen.getByRole("switch", { name: "独立存储表", hidden: true });
+    expect(toggle).not.toBeChecked();
+    expect(screen.queryByLabelText("存储表名")).not.toBeInTheDocument();
+
+    await user.click(toggle);
+    const name = screen.getByLabelText("存储表名");
+    expect(name).toHaveValue("leave_request");
+
+    await user.type(name, "__v2");
+    // Beside the input it concerns, and in the footer once the step is reached.
+    expect(screen.getByText(/存储表名只能使用小写字母、数字和单个下划线/)).toBeInTheDocument();
+
+    await user.click(toggle);
+    expect(screen.queryByLabelText("存储表名")).not.toBeInTheDocument();
   });
 });

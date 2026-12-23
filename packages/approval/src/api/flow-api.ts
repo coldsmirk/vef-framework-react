@@ -5,6 +5,7 @@ import type {
   BusinessKindDescriptor,
   CreateFlowParams,
   DeployFlowParams,
+  EnableFormTableParams,
   Flow,
   FlowGraphBundle,
   FlowInitiator,
@@ -12,11 +13,11 @@ import type {
   FlowVersion,
   FlowVersionSummary,
   FormMigrationPreview,
+  FormTableParams,
   FormTableReport,
   KindOptions,
   PreviewFormMigrationParams,
   PublishVersionParams,
-  RebuildFormTableParams,
   ToggleFlowActiveParams,
   UpdateFlowParams
 } from "../types";
@@ -30,8 +31,8 @@ const RESOURCE = "approval/flow";
 
 /**
  * The time the backend allows the operations that convert every instance of
- * a flow into its storage tables (`formTableTimeout`): publishing, rebuilding
- * and previewing a migration.
+ * a flow into its storage tables (`formTableTimeout`): publishing, building
+ * the tables, and previewing either.
  */
 const FORM_TABLE_TIMEOUT_MS = 10 * 60_000;
 
@@ -53,17 +54,29 @@ export interface FlowApi {
   deploy: MutationFunction<FlowVersion, DeployFlowParams>;
   publishVersion: MutationFunction<unknown, PublishVersionParams>;
   /**
-   * What deploying a table-storage design would do to the flow's tables:
+   * What deploying a design would do to the flow's storage tables:
    * the changes against the published version and the existing values the
    * rules fail to convert. Writes nothing; a mutation because the designer
    * runs it on demand while saving.
    */
   previewFormMigration: MutationFunction<FormMigrationPreview, PreviewFormMigrationParams>;
   /**
-   * Drops the flow's projection tables and builds them again from every
+   * What `enableFormTable` would write, without writing it.
+   */
+  previewFormTable: QueryFunction<FormTableReport, FormTableParams>;
+  /**
+   * Gives a flow storage tables and builds them from every instance.
+   */
+  enableFormTable: MutationFunction<FormTableReport, EnableFormTableParams>;
+  /**
+   * Drops the flow's storage tables; the instances keep their form data.
+   */
+  disableFormTable: MutationFunction<unknown, FormTableParams>;
+  /**
+   * Drops the flow's storage tables and builds them again from every
    * instance.
    */
-  rebuildFormTable: MutationFunction<FormTableReport, RebuildFormTableParams>;
+  rebuildFormTable: MutationFunction<FormTableReport, FormTableParams>;
   toggleActive: MutationFunction<unknown, ToggleFlowActiveParams>;
   getGraph: QueryFunction<FlowGraphBundle, { flowId: string; versionId?: string }>;
   findVersions: QueryFunction<FlowVersionSummary[], { flowId: string }>;
@@ -129,7 +142,33 @@ export function useFlowApi(): FlowApi {
             return result.data;
           }
         ),
-        rebuildFormTable: apiClient.createMutationFn<FormTableReport, RebuildFormTableParams>(
+        previewFormTable: apiClient.createQueryFn<FormTableReport, FormTableParams>(
+          "approval_flow_preview_form_table",
+          ({ post }) => async params => {
+            const result = await post<FormTableReport>(API_PATH, {
+              data: createApiRequest(RESOURCE, "preview_form_table", params),
+              timeout: FORM_TABLE_TIMEOUT_MS
+            });
+
+            return result.data;
+          }
+        ),
+        enableFormTable: apiClient.createMutationFn<FormTableReport, EnableFormTableParams>(
+          "approval_flow_enable_form_table",
+          ({ post }) => async params => {
+            const result = await post<FormTableReport>(API_PATH, {
+              data: createApiRequest(RESOURCE, "enable_form_table", params),
+              timeout: FORM_TABLE_TIMEOUT_MS
+            });
+
+            return result.data;
+          }
+        ),
+        disableFormTable: apiClient.createMutationFn<unknown, FormTableParams>(
+          "approval_flow_disable_form_table",
+          ({ post }) => params => post(API_PATH, { data: createApiRequest(RESOURCE, "disable_form_table", params) })
+        ),
+        rebuildFormTable: apiClient.createMutationFn<FormTableReport, FormTableParams>(
           "approval_flow_rebuild_form_table",
           ({ post }) => async params => {
             const result = await post<FormTableReport>(API_PATH, {

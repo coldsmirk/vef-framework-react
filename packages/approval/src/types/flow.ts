@@ -4,7 +4,7 @@ import type { WindowRule } from "@vef-framework-react/calendar";
 import type { FormSchema } from "@vef-framework-react/form-editor";
 
 import type { FullAudited } from "./base";
-import type { InitiatorKind, InstanceStatus, StorageMode, VersionStatus } from "./enums";
+import type { InitiatorKind, InstanceStatus, VersionStatus } from "./enums";
 import type { VoidPolicy } from "./void";
 
 /**
@@ -83,7 +83,6 @@ export interface FlowVersion extends FullAudited {
   version: number;
   status: VersionStatus;
   description?: string | null;
-  storageMode: StorageMode;
   flowSchema?: FlowDefinition | null;
   /**
    * The host-owned form designer document, returned verbatim.
@@ -101,14 +100,15 @@ export interface FlowVersion extends FullAudited {
    */
   businessBinding?: BusinessBindingConfig | null;
   /**
-   * How a table-storage version's data derives from its base version's,
-   * captured at deploy; absent for JSON-storage versions.
+   * How the version's data derives from its base version's, captured at
+   * deploy; absent for a version deployed while its flow had no storage
+   * tables.
    */
   formMigration?: FormMigration | null;
 }
 
 /**
- * One conversion rule of a table-storage design, mirroring the Go
+ * One conversion rule of a design for a flow with storage tables, mirroring the Go
  * `approval.FieldMigration`. `key` names a field of the new design, or
  * `<tableField>.<column>` for a detail-table column.
  */
@@ -134,7 +134,7 @@ export interface FieldMigration {
 }
 
 /**
- * The conversion recorded on a table-storage version, mirroring the Go
+ * The conversion recorded on a version of a flow with storage tables, mirroring the Go
  * `approval.FormMigration`.
  */
 export interface FormMigration {
@@ -146,21 +146,22 @@ export interface FormMigration {
 }
 
 /**
- * A flow's table-storage state, mirroring the Go `approval.FormStorage`: its
- * projection tables are `apv_form_<tableName>` and
- * `apv_form_<tableName>__<field>` for each detail table.
+ * A flow's storage tables, mirroring the Go `approval.FormStorage`: a flow
+ * that has one keeps its form data in `apv_form_<tableName>`, and
+ * `apv_form_<tableName>__<field>` for each detail table, beside the instances
+ * themselves.
  */
 export interface FormStorage {
   flowId: string;
   tableName: string;
   /**
-   * The version whose structure the tables mirror; null while no table
-   * exists. The name cannot change while it is set.
+   * The version whose structure the tables mirror; null until they are built,
+   * which a flow's first publish does.
    */
   versionId?: string | null;
   /**
    * The tables have the structure of `versionId` but not every instance was
-   * projected into it yet — a publish or rebuild that stopped part way.
+   * projected into it yet — a build or publish that stopped part way.
    */
   isStale: boolean;
 }
@@ -175,7 +176,8 @@ export interface ColumnShape {
 }
 
 /**
- * One difference a table-storage design makes against the published version.
+ * One difference a design makes to the storage tables against the published
+ * version.
  */
 export interface FormMigrationChange {
   /**
@@ -213,7 +215,9 @@ export interface ConversionFailure {
 }
 
 /**
- * What a reprojection wrote, answered by `rebuild_form_table`.
+ * What building the storage tables wrote (`enable_form_table`,
+ * `rebuild_form_table`), or would write (`preview_form_table`): how many
+ * instances, and the values that do not fit their column.
  */
 export interface FormTableReport {
   instanceCount: number;
@@ -253,7 +257,6 @@ export interface FlowVersionSummary {
   version: number;
   status: VersionStatus;
   description?: string | null;
-  storageMode: StorageMode;
   publishedAt?: string | null;
   publishedBy?: string | null;
   createdAt: string;
@@ -346,18 +349,17 @@ export interface CreateFlowParams {
   voidPolicy?: VoidPolicy;
   voidFlowCode?: string | null;
   /**
-   * The name the flow's projection tables derive from under table storage:
-   * lowercase words joined by single underscores, at most 24 characters,
-   * unique across flows.
+   * Creates the flow with storage tables, built at its first publish and
+   * named after this: lowercase words joined by single underscores, at most
+   * 24 characters, unique across flows.
    */
   formTableName?: string;
 }
 
 /**
  * Parameters for `approval/flow.update`. Omitted `labels` clears the stored
- * set (full replace semantics), and so does an omitted `formTableName`, which
- * is refused once the flow's tables exist: restate it unchanged. The code and
- * the business kind are fixed at creation.
+ * set (full replace semantics). The code and the business kind are fixed at
+ * creation.
  */
 export interface UpdateFlowParams {
   flowId: string;
@@ -372,7 +374,6 @@ export interface UpdateFlowParams {
   initiationWindow?: WindowRule | null;
   voidPolicy?: VoidPolicy;
   voidFlowCode?: string | null;
-  formTableName?: string;
 }
 
 /**
@@ -383,20 +384,29 @@ export interface UpdateFlowParams {
 export interface DeployFlowParams {
   flowId: string;
   description?: string;
-  storageMode?: StorageMode;
   flowDefinition: FlowDefinition;
   formSchema?: FormSchema;
   /**
-   * How existing data converts into a table-storage design; required for
-   * every incompatible column change the preview reports.
+   * How existing data converts into the design, for a flow with storage
+   * tables; required for every incompatible column change the preview reports.
    */
   formMigration?: { fields: FieldMigration[] };
 }
 
 /**
- * Parameters for `approval/flow.rebuild_form_table`.
+ * Parameters for `approval/flow.enable_form_table`.
  */
-export interface RebuildFormTableParams {
+export interface EnableFormTableParams {
+  flowId: string;
+  tableName: string;
+}
+
+/**
+ * Parameters for the operations on a flow's storage tables as a whole:
+ * `approval/flow.preview_form_table`, `rebuild_form_table` and
+ * `disable_form_table`.
+ */
+export interface FormTableParams {
   flowId: string;
 }
 
@@ -449,7 +459,7 @@ export interface FlowGraphBundle {
   flow: Flow | null;
   version: FlowVersion | null;
   /**
-   * The flow's table-storage state; absent while it has no table name.
+   * The flow's storage tables; absent when it has none.
    */
   formStorage?: FormStorage;
 }

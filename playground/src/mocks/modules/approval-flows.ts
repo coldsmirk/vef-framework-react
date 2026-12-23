@@ -130,6 +130,14 @@ const flows: Flow[] = [
     name: "会议作废审批",
     businessKind: VOID_REQUEST_KIND,
     initiationWindow: undefined
+  },
+  {
+    ...meetingFlow,
+    id: "expenses",
+    code: "Expense-Claim",
+    name: "日常费用报销",
+    businessKind: undefined,
+    initiationWindow: undefined
   }
 ];
 defineMock("approval/category", "find_tree", () => [category]);
@@ -163,13 +171,59 @@ defineMock("approval/flow", "find_versions", () => [
     id: "v1",
     version: 1,
     status: "published",
-    storageMode: "json",
     createdAt: "2026-11-18 09:00:00"
   }
 ]);
-defineMock("approval/flow", "get_graph", () => {
-  return { version: { id: "v1", storageMode: "json" } };
+
+// The storage tables turned on for a flow during the session.
+const formTables = new Map<string, string>();
+const formTableReport = {
+  instanceCount: 128,
+  failures: [
+    {
+      key: "amount",
+      count: 2,
+      samples: [{ instanceNo: "BX-20261103-004", value: "约三千" }]
+    }
+  ]
+};
+
+defineMock<{ flowId: string }>("approval/flow", "get_graph", ({ params }) => {
+  const tableName = formTables.get(params.flowId);
+
+  return {
+    flow: flows.find(flow => flow.id === params.flowId) ?? null,
+    version: {
+      id: "v1",
+      formFields: [
+        {
+          key: "amount",
+          kind: "number",
+          label: "金额",
+          sortOrder: 0
+        }
+      ]
+    },
+    formStorage: tableName && {
+      flowId: params.flowId,
+      tableName,
+      versionId: "v1",
+      isStale: false
+    }
+  };
 });
+defineMock("approval/flow", "preview_form_table", () => formTableReport);
+defineMock<{ flowId: string; tableName: string }>("approval/flow", "enable_form_table", ({ params }) => {
+  formTables.set(params.flowId, params.tableName);
+
+  return formTableReport;
+});
+defineMock<{ flowId: string }>("approval/flow", "disable_form_table", ({ params }) => {
+  formTables.delete(params.flowId);
+
+  return null;
+});
+defineMock("approval/flow", "rebuild_form_table", () => formTableReport);
 
 const minute = 60_000;
 const settlementEnd = Date.now() + 20 * minute;

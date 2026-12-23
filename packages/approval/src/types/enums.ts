@@ -93,11 +93,6 @@ export type AddAssigneeType = "before" | "after" | "parallel";
 export type VersionStatus = "draft" | "published" | "archived";
 
 /**
- * Version-level physical storage mode of form data.
- */
-export type StorageMode = "json" | "table";
-
-/**
  * Kind of a flow initiator rule. Open by design: the backend accepts every
  * kind with a registered `approval.InitiatorResolver`, so the deployable kinds
  * are the ones `approval/flow.list_kind_options` reports — never a union

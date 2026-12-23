@@ -1,7 +1,7 @@
 import type { FlowDefinition } from "@vef-framework-react/approval-flow-editor";
 import type { FormSchema } from "@vef-framework-react/form-editor";
 
-import type { FieldMigration, Flow, InitiatorParams, StorageMode } from "../../../types";
+import type { FieldMigration, Flow, InitiatorParams } from "../../../types";
 import type { FlowDraft, FlowDraftBasic } from "./types";
 
 import { validateFlowDefinition } from "@vef-framework-react/approval-flow-editor";
@@ -15,21 +15,14 @@ import { useCategoryApi, useFlowApi } from "../../../api";
 import { toEditorPlugins, useApprovalPlugins } from "../../../plugins";
 import { VOID_REQUEST_KIND } from "../../../types";
 import { buildCategoryTreeOptions } from "../../category-page/form";
+import { FormTableField, FormTableSummary } from "../form-table/form-table-field";
+import { formTableNameIssue } from "../form-table/table-name";
 import { BasicStep } from "./basic-step";
 import { FieldCatalog } from "./field-catalog";
 import { FlowStep } from "./flow-step";
 import { FormStep } from "./form-step";
 import { ReviewStep } from "./review-step";
-import {
-  createEmptyDraft,
-  EMPTY_FLOW_DEFINITION,
-  formTableNameForSubmit,
-  formTableNameIssue,
-  hasFormTables,
-  initiatorsForSubmit,
-  missingTitleField,
-  suggestFormTableName
-} from "./types";
+import { createEmptyDraft, EMPTY_FLOW_DEFINITION, initiatorsForSubmit, missingTitleField } from "./types";
 import { useFormMigration } from "./use-form-migration";
 import { useSelectedVoidFlow, voidPolicyIssue } from "./void-policy";
 
@@ -102,9 +95,9 @@ function DesignerBody({
     queryKey: [flowApi.getGraph.key, { flowId: flow?.id ?? "", versionId: latestVersionId ?? "" }],
     enabled: isEditing && latestVersionId !== undefined
   });
-  // Table storage migrates data from the published version, whose design
-  // tells a renamed field from a replaced one. Usually the latest version, so
-  // the two queries share one fetch.
+  // Storage tables take existing data over from the published version, whose
+  // design tells a renamed field from a replaced one. Usually the latest
+  // version, so the two queries share one fetch.
   const publishedVersionId = versions?.find(version => version.status === "published")?.id;
   const { data: publishedGraph } = useQuery({
     queryFn: flowApi.getGraph,
@@ -178,8 +171,6 @@ function DesignerBody({
       initiators: initiatorRows.map<InitiatorParams>(row => {
         return { kind: row.kind, ids: row.ids };
       }),
-      storageMode: version?.storageMode ?? "json",
-      formTableName: graph?.formStorage?.tableName ?? "",
       formStorage: graph?.formStorage,
       formSchema: version?.formSchema ?? null,
       flowDefinition: version?.flowSchema ?? EMPTY_FLOW_DEFINITION
@@ -188,7 +179,7 @@ function DesignerBody({
 
   // Every chain step invalidates the flow list, so the table behind the
   // drawer refreshes on its own once the chain lands; graphs carry the flow's
-  // storage tables, which a save may name and a publish may move.
+  // storage tables, which a publish adjusts.
   const chainMeta = {
     shouldShowSuccessFeedback: false,
     invalidates: [[flowApi.findFlows.key] as const, [flowApi.findVersions.key] as const, [flowApi.getGraph.key] as const]
@@ -277,26 +268,7 @@ function DesignerBody({
   const handleDefinitionChange = useCallback((flowDefinition: FlowDefinition) => {
     setDraft(prev => prev ? { ...prev, flowDefinition } : prev);
   }, []);
-  // Choosing table storage proposes a table name from the flow code; a name
-  // already typed is kept.
-  const handleStorageModeChange = useCallback((storageMode: StorageMode) => {
-    setDraft(prev => {
-      if (!prev) {
-        return prev;
-      }
-
-      const formTableName = storageMode === "table" && prev.formTableName.trim() === ""
-        ? suggestFormTableName(prev.basic.code)
-        : prev.formTableName;
-
-      return {
-        ...prev,
-        storageMode,
-        formTableName
-      };
-    });
-  }, []);
-  const handleFormTableNameChange = useCallback((formTableName: string) => {
+  const handleFormTableNameChange = useCallback((formTableName: string | undefined) => {
     setDraft(prev => prev ? { ...prev, formTableName } : prev);
   }, []);
 
@@ -321,10 +293,8 @@ function DesignerBody({
     && basic.instanceTitleTemplate.trim() !== ""
     && (basic.mode === "form" || (kind !== undefined && !missingField))
     && (basic.isAllInitiationAllowed || initiatorsForSubmit(draft).length > 0);
-  // Existing tables keep their name, so only a name still to be saved is checked.
-  const tableNameIssue = !basic.businessKind && draft.storageMode === "table" && !hasFormTables(draft)
-    ? formTableNameIssue(draft.formTableName.trim())
-    : undefined;
+  const formTableName = basic.businessKind ? undefined : draft.formTableName?.trim();
+  const tableNameIssue = formTableName === undefined ? undefined : formTableNameIssue(formTableName);
   const stepValid = [
     basicValid,
     Boolean(kind) || (!missingField && !tableNameIssue && (formGate === null || formGate.valid)),
@@ -353,17 +323,15 @@ function DesignerBody({
       // loses input.
       const { businessKind } = basic;
       const initiators = initiatorsForSubmit(currentDraft);
-      const formTableName = formTableNameForSubmit(currentDraft);
-      const storageMode = businessKind ? "json" : currentDraft.storageMode;
 
-      // A redesign under table storage moves the flow's existing data, so the
-      // user settles how before the chain writes anything.
+      // A redesign moves the data in the flow's storage tables, so the user
+      // settles how before the chain writes anything.
       let migrationRules: FieldMigration[] = [];
 
-      if (currentDraft.flowId !== undefined && storageMode === "table") {
+      if (currentDraft.flowId !== undefined && currentDraft.formStorage) {
         const rules = await migration.settle({
           flowId: currentDraft.flowId,
-          tableName: formTableName,
+          tableName: currentDraft.formStorage.tableName,
           formSchema: currentDraft.formSchema,
           baseSchema: publishedGraph?.version?.formSchema,
           baseFields: publishedGraph?.version?.formFields,
@@ -397,7 +365,7 @@ function DesignerBody({
           instanceTitleTemplate: basic.instanceTitleTemplate,
           initiators,
           initiationWindow: basic.initiationWindow ?? null,
-          formTableName: formTableName || undefined
+          formTableName
         });
         flowId = created.id;
       } else {
@@ -413,8 +381,7 @@ function DesignerBody({
           isAllInitiationAllowed: basic.isAllInitiationAllowed,
           instanceTitleTemplate: basic.instanceTitleTemplate,
           initiators,
-          initiationWindow: basic.initiationWindow ?? null,
-          formTableName: formTableName || undefined
+          initiationWindow: basic.initiationWindow ?? null
         });
         flowId = updated.id;
       }
@@ -422,7 +389,6 @@ function DesignerBody({
       const version = await deploy.mutateAsync({
         flowId,
         description: versionDescription.trim() || undefined,
-        storageMode,
         flowDefinition: currentDraft.flowDefinition,
         formSchema: businessKind ? undefined : currentDraft.formSchema ?? undefined,
         formMigration: migrationRules.length > 0 ? { fields: migrationRules } : undefined
@@ -440,6 +406,11 @@ function DesignerBody({
       setSubmitting(false);
     }
   }
+
+  const existingTables = draft.formStorage && <FormTableSummary formStorage={draft.formStorage} />;
+  const formTableToolbar = isEditing
+    ? existingTables
+    : <FormTableField flowCode={basic.code} issue={tableNameIssue} value={draft.formTableName} onChange={handleFormTableNameChange} />;
 
   const stepPanes = [
     <BasicStep
@@ -462,15 +433,10 @@ function DesignerBody({
       : (
           <FormStep
             key="form"
-            formTableName={draft.formTableName}
-            hasTables={hasFormTables(draft)}
             initialSchema={draft.formSchema ?? undefined}
             registries={plugins.registries}
-            storageMode={draft.storageMode}
-            tableNameIssue={tableNameIssue}
-            onFormTableNameChange={handleFormTableNameChange}
+            toolbar={formTableToolbar}
             onSchemaChange={handleSchemaChange}
-            onStorageModeChange={handleStorageModeChange}
           />
         ),
     <FlowStep

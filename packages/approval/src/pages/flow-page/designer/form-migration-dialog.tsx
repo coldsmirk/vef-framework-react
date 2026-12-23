@@ -11,6 +11,7 @@ import { useState } from "react";
 
 import { useFlowApi } from "../../../api";
 import { CappedModal } from "../../../components/capped-modal";
+import { ConversionFailureList, fieldLabels } from "../form-table/conversion-failures";
 import {
   describeShape,
   emptyRow,
@@ -51,7 +52,7 @@ export interface FormMigrationDialogProps {
 }
 
 /**
- * Asks how existing data moves into a table-storage design before it is
+ * Asks how the data in a flow's storage tables moves into a design before it is
  * saved: which removed field an added one continues (a rename), how a column
  * whose type changed converts, and what a failed conversion writes. A dry run
  * converts every existing instance without writing; confirming needs a
@@ -108,18 +109,7 @@ export function FormMigrationDialog({
   }
 
   // The draft's labels win over the published version's.
-  const labels = new Map<string, string>();
-  const allFields = [...baseFields ?? [], ...draftFields ?? []];
-
-  for (const field of allFields) {
-    labels.set(field.key, field.label);
-
-    const fieldColumns = field.columns ?? [];
-
-    for (const column of fieldColumns) {
-      labels.set(`${field.key}.${column.key}`, `${field.label} / ${column.label}`);
-    }
-  }
+  const labels = fieldLabels(baseFields, draftFields);
 
   const columns: Array<TableColumn<FormMigrationChange>> = [
     {
@@ -211,12 +201,7 @@ export function FormMigrationDialog({
             type="warning"
             description={(
               <Stack gap={4}>
-                {failures.map(failure => (
-                  <Text key={failure.key}>
-                    {`${labels.get(failure.key) ?? failure.key}：${failure.count} 条，例如 `}
-                    {(failure.samples ?? []).slice(0, 3).map(sample => `${sample.instanceNo}（${JSON.stringify(sample.value)}）`).join("、")}
-                  </Text>
-                ))}
+                <ConversionFailureList failures={failures} labels={labels} />
 
                 <Checkbox checked={failuresConfirmed} onChange={event => setFailuresConfirmed(event.target.checked)}>
                   已确认无法转换的数据按“失败时的值”写入

@@ -18,8 +18,9 @@ import {
   Text
 } from "@vef-framework-react/components";
 
+import { FORM_TABLE_PREFIX } from "../form-table/table-name";
 import { FieldCatalog } from "./field-catalog";
-import { formTableNameForSubmit, initiatorsForSubmit } from "./types";
+import { initiatorsForSubmit } from "./types";
 
 export interface ReviewStepProps {
   draft: FlowDraft;
@@ -52,6 +53,7 @@ export function ReviewStep({
 }: ReviewStepProps) {
   const { basic } = draft;
   const nodeCount = draft.flowDefinition.nodes.length;
+  const tableName = draft.formStorage?.tableName ?? (basic.businessKind ? undefined : draft.formTableName?.trim());
 
   return (
     <Stack
@@ -114,16 +116,9 @@ export function ReviewStep({
               children: <LabelsDisplay labels={basic.labels} />
             },
             {
-              key: "storage",
-              label: "存储模式",
-              children: !basic.businessKind && draft.storageMode === "table"
-                ? (
-                    <Flex align="center" gap="small">
-                      独立表存储
-                      <Text code>{`apv_form_${formTableNameForSubmit(draft)}`}</Text>
-                    </Flex>
-                  )
-                : "JSON 存储"
+              key: "formTable",
+              label: "独立存储表",
+              children: tableName ? <Text code>{`${FORM_TABLE_PREFIX}${tableName}`}</Text> : "未启用"
             }
           ]}
         />

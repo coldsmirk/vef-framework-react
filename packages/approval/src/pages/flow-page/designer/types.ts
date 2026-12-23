@@ -2,7 +2,7 @@ import type { FlowDefinition } from "@vef-framework-react/approval-flow-editor";
 import type { WindowRule } from "@vef-framework-react/calendar";
 import type { FormSchema } from "@vef-framework-react/form-editor";
 
-import type { FormStorage, InitiatorParams, StorageMode, VoidPolicy } from "../../../types";
+import type { FormStorage, InitiatorParams, VoidPolicy } from "../../../types";
 
 /**
  * Whether a flow designs its own form or serves a business kind, whose
@@ -53,14 +53,15 @@ export interface FlowDraft {
   flowId?: string;
   basic: FlowDraftBasic;
   initiators: InitiatorParams[];
-  storageMode: StorageMode;
   /**
-   * The name the flow's projection tables derive from under table storage.
+   * The storage table name a new flow is created with; undefined creates it
+   * without storage tables. An existing flow turns them on and off outside the
+   * designer.
    */
-  formTableName: string;
+  formTableName?: string;
   /**
-   * The flow's table-storage state as loaded; absent for a new flow or one
-   * without a table name.
+   * An existing flow's storage tables, which follow the design being edited;
+   * absent when it has none.
    */
   formStorage?: FormStorage;
   formSchema: FormSchema | null;
@@ -68,72 +69,6 @@ export interface FlowDraft {
 }
 
 export const EMPTY_FLOW_DEFINITION: FlowDefinition = { nodes: [], edges: [] };
-
-/**
- * Mirrors the backend's storage table name rule (`storage.ValidateTableName`):
- * lowercase words joined by single underscores, starting with a letter.
- */
-export const FORM_TABLE_NAME_PATTERN = /^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/;
-
-/**
- * The longest storage table name, so every detail table's name still fits
- * the database's identifier limit.
- */
-export const FORM_TABLE_NAME_MAX_LENGTH = 24;
-
-/**
- * Derives a storage table name from a flow code: lower-cased, every run of
- * other characters an underscore, a leading digit dropped, cut to the length
- * limit. Empty when the code holds no usable character.
- */
-export function suggestFormTableName(code: string): string {
-  return code
-    .toLowerCase()
-    .replaceAll(/[^a-z0-9]+/g, "_")
-    .replace(/^[\d_]+/, "")
-    .slice(0, FORM_TABLE_NAME_MAX_LENGTH)
-    .replace(/_+$/, "");
-}
-
-/**
- * Why a storage table name cannot be saved; undefined when it can.
- */
-export function formTableNameIssue(name: string): string | undefined {
-  if (name === "") {
-    return "独立表存储需要填写存储表名";
-  }
-
-  if (name.length > FORM_TABLE_NAME_MAX_LENGTH) {
-    return `存储表名不能超过 ${FORM_TABLE_NAME_MAX_LENGTH} 个字符`;
-  }
-
-  if (!FORM_TABLE_NAME_PATTERN.test(name)) {
-    return "存储表名只能使用小写字母、数字和单个下划线，并以字母开头、不以下划线结尾";
-  }
-
-  return undefined;
-}
-
-/**
- * Whether the flow's projection tables exist; the table name is then fixed.
- */
-export function hasFormTables(draft: FlowDraft): boolean {
-  return Boolean(draft.formStorage?.versionId);
-}
-
-/**
- * The storage table name a draft is saved with. Table storage needs it; while
- * the tables exist it must be restated unchanged, whatever the mode. A JSON
- * flow without tables saves none, so a name typed and then abandoned does not
- * stay reserved.
- */
-export function formTableNameForSubmit(draft: FlowDraft): string {
-  if (hasFormTables(draft)) {
-    return draft.formStorage?.tableName ?? "";
-  }
-
-  return draft.storageMode === "table" && !draft.basic.businessKind ? draft.formTableName.trim() : "";
-}
 
 export function createEmptyDraft(tenantId: string): FlowDraft {
   return {
@@ -150,8 +85,6 @@ export function createEmptyDraft(tenantId: string): FlowDraft {
       instanceTitleTemplate: ""
     },
     initiators: [],
-    storageMode: "json",
-    formTableName: "",
     formSchema: null,
     flowDefinition: EMPTY_FLOW_DEFINITION
   };
