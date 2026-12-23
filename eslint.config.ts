@@ -32,5 +32,30 @@ export default defineConfig(
       "no-console": ["error", { allow: ["warn", "error", "info"] }]
     }
   },
+  {
+    // A designer's lists grow with the user's fields, nodes and host catalogs,
+    // so every dropdown there decides on its search by itself. The canvas only
+    // draws disabled previews of the fields.
+    files: [
+      "packages/form-editor/src/editor/**/*.tsx",
+      "packages/approval-flow-editor/src/**/*.tsx",
+      "packages/approval/src/pages/flow-page/designer/**/*.tsx"
+    ],
+    ignores: ["packages/form-editor/src/editor/canvas/**", "**/*.test.tsx"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "@vef-framework-react/components",
+              importNames: ["Select"],
+              message: "Use `SearchableSelect`: it searches by label once the list is long."
+            }
+          ]
+        }
+      ]
+    }
+  },
   ...tanstackConfig
 );

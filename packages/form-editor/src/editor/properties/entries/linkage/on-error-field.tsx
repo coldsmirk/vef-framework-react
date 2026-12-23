@@ -3,7 +3,7 @@ import type { ReactElement } from "react";
 import type { ActionErrorPolicy } from "../../../../types";
 import type { OptionItem } from "./options";
 
-import { Select } from "@vef-framework-react/components";
+import { SearchableSelect } from "@vef-framework-react/components";
 
 import { DraftField } from "../../draft-modal";
 import { selectStyle } from "./styles";
@@ -24,7 +24,7 @@ export interface OnErrorFieldProps {
 export function OnErrorField({ onChange, value }: OnErrorFieldProps): ReactElement {
   return (
     <DraftField label="失败处理">
-      <Select
+      <SearchableSelect
         aria-label="失败处理"
         options={ON_ERROR_OPTIONS}
         style={selectStyle}

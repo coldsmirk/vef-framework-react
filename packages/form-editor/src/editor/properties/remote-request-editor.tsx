@@ -10,7 +10,7 @@ import type {
 } from "../../types";
 
 import { css } from "@emotion/react";
-import { Button, globalCssVars, Input, Select } from "@vef-framework-react/components";
+import { Button, globalCssVars, Input, SearchableSelect } from "@vef-framework-react/components";
 import { omit } from "@vef-framework-react/shared";
 import { useMemo, useState } from "react";
 
@@ -854,7 +854,7 @@ export function CatalogRemoteRequestEditor({
     <div css={requestEditorCss}>
       {apis.length > 0
         ? (
-            <Select
+            <SearchableSelect
               aria-label="接口"
               options={buildCatalogApiOptions(apis)}
               placeholder="选择接口"

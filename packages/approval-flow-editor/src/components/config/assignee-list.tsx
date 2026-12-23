@@ -2,7 +2,7 @@ import type { FC } from "react";
 
 import type { AssigneeDefinition } from "../../types";
 
-import { Button, Icon, Select, Stack } from "@vef-framework-react/components";
+import { Button, Icon, SearchableSelect, Stack } from "@vef-framework-react/components";
 import { PlusIcon, Trash2Icon } from "lucide-react";
 
 import { useRowKeys } from "../../hooks/use-row-keys";
@@ -79,7 +79,7 @@ export const AssigneeList: FC<AssigneeListProps> = ({
           <div css={principalListItemHeaderStyle}>
             <span css={principalListItemIndexStyle}>{index + 1}</span>
 
-            <Select
+            <SearchableSelect
               css={fullWidthStyle}
               disabled={disabled}
               options={kindOptions}

@@ -368,6 +368,72 @@ describe("ConditionRuleItem multi-value select fields", () => {
   });
 });
 
+function visibleOptions() {
+  return Array.from(document.querySelectorAll(".ant-select-item-option"), option => option.textContent);
+}
+
+describe("ConditionRuleItem searches lists by the names they show", () => {
+  const plugins: EditorPlugins = {
+    formFields: [
+      {
+        key: "city",
+        kind: "select",
+        label: "城市",
+        options: ["北京", "上海", "南京", "广州", "深圳"].map((label, index) => { return { label, value: `10${index}` }; })
+      },
+      {
+        key: "items",
+        kind: "table",
+        label: "明细",
+        columns: ["数量", "单价", "金额", "税额", "折扣"].map((label, index) => {
+          return {
+            key: `c${index}`,
+            kind: "number",
+            label
+          };
+        })
+      }
+    ]
+  };
+
+  // The stored codes never contain the query, so matching them would leave
+  // the list empty.
+  it.each<{ operator: ConditionOperator; picked: unknown }>([
+    { operator: "eq", picked: "102" },
+    { operator: "in", picked: ["102"] }
+  ])("filters the values of $operator", async ({ operator, picked }) => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    renderRule({
+      condition: condition({ subject: "city", operator }),
+      plugins,
+      onChange
+    });
+
+    await user.type(screen.getByRole("combobox", { name: "条件值" }), "京");
+    expect(visibleOptions()).toEqual(["北京", "南京"]);
+
+    await user.click(screen.getByText("南京"));
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ value: picked }));
+  });
+
+  it("filters the columns an aggregate folds", async () => {
+    const user = userEvent.setup();
+    renderRule({
+      condition: condition({
+        subject: "items",
+        aggregate: "sum",
+        column: "",
+        operator: "gt"
+      }),
+      plugins
+    });
+
+    await user.type(screen.getByRole("combobox", { name: "聚合列" }), "单");
+    expect(visibleOptions()).toEqual(["单价"]);
+  });
+});
+
 describe("ConditionRuleItem date, datetime, and daterange fields", () => {
   const temporalPlugins: EditorPlugins = {
     formFields: [

@@ -3,7 +3,7 @@ import type { FC } from "react";
 import type { AggregateKind, ConditionDefinition, ConditionOperator, PrincipalKind } from "../../types";
 
 import { css } from "@emotion/react";
-import { Button, DatePicker, globalCssVars, Input, InputNumber, Select } from "@vef-framework-react/components";
+import { Button, DatePicker, globalCssVars, Input, InputNumber, SearchableSelect } from "@vef-framework-react/components";
 import {
   DEFAULT_DATETIME_FORMAT,
   formatDate,
@@ -309,15 +309,35 @@ export const ConditionRuleItem: FC<ConditionRuleItemProps> = ({
 
     // Multi-value lists collapse overflowing tags into "+N" so the value slot
     // keeps the row's single-line height.
-    if (takesListValue && kind === "select" && selectedField.options) {
+    if (kind === "select" && selectedField.options) {
+      const options = selectedField.options.map(o => {
+        return { label: o.label, value: asSelectValue(o.value) };
+      });
+
+      if (takesListValue) {
+        return (
+          <SearchableSelect
+            aria-label="条件值"
+            disabled={readonly}
+            maxTagCount="responsive"
+            mode="multiple"
+            options={options}
+            placeholder="请选择"
+            value={Array.isArray(condition.value) ? condition.value : []}
+            onChange={value => onChange({ ...condition, value })}
+          />
+        );
+      }
+
+      // Covers both single-select eq/ne and multi-select contains/not_contains
+      // (one option value), preserving numeric option values via asSelectValue.
       return (
-        <Select
+        <SearchableSelect
+          aria-label="条件值"
           disabled={readonly}
-          maxTagCount="responsive"
-          mode="multiple"
-          options={selectedField.options.map(o => { return { label: o.label, value: asSelectValue(o.value) }; })}
+          options={options}
           placeholder="请选择"
-          value={Array.isArray(condition.value) ? condition.value : []}
+          value={condition.value === null || condition.value === undefined ? undefined : asSelectValue(condition.value)}
           onChange={value => onChange({ ...condition, value })}
         />
       );
@@ -325,7 +345,8 @@ export const ConditionRuleItem: FC<ConditionRuleItemProps> = ({
 
     if (takesListValue) {
       return (
-        <Select
+        <SearchableSelect
+          aria-label="条件值"
           disabled={readonly}
           maxTagCount="responsive"
           mode="tags"
@@ -336,23 +357,9 @@ export const ConditionRuleItem: FC<ConditionRuleItemProps> = ({
       );
     }
 
-    // Covers both single-select eq/ne and multi-select contains/not_contains
-    // (one option value), preserving numeric option values via asSelectValue.
-    if (kind === "select" && selectedField.options) {
-      return (
-        <Select
-          disabled={readonly}
-          options={selectedField.options.map(o => { return { label: o.label, value: asSelectValue(o.value) }; })}
-          placeholder="请选择"
-          value={condition.value === null || condition.value === undefined ? undefined : asSelectValue(condition.value)}
-          onChange={value => onChange({ ...condition, value })}
-        />
-      );
-    }
-
     if (kind === "boolean") {
       return (
-        <Select
+        <SearchableSelect
           aria-label="条件值"
           disabled={readonly}
           options={BOOLEAN_VALUE_OPTIONS}
@@ -418,20 +425,19 @@ export const ConditionRuleItem: FC<ConditionRuleItemProps> = ({
 
   return (
     <div css={ruleRowStyle}>
-      <Select
+      <SearchableSelect
         aria-label="条件字段"
         css={subjectSelectStyle}
         disabled={readonly}
         labelRender={({ label }) => label ?? condition.subject}
         options={subjectOptions}
         placeholder="选择字段"
-        showSearch={{ optionFilterProp: "label" }}
         value={selectedValue}
         onChange={handleFieldChange}
       />
 
       {isTableSubject && (
-        <Select
+        <SearchableSelect
           aria-label="聚合方式"
           css={aggregateSelectStyle}
           disabled={readonly}
@@ -443,7 +449,7 @@ export const ConditionRuleItem: FC<ConditionRuleItemProps> = ({
       )}
 
       {needsColumn && (
-        <Select
+        <SearchableSelect
           aria-label="聚合列"
           css={columnSelectStyle}
           disabled={readonly}
@@ -457,7 +463,7 @@ export const ConditionRuleItem: FC<ConditionRuleItemProps> = ({
       {/* Holds its slot before a subject resolves: without one there is no
           operator set to offer, so it stays disabled and empty rather than
           showing a stored operator the rule can no longer interpret. */}
-      <Select
+      <SearchableSelect
         aria-label="运算符"
         css={operatorSelectStyle}
         disabled={readonly || !selectedField}

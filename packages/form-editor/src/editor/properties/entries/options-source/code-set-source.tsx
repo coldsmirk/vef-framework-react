@@ -2,7 +2,7 @@ import type { ChangeEvent, ReactElement } from "react";
 
 import type { CodeSetDescriptor } from "../../../../types";
 
-import { Input, Select } from "@vef-framework-react/components";
+import { Input, SearchableSelect } from "@vef-framework-react/components";
 import { useMemo, useState } from "react";
 
 import { useCodeSetCatalog } from "../../../code-set-catalog";
@@ -64,11 +64,10 @@ export function CodeSetSource({
 
   if (catalog.length > 0) {
     return (
-      <Select
+      <SearchableSelect
         aria-label="数据字典"
         options={options}
         placeholder="选择数据字典"
-        showSearch={{ optionFilterProp: "label" }}
         style={selectStyle}
         value={codeSet.length > 0 ? codeSet : undefined}
         onChange={value => onChange(String(value))}

@@ -3,7 +3,7 @@ import type { ReactElement } from "react";
 import type { Block, ContainerNode, CssLength, FlexSlot, FormField, LabelPosition, StackSlot } from "../../types";
 
 import { css } from "@emotion/react";
-import { Button, globalCssVars, Input, InputNumber, Segmented, Select } from "@vef-framework-react/components";
+import { Button, globalCssVars, Input, InputNumber, SearchableSelect, Segmented } from "@vef-framework-react/components";
 
 import { gridColumnCount } from "../../render/grid-style";
 import { useFormEditorStoreApi, useLayerLabelPosition } from "../../store/form-store";
@@ -329,7 +329,7 @@ function StackSlotControl({ node }: { node: Block }): ReactElement {
       <div css={rowCss}>
         <span css={labelCss}>水平对齐</span>
 
-        <Select<NonNullable<StackSlot["align"]>>
+        <SearchableSelect<NonNullable<StackSlot["align"]>>
           allowClear
           options={ALIGN_OPTIONS}
           placeholder="默认（靠左）"
@@ -375,7 +375,7 @@ export function LabelPositionSection({ field }: { field: FormField }): ReactElem
       <div css={rowCss}>
         <span css={labelCss}>标签位置</span>
 
-        <Select<LabelPosition>
+        <SearchableSelect<LabelPosition>
           allowClear
           aria-label="标签位置"
           options={LABEL_POSITION_OPTIONS}

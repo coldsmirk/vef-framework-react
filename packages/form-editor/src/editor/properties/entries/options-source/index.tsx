@@ -4,7 +4,7 @@ import type { EntryComponentProps, FieldOptionSource, FormDataSource } from "../
 import type { OptionSourceKind } from "./source-mutators";
 
 import { css } from "@emotion/react";
-import { globalCssVars, Segmented, Select } from "@vef-framework-react/components";
+import { globalCssVars, SearchableSelect, Segmented } from "@vef-framework-react/components";
 
 import { isTreeSelectField } from "../../../../engine/options";
 import { OptionListEditor } from "../../option-editors";
@@ -173,7 +173,7 @@ function RefSource({
   }
 
   return (
-    <Select
+    <SearchableSelect
       options={dataSources.map(source => { return { value: source.id, label: `${source.name} · ${source.id}` }; })}
       placeholder="选择数据源"
       style={selectStyle}

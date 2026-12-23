@@ -3,7 +3,7 @@ import type { FC, ReactNode } from "react";
 import type { KindDescriptor, SelectionMode } from "../../types";
 
 import { css } from "@emotion/react";
-import { Collapse, globalCssVars, Input, Select } from "@vef-framework-react/components";
+import { Collapse, globalCssVars, Input, SearchableSelect } from "@vef-framework-react/components";
 
 import { ChevronRightIcon } from "../../icons";
 import { useEditorPlugins } from "../../plugins";
@@ -209,13 +209,12 @@ export const PrincipalKindPicker: FC<PrincipalKindPickerProps> = ({
     if (formFields) {
       return (
         <FormField label="表单字段">
-          <Select
+          <SearchableSelect
             aria-label="表单字段"
             css={fullWidthStyle}
             disabled={disabled}
             options={formFields.map(field => { return { label: field.label, value: field.key }; })}
             placeholder="选择字段"
-            showSearch={{ optionFilterProp: "label" }}
             value={item.formField || undefined}
             onChange={formField => onPatch({ formField })}
           />
@@ -261,11 +260,10 @@ export const PrincipalKindPicker: FC<PrincipalKindPickerProps> = ({
   return (
     <>
       <FormField label="机构">
-        <Select
+        <SearchableSelect
           css={fullWidthStyle}
           disabled={disabled}
           placeholder="先选择机构"
-          showSearch={{ optionFilterProp: "label" }}
           value={item.tenantId}
           options={tenants.map(tenant => {
             return { label: tenant.label, value: tenant.value };

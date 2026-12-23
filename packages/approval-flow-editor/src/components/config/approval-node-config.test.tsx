@@ -1,3 +1,4 @@
+import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
 
 import { render, screen } from "../../../../components/test-utils";
@@ -33,4 +34,40 @@ it("offers form rollback behavior only on ordinary flows", () => {
   view.rerender(panel("meeting"));
   expect(screen.queryByText("回退数据策略")).not.toBeInTheDocument();
   expect(screen.getByText("允许回退")).toBeVisible();
+});
+
+it("searches the rollback targets by node name", async () => {
+  const position = { x: 0, y: 0 };
+  const names = ["科室审核", "护理部审核", "院长审批", "人事备案", "财务复核"];
+
+  render(
+    <EditorStoreProvider initialState={{
+      readonly: false,
+      nodes: [
+        ...names.map((name, index) => {
+          return {
+            id: `n${index}`,
+            type: "approval" as const,
+            position,
+            data: { name }
+          };
+        }),
+        {
+          id: "a",
+          type: "approval",
+          position,
+          data: { isRollbackAllowed: true, rollbackType: "specified" }
+        }
+      ],
+      edges: []
+    }}
+    >
+      <ApprovalNodeConfig nodeId="a" />
+    </EditorStoreProvider>
+  );
+
+  await userEvent.type(screen.getByRole("combobox", { name: "回退目标节点" }), "审核");
+
+  expect(Array.from(document.querySelectorAll(".vef-select-item-option"), option => option.textContent))
+    .toEqual(["科室审核", "护理部审核"]);
 });

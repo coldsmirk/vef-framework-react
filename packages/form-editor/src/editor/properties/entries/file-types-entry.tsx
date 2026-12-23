@@ -3,7 +3,7 @@ import type { FC } from "react";
 import type { EntryComponentProps } from "../../../types";
 
 import { css } from "@emotion/react";
-import { globalCssVars, Select } from "@vef-framework-react/components";
+import { globalCssVars, SearchableSelect } from "@vef-framework-react/components";
 
 import { FILE_TYPE_PRESETS, formatFileTypes, parseFileTypes } from "../../../engine/file-types";
 import { coerceToString } from "./coerce";
@@ -51,7 +51,7 @@ export const FileTypesEntry: FC<EntryComponentProps> = ({
   onChange
 }) => (
   <EntryField description={entry.description} label={entry.label}>
-    <Select
+    <SearchableSelect
       allowClear
       disabled={entry.readOnly}
       mode="tags"

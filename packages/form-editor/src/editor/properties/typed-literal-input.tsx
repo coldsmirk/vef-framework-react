@@ -4,7 +4,7 @@ import type { ReactElement } from "react";
 import type { FieldOptionSource, FormDataSource, FormField } from "../../types";
 
 import { css } from "@emotion/react";
-import { DatePicker, Input, InputNumber, Segmented, Select } from "@vef-framework-react/components";
+import { DatePicker, Input, InputNumber, SearchableSelect, Segmented } from "@vef-framework-react/components";
 import {
   DEFAULT_DATETIME_FORMAT,
   formatDateByGranularity,
@@ -387,7 +387,7 @@ function BooleanConditionValue({
     : value === false || value === "false" ? "false" : undefined;
 
   return (
-    <Select
+    <SearchableSelect
       placeholder="选择比较值"
       style={fullWidth}
       value={selected}
@@ -451,13 +451,12 @@ function renderSingleOptionLiteral(
       : staticOptions;
 
     return (
-      <Select
+      <SearchableSelect
         allowClear
-        showSearch
-        filterOption={filterOptionByLabelOrDescription}
         optionRender={renderSelectOption}
         options={selectOptions}
         placeholder="选择选项值"
+        showSearch={{ filterOption: filterOptionByLabelOrDescription }}
         style={fullWidth}
         value={hasCurrent ? (matched?.value ?? value) : undefined}
         onChange={next => onChange(next ?? "")}
@@ -489,14 +488,13 @@ function renderMultiOptionLiteral(
 
   if (staticOptions !== undefined) {
     return (
-      <Select
+      <SearchableSelect
         allowClear
-        showSearch
-        filterOption={filterOptionByLabelOrDescription}
         mode="multiple"
         optionRender={renderSelectOption}
         options={staticOptions}
         placeholder="选择选项值"
+        showSearch={{ filterOption: filterOptionByLabelOrDescription }}
         style={fullWidth}
         value={arrayValue}
         onChange={next => onChange(Array.isArray(next) ? next : [])}
@@ -505,7 +503,7 @@ function renderMultiOptionLiteral(
   }
 
   return (
-    <Select
+    <SearchableSelect
       allowClear
       mode="tags"
       placeholder="输入选项值并回车"
@@ -582,7 +580,7 @@ function renderMultiTreeLiteral(
   }
 
   return (
-    <Select
+    <SearchableSelect
       allowClear
       mode="tags"
       placeholder="输入选项值并回车"

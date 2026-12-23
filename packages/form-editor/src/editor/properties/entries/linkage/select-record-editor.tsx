@@ -5,7 +5,7 @@ import type { FieldLinkageAction, KeyedFormField, SelectRecordColumn, SelectReco
 import type { OptionItem } from "./options";
 
 import { css } from "@emotion/react";
-import { Button, Dropdown, globalCssVars, Input, Select } from "@vef-framework-react/components";
+import { Button, Dropdown, globalCssVars, Input, SearchableSelect } from "@vef-framework-react/components";
 import { DragDropProvider, RestrictToVerticalAxis, useSortable } from "@vef-framework-react/core";
 import { useId, useMemo } from "react";
 
@@ -305,7 +305,7 @@ export function SelectRecordEditor({
       />
 
       <DraftField label="无匹配时">
-        <Select
+        <SearchableSelect
           aria-label="无匹配时"
           options={WHEN_NONE_OPTIONS}
           style={selectStyle}

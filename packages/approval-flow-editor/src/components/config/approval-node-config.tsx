@@ -16,7 +16,7 @@ import type {
   TimeoutAction
 } from "../../types";
 
-import { Checkbox, Input, InputNumber, Segmented, Select } from "@vef-framework-react/components";
+import { Checkbox, Input, InputNumber, SearchableSelect, Segmented } from "@vef-framework-react/components";
 import { useShallow } from "@vef-framework-react/core";
 import { useMemo } from "react";
 
@@ -180,7 +180,7 @@ export const ApprovalNodeConfig: FC<ApprovalNodeConfigProps> = ({ nodeId }) => {
       {/* ── Approval Settings ── */}
       <ConfigSection title="审批设置">
         <FormField label="执行类型">
-          <Select
+          <SearchableSelect
             disabled={readonly}
             options={EXECUTION_TYPE_OPTIONS}
             style={FULL_WIDTH_STYLE}
@@ -210,7 +210,7 @@ export const ApprovalNodeConfig: FC<ApprovalNodeConfigProps> = ({ nodeId }) => {
         {data.approvalMethod === "parallel" && (
           <>
             <FormField label="通过规则">
-              <Select
+              <SearchableSelect
                 disabled={readonly}
                 options={PASS_RULE_OPTIONS}
                 style={FULL_WIDTH_STYLE}
@@ -260,7 +260,7 @@ export const ApprovalNodeConfig: FC<ApprovalNodeConfigProps> = ({ nodeId }) => {
       {/* ── Personnel Settings ── */}
       <ConfigSection title="人员设置">
         <FormField label="无审批人时">
-          <Select
+          <SearchableSelect
             disabled={readonly}
             options={EMPTY_HANDLER_OPTIONS}
             style={FULL_WIDTH_STYLE}
@@ -292,7 +292,7 @@ export const ApprovalNodeConfig: FC<ApprovalNodeConfigProps> = ({ nodeId }) => {
         )}
 
         <FormField label="审批人与发起人相同">
-          <Select
+          <SearchableSelect
             disabled={readonly}
             options={SAME_APPLICANT_OPTIONS}
             style={FULL_WIDTH_STYLE}
@@ -302,7 +302,7 @@ export const ApprovalNodeConfig: FC<ApprovalNodeConfigProps> = ({ nodeId }) => {
         </FormField>
 
         <FormField label="重复审批人">
-          <Select
+          <SearchableSelect
             disabled={readonly}
             options={DUPLICATE_HANDLER_OPTIONS}
             style={FULL_WIDTH_STYLE}
@@ -336,7 +336,7 @@ export const ApprovalNodeConfig: FC<ApprovalNodeConfigProps> = ({ nodeId }) => {
           {(data.isRollbackAllowed ?? true) && (
             <>
               <FormField label="回退类型">
-                <Select
+                <SearchableSelect
                   disabled={readonly}
                   options={ROLLBACK_TYPE_OPTIONS}
                   style={FULL_WIDTH_STYLE}
@@ -347,7 +347,7 @@ export const ApprovalNodeConfig: FC<ApprovalNodeConfigProps> = ({ nodeId }) => {
 
               {!businessKind && (
                 <FormField label="回退数据策略">
-                  <Select
+                  <SearchableSelect
                     disabled={readonly}
                     options={ROLLBACK_DATA_OPTIONS}
                     style={FULL_WIDTH_STYLE}
@@ -359,7 +359,8 @@ export const ApprovalNodeConfig: FC<ApprovalNodeConfigProps> = ({ nodeId }) => {
 
               {data.rollbackType === "specified" && (
                 <FormField label="回退目标节点">
-                  <Select
+                  <SearchableSelect
+                    aria-label="回退目标节点"
                     disabled={readonly}
                     mode="multiple"
                     options={rollbackTargetOptions}
@@ -443,7 +444,7 @@ export const ApprovalNodeConfig: FC<ApprovalNodeConfigProps> = ({ nodeId }) => {
         {(data.timeoutHours ?? 0) > 0 && (
           <>
             <FormField label="超时处理">
-              <Select
+              <SearchableSelect
                 disabled={readonly}
                 options={TIMEOUT_ACTION_OPTIONS}
                 style={FULL_WIDTH_STYLE}

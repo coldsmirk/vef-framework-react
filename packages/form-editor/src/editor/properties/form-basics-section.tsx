@@ -4,7 +4,7 @@ import type { FormSchemaPatch } from "../../store/form-store";
 import type { FormSchema, GapScale, LabelPosition, PresentationLayer } from "../../types";
 
 import { css } from "@emotion/react";
-import { globalCssVars, Input, Select } from "@vef-framework-react/components";
+import { globalCssVars, Input, SearchableSelect } from "@vef-framework-react/components";
 import { useId, useState } from "react";
 
 // Fills the field column like every other Select in the editor (the shared
@@ -142,7 +142,7 @@ export function FormBasicsSection({
         <div css={fieldCss}>
           <label css={labelCss} htmlFor={gapId}>元素间距</label>
 
-          <Select<GapScale>
+          <SearchableSelect<GapScale>
             id={gapId}
             options={GAP_OPTIONS}
             style={selectStyle}
@@ -154,7 +154,7 @@ export function FormBasicsSection({
         <div css={fieldCss}>
           <label css={labelCss} htmlFor={labelPositionId}>标签位置</label>
 
-          <Select<LabelPosition>
+          <SearchableSelect<LabelPosition>
             id={labelPositionId}
             options={LABEL_POSITION_OPTIONS}
             style={selectStyle}

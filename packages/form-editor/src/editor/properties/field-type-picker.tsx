@@ -3,7 +3,7 @@ import type { ReactElement } from "react";
 import type { FieldDefinition, FormField } from "../../types";
 
 import { css } from "@emotion/react";
-import { globalCssVars, Select } from "@vef-framework-react/components";
+import { globalCssVars, SearchableSelect } from "@vef-framework-react/components";
 import { useId } from "react";
 
 import { collectConversionTargets } from "../../engine/schema/convert-field";
@@ -73,12 +73,11 @@ export function FieldTypePicker({ definition, field }: FieldTypePickerProps): Re
   }
 
   return (
-    <Select
+    <SearchableSelect
       aria-label="控件类型"
       css={pickerCss}
       id={id}
       popupMatchSelectWidth={POPUP_WIDTH}
-      showSearch={{ optionFilterProp: ["label"] }}
       size="small"
       value={field.type}
       optionRender={option => {

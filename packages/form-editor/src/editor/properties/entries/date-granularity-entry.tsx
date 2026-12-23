@@ -2,7 +2,7 @@ import type { FC } from "react";
 
 import type { DateGranularity, EntryComponentProps } from "../../../types";
 
-import { Select } from "@vef-framework-react/components";
+import { SearchableSelect } from "@vef-framework-react/components";
 import { isDateGranularity } from "@vef-framework-react/shared";
 
 import { DATE_GRANULARITY_OPTIONS, isDateGranularityField } from "../../../engine/schema/date-granularity";
@@ -62,7 +62,7 @@ export const DateGranularityEntry: FC<EntryComponentProps> = ({
         onCancel={kindSwitch.cancel}
         onConfirm={kindSwitch.confirm}
       >
-        <Select
+        <SearchableSelect
           disabled={entry.readOnly}
           options={entry.options ?? DATE_GRANULARITY_OPTIONS}
           placeholder={entry.placeholder}

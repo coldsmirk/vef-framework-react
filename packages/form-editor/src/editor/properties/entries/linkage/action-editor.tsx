@@ -7,7 +7,7 @@ import type { OptionItem } from "./options";
 import type { LinkageScope } from "./use-linkage-editor-model";
 
 import { css } from "@emotion/react";
-import { Button, CodeEditor, globalCssVars, Input, Select } from "@vef-framework-react/components";
+import { Button, CodeEditor, globalCssVars, Input, SearchableSelect } from "@vef-framework-react/components";
 import { useSortable } from "@vef-framework-react/core";
 import { useMergedRef } from "@vef-framework-react/hooks";
 import { useMemo } from "react";
@@ -336,7 +336,7 @@ export const ActionEditor: FC<ActionEditorProps> = ({
       {expanded
         ? (
             <div css={stepBodyCss}>
-              <Select
+              <SearchableSelect
                 options={selectOptions}
                 style={selectStyle}
                 value={action.type}
@@ -453,7 +453,7 @@ function ActionBody({
 
     case "refresh_data_source": {
       return (
-        <Select
+        <SearchableSelect
           notFoundContent="请先在左侧「数据」页中创建"
           options={scope.dataSourceOptions}
           placeholder="选择数据源"
@@ -467,7 +467,7 @@ function ActionBody({
     case "alert": {
       return (
         <>
-          <Select
+          <SearchableSelect
             options={alertLevelOptions}
             style={selectStyle}
             value={action.level ?? "info"}

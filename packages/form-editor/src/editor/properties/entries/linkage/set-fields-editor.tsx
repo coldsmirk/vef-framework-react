@@ -7,7 +7,7 @@ import type { SourceFieldOption } from "./options";
 import type { LinkageScope } from "./use-linkage-editor-model";
 
 import { css } from "@emotion/react";
-import { Button, Dropdown, globalCssVars, Select } from "@vef-framework-react/components";
+import { Button, Dropdown, globalCssVars, SearchableSelect } from "@vef-framework-react/components";
 import { DragDropProvider, RestrictToVerticalAxis, useSortable } from "@vef-framework-react/core";
 import { isDeepEqual } from "@vef-framework-react/shared";
 import { useMemo, useState } from "react";
@@ -208,12 +208,11 @@ function SortableAssignmentRow({
         {isOnlyRow ? null : <DragHandle handleRef={handleRef} />}
 
         <div css={targetSelectWrapCss}>
-          <Select
+          <SearchableSelect
             aria-label="目标字段"
             options={selectOptions}
             placeholder="选择目标字段"
             popupMatchSelectWidth={220}
-            showSearch={{ optionFilterProp: ["label"] }}
             status={duplicated || targetUnresolved ? "warning" : undefined}
             style={selectStyle}
             value={hasTarget ? assignment.targetKey : undefined}

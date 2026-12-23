@@ -23,7 +23,7 @@ import type {
 } from "../../types";
 
 import { css } from "@emotion/react";
-import { Button, globalCssVars, Input, InputNumber, ScrollArea, Segmented, Select, Switch } from "@vef-framework-react/components";
+import { Button, globalCssVars, Input, InputNumber, ScrollArea, SearchableSelect, Segmented, Switch } from "@vef-framework-react/components";
 
 import { assertNever } from "../../engine/assert-never";
 import { createId } from "../../engine/ids";
@@ -117,7 +117,7 @@ function ContainerGapField({ onChange, value }: { onChange: (gap?: GapScale) => 
     <div css={fieldCss}>
       <span css={labelCss}>子元素间距</span>
 
-      <Select<GapScale>
+      <SearchableSelect<GapScale>
         allowClear
         options={GAP_OPTIONS}
         placeholder="跟随表单默认"
@@ -213,7 +213,7 @@ function SectionEditor({ section, update }: { section: SectionNode; update: Upda
       <div css={fieldCss}>
         <span css={labelCss}>样式</span>
 
-        <Select<SectionNode["variant"]>
+        <SearchableSelect<SectionNode["variant"]>
           options={SECTION_VARIANT_OPTIONS}
           value={section.variant}
           onChange={variant => patch({ variant })}
@@ -684,7 +684,7 @@ function SubformEditor({ subform, update }: { subform: SubformNode; update: Upda
             <div css={fieldCss}>
               <span css={labelCss}>布局</span>
 
-              <Select<SubformNode["variant"]>
+              <SearchableSelect<SubformNode["variant"]>
                 options={SUBFORM_VARIANT_OPTIONS}
                 value={subform.variant}
                 onChange={setVariant}
@@ -922,7 +922,7 @@ function SubformEditor({ subform, update }: { subform: SubformNode; update: Upda
             <div css={fieldCss}>
               <span css={labelCss}>表格密度</span>
 
-              <Select<NonNullable<TableSubform["size"]>>
+              <SearchableSelect<NonNullable<TableSubform["size"]>>
                 options={SUBFORM_TABLE_SIZE_OPTIONS}
                 value={subform.size ?? "middle"}
                 onChange={setSize}
@@ -966,7 +966,7 @@ function FlexEditor({ flex, update }: { flex: FlexNode; update: Update }): React
       <div css={fieldCss}>
         <span css={labelCss}>排列方向</span>
 
-        <Select<NonNullable<FlexNode["direction"]>>
+        <SearchableSelect<NonNullable<FlexNode["direction"]>>
           options={FLEX_DIRECTION_OPTIONS}
           value={flex.direction ?? "row"}
           onChange={direction => patch({ direction })}
@@ -976,7 +976,7 @@ function FlexEditor({ flex, update }: { flex: FlexNode; update: Update }): React
       <div css={fieldCss}>
         <span css={labelCss}>主轴对齐</span>
 
-        <Select<FlexJustify>
+        <SearchableSelect<FlexJustify>
           options={FLEX_JUSTIFY_OPTIONS}
           value={flex.justify ?? "start"}
           onChange={justify => patch({ justify })}
@@ -986,7 +986,7 @@ function FlexEditor({ flex, update }: { flex: FlexNode; update: Update }): React
       <div css={fieldCss}>
         <span css={labelCss}>交叉轴对齐</span>
 
-        <Select<FlexAlign>
+        <SearchableSelect<FlexAlign>
           options={FLEX_ALIGN_OPTIONS}
           value={flex.align ?? "start"}
           onChange={align => patch({ align })}

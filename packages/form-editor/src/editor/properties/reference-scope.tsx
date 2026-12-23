@@ -6,7 +6,7 @@ import type { FormDataSource, FormField, FormVariable, LinkageContextSource } fr
 import type { SourceFieldOption } from "./entries/linkage/options";
 
 import { css } from "@emotion/react";
-import { globalCssVars, Input, Select } from "@vef-framework-react/components";
+import { globalCssVars, Input, SearchableSelect } from "@vef-framework-react/components";
 import { createContext, use, useMemo } from "react";
 
 import { parseLeafSource } from "../../engine/linkage/scope";
@@ -316,7 +316,7 @@ export function ReferencePicker({
   } = useMemo(() => buildReferenceOptions(scope, value), [scope, value]);
 
   const select = (
-    <Select
+    <SearchableSelect
       notFoundContent="暂无可引用的数据"
       options={options}
       placeholder={placeholder}

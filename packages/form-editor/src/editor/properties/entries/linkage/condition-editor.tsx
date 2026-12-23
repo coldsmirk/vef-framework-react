@@ -7,7 +7,7 @@ import type {
   LinkageConditionLeaf
 } from "../../../../types";
 
-import { Button, Segmented, Select } from "@vef-framework-react/components";
+import { Button, SearchableSelect, Segmented } from "@vef-framework-react/components";
 import { useState } from "react";
 
 import { operatorNeedsValue, operatorsForField } from "../../../../engine/linkage";
@@ -430,7 +430,7 @@ const LeafConditionEditor: FC<LeafConditionEditorProps> = ({
         onChange={pickSource}
       />
 
-      <Select
+      <SearchableSelect
         options={operatorOptionsFor(sourceField, condition.operator)}
         style={selectStyle}
         value={condition.operator}

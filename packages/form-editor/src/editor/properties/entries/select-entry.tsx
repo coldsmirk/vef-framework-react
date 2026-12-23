@@ -2,7 +2,7 @@ import type { FC } from "react";
 
 import type { EntryComponentProps } from "../../../types";
 
-import { Select } from "@vef-framework-react/components";
+import { SearchableSelect } from "@vef-framework-react/components";
 
 import { coerceToString } from "./coerce";
 import { EntryField } from "./entry-field";
@@ -25,7 +25,7 @@ export const SelectEntry: FC<EntryComponentProps> = ({
 
   return (
     <EntryField description={entry.description} label={entry.label}>
-      <Select
+      <SearchableSelect
         // Clearing writes `undefined`, which removes the override and restores
         // the default. Without it a picked value could never be unset again.
         allowClear

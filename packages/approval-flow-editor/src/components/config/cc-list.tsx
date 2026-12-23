@@ -3,7 +3,7 @@ import type { FC } from "react";
 import type { CcDefinition, CcTiming } from "../../types";
 
 import { css } from "@emotion/react";
-import { Button, globalCssVars, Icon, Select } from "@vef-framework-react/components";
+import { Button, globalCssVars, Icon, SearchableSelect } from "@vef-framework-react/components";
 import { PlusIcon, Trash2Icon } from "lucide-react";
 
 import { useRowKeys } from "../../hooks/use-row-keys";
@@ -76,7 +76,7 @@ export const CcList: FC<CcListProps> = ({
           <div css={principalListItemHeaderStyle}>
             <span css={principalListItemIndexStyle}>{index + 1}</span>
 
-            <Select
+            <SearchableSelect
               css={fullWidthStyle}
               disabled={disabled}
               options={kindOptions}
@@ -105,7 +105,7 @@ export const CcList: FC<CcListProps> = ({
 
           {showTiming && (
             <FormField label="抄送时机">
-              <Select
+              <SearchableSelect
                 css={fullWidthStyle}
                 disabled={disabled}
                 options={CC_TIMING_OPTIONS}

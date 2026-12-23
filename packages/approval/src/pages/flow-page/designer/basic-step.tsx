@@ -17,7 +17,7 @@ import {
   Labeled,
   LabelsEditor,
   Radio,
-  Select,
+  SearchableSelect,
   Stack,
   Switch,
   Text,
@@ -66,7 +66,7 @@ function InitiatorsEditor({
         return (
           // Rows have no identity beyond their position.
           <Flex key={index} align="center" gap="small">
-            <Select
+            <SearchableSelect
               options={kindOptions}
               style={{ width: 120, flexShrink: 0 }}
               value={row.kind}
@@ -238,14 +238,13 @@ export function BasicStep({
           {basic.mode === "business" && (
             <Grid.Item span={12}>
               <Labeled required hint={kind ? bindingHint(kind) : undefined} label="业务类型">
-                <Select<string>
+                <SearchableSelect<string>
                   aria-busy={loadingBusinessKinds}
                   aria-label="业务类型"
                   disabled={isEditing}
                   loading={loadingBusinessKinds}
                   options={businessKinds?.map(item => { return { value: item.kind, label: item.label }; })}
                   placeholder="选择业务类型"
-                  showSearch={{ optionFilterProp: "label" }}
                   style={{ width: "100%" }}
                   value={basic.businessKind}
                   onChange={value => changeKind(businessKinds?.find(item => item.kind === value), "business")}

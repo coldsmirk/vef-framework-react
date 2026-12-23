@@ -5,7 +5,7 @@ import type { FormSchema } from "@vef-framework-react/form-editor";
 import type { FieldMigration, FormMigrationChange, FormMigrationPreview } from "../../../types";
 import type { ConversionPreset, MigrationRow } from "./form-migration";
 
-import { Alert, Button, Checkbox, Flex, Input, Select, Stack, Table, Tag, Text } from "@vef-framework-react/components";
+import { Alert, Button, Checkbox, Flex, Input, SearchableSelect, Stack, Table, Tag, Text } from "@vef-framework-react/components";
 import { useMutation } from "@vef-framework-react/core";
 import { useState } from "react";
 
@@ -253,7 +253,7 @@ function ConversionCell({
   return (
     <Stack gap={6}>
       {sources.length > 0 && (
-        <Select
+        <SearchableSelect
           allowClear
           aria-label="取值自"
           placeholder="新字段，不取旧数据"
@@ -269,7 +269,7 @@ function ConversionCell({
 
       {convertible && (
         <Flex gap="small" wrap="wrap">
-          <Select
+          <SearchableSelect
             aria-label="转换方式"
             placeholder="选择转换方式"
             size="small"

@@ -5,7 +5,7 @@ import type { DynamicValue } from "../../types";
 import type { PrimitiveLiteralType } from "./typed-literal-input";
 
 import { css } from "@emotion/react";
-import { globalCssVars, Input, Select } from "@vef-framework-react/components";
+import { globalCssVars, Input, SearchableSelect } from "@vef-framework-react/components";
 import { useState } from "react";
 
 import {
@@ -141,7 +141,7 @@ function ContextReferenceInput({
   return (
     <div css={referenceStackCss}>
       <div css={referenceRowCss}>
-        <Select<ContextReferenceRoot>
+        <SearchableSelect<ContextReferenceRoot>
           aria-label="上下文根"
           options={ROOT_OPTIONS}
           popupMatchSelectWidth={196}

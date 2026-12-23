@@ -3,7 +3,7 @@ import type { FC } from "react";
 import type { LinkageTrigger, LinkageTriggerKind } from "../../../../types";
 
 import { css } from "@emotion/react";
-import { Button, globalCssVars, Select, Switch } from "@vef-framework-react/components";
+import { Button, globalCssVars, SearchableSelect, Switch } from "@vef-framework-react/components";
 
 import { EditorIcon } from "../../../../icons";
 import { useReferenceScope } from "../../reference-scope";
@@ -133,7 +133,7 @@ export const TriggerEditor: FC<TriggerEditorProps> = ({
         onCancel={kindSwitch.cancel}
         onConfirm={kindSwitch.confirm}
       >
-        <Select
+        <SearchableSelect
           options={triggerOptionsFor(triggerKinds)}
           style={selectStyle}
           value={trigger.kind}

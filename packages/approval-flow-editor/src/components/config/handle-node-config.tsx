@@ -2,7 +2,7 @@ import type { FC } from "react";
 
 import type { EmptyAssigneeAction, ExecutionType, FieldPermission, HandleNodeData, TimeoutAction } from "../../types";
 
-import { Checkbox, Input, InputNumber, Select } from "@vef-framework-react/components";
+import { Checkbox, Input, InputNumber, SearchableSelect } from "@vef-framework-react/components";
 
 import { useEditorStore } from "../../store";
 import { AssigneeList } from "./assignee-list";
@@ -95,7 +95,7 @@ export const HandleNodeConfig: FC<HandleNodeConfigProps> = ({ nodeId }) => {
       {/* ── Handle Settings ── */}
       <ConfigSection title="办理设置">
         <FormField label="执行类型">
-          <Select
+          <SearchableSelect
             disabled={readonly}
             options={EXECUTION_TYPE_OPTIONS}
             style={FULL_WIDTH_STYLE}
@@ -117,7 +117,7 @@ export const HandleNodeConfig: FC<HandleNodeConfigProps> = ({ nodeId }) => {
       {/* ── Personnel Settings ── */}
       <ConfigSection title="人员设置">
         <FormField label="无办理人时">
-          <Select
+          <SearchableSelect
             disabled={readonly}
             options={EMPTY_HANDLER_OPTIONS}
             style={FULL_WIDTH_STYLE}
@@ -197,7 +197,7 @@ export const HandleNodeConfig: FC<HandleNodeConfigProps> = ({ nodeId }) => {
         {(data.timeoutHours ?? 0) > 0 && (
           <>
             <FormField label="超时处理">
-              <Select
+              <SearchableSelect
                 disabled={readonly}
                 options={TIMEOUT_ACTION_OPTIONS}
                 style={FULL_WIDTH_STYLE}

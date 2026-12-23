@@ -3,7 +3,7 @@ import type { PaginationResult } from "@vef-framework-react/core";
 import type { Flow, VoidPolicy } from "../../../types";
 import type { FlowDraftBasic } from "./types";
 
-import { Card, Labeled, Radio, Select, Stack, SYMBOL_PAGINATION, Text } from "@vef-framework-react/components";
+import { Card, Labeled, Radio, SearchableSelect, Stack, SYMBOL_PAGINATION, Text } from "@vef-framework-react/components";
 import { useApiClient, useInfiniteQuery, useQuery } from "@vef-framework-react/core";
 import { useMemo, useState, useSyncExternalStore } from "react";
 
@@ -100,7 +100,7 @@ function VoidFlowPicker({
   }
 
   return (
-    <Select<string>
+    <SearchableSelect<string>
       aria-label="作废申请流程"
       listHeight={listHeight}
       loading={choices.isFetching}
