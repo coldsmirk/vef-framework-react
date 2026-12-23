@@ -216,9 +216,11 @@ export { ScrollArea, type ScrollAreaProps, type ScrollAreaScrollbars } from "./s
 export { Segmented, type SegmentedOption, type SegmentedProps } from "./segmented";
 export {
   filterOptionByLabel,
+  SearchableSelect,
   Select,
   useCodeSetOptionsSelect,
   useDataOptionsSelect,
+  type SearchableSelectProps,
   type SelectOption,
   type SelectProps,
   type UseCodeSetOptionsSelectOptions,
