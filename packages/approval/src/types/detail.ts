@@ -2,7 +2,7 @@ import type { NodeKind } from "@vef-framework-react/approval-flow-editor";
 
 import type { AdminInstanceDetail } from "./admin";
 import type { UserInfo } from "./base";
-import type { ActivityAction, NodeProgressStatus, NodeVisitStatus } from "./enums";
+import type { ActivityAction, InstanceStatus, NodeProgressStatus, NodeVisitStatus } from "./enums";
 import type { MyInstanceDetail } from "./my";
 
 export type InstanceDetail = MyInstanceDetail | AdminInstanceDetail;
@@ -156,4 +156,30 @@ export interface FlowGraphEdge {
 export interface InstanceFlowGraph {
   nodes: FlowGraphNode[];
   edges: FlowGraphEdge[];
+}
+
+/**
+ * How far an instance has come and who decided what on the way
+ * (`approval/instance.get_progress`), opinions and their attachments included.
+ * Its participants may read it, and so may whoever the business kind lets see
+ * the record behind the instance; anyone else is refused (40701). It carries
+ * neither the form data nor an action, which `approval/my.get_instance_detail`
+ * keeps for the participants.
+ */
+export interface InstanceProgress {
+  instance: InstanceProgressInfo;
+  timeline: TimelineEntry[];
+  flowGraph: InstanceFlowGraph;
+}
+
+export interface InstanceProgressInfo {
+  instanceId: string;
+  instanceNo: string;
+  title: string;
+  flowName: string;
+  applicant: UserInfo;
+  status: InstanceStatus;
+  currentNodeName?: string;
+  createdAt: string;
+  finishedAt?: string;
 }
