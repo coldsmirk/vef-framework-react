@@ -345,7 +345,7 @@ const dueChange = {
 /**
  * A form flow with storage tables, answering previews with the given changes.
  */
-function renderTableDesigner(changes: unknown[]) {
+function renderTableDesigner(changes: unknown[], retired: unknown[] = []) {
   const requests: ApiRequest[] = [];
   const apiClient = mockApprovalApi(req => {
     requests.push(req);
@@ -417,6 +417,7 @@ function renderTableDesigner(changes: unknown[]) {
       case "preview_form_migration": { return {
         baseVersionId: "v",
         changes,
+        retired,
         instanceCount: 3,
         failures: []
       }; }
@@ -471,7 +472,7 @@ describe("redesigning a flow with storage tables", () => {
     expect(screen.queryByText("迁移已有数据")).not.toBeInTheDocument();
     expect(request("preview_form_migration")[0]?.params).toMatchObject({ flowId: "f" });
     expect(request("update")[0]?.params).not.toHaveProperty("formTableName");
-    expect(request("deploy")[0]?.params?.formMigration).toBeUndefined();
+    expect(request("deploy")[0]?.params?.formMigration).toEqual({ fields: [] });
   });
 
   it("asks how a retyped field converts and deploys the confirmed rule after a dry run", async () => {
@@ -500,6 +501,79 @@ describe("redesigning a flow with storage tables", () => {
     await user.click(confirm);
     await waitFor(() => expect(actions()).toEqual(["preview_form_migration", "preview_form_migration", "update", "deploy", "publish_version"]));
     expect(request("deploy")[0]?.params).toMatchObject({ formMigration: { fields: [rule] } });
+  });
+
+  it("keeps a removed field's column unless the user deletes it, and lets columns retired before go too", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+    const { request } = renderTableDesigner(
+      [
+        {
+          key: "due",
+          change: "removed",
+          isRuleRequired: false,
+          isRetained: true
+        },
+        {
+          key: "note",
+          change: "removed",
+          isRuleRequired: false,
+          isRetained: true
+        }
+      ],
+      [
+        {
+          key: "owner",
+          label: "负责人",
+          isTable: false
+        },
+        {
+          key: "costs",
+          label: "费用明细",
+          isTable: true
+        }
+      ]
+    );
+
+    await goToSubmit(user);
+
+    const drops = await screen.findAllByLabelText("同时删除物理列");
+    expect(drops).toHaveLength(2);
+
+    for (const drop of drops) {
+      expect(drop).not.toBeChecked();
+    }
+
+    expect(screen.queryByText(/无法恢复/)).not.toBeInTheDocument();
+
+    await user.click(drops[1]!);
+    await user.click(screen.getByLabelText("费用明细"));
+    expect(screen.getByText("发布后将删除 2 个字段在存储表中的列和数据，无法恢复")).toBeVisible();
+
+    await user.click(screen.getByText("确认并保存"));
+    await waitFor(() => expect(request("deploy")).toHaveLength(1));
+    expect(request("deploy")[0]?.params?.formMigration).toEqual({ fields: [], dropped: ["note", "costs"] });
+  });
+
+  it("offers no choice on a column a new field takes over", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+    renderTableDesigner([
+      {
+        key: "due",
+        change: "removed",
+        isRuleRequired: false
+      },
+      {
+        key: "Due",
+        change: "added",
+        after: { type: "text" },
+        isRuleRequired: false
+      }
+    ]);
+
+    await goToSubmit(user);
+
+    expect(await screen.findByText(/与新字段重名/)).toBeVisible();
+    expect(screen.queryByLabelText("同时删除物理列")).not.toBeInTheDocument();
   });
 
   it("writes nothing when the user backs out of the migration", async () => {

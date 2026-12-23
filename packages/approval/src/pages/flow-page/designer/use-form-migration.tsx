@@ -2,7 +2,7 @@ import type { FormFieldDefinition } from "@vef-framework-react/approval-flow-edi
 import type { FormSchema } from "@vef-framework-react/form-editor";
 import type { ReactNode } from "react";
 
-import type { FieldMigration, FormMigrationPreview } from "../../../types";
+import type { FormMigrationPreview, FormMigrationRules } from "../../../types";
 import type { MigrationRow } from "./form-migration";
 
 import { useMutation } from "@vef-framework-react/core";
@@ -44,11 +44,11 @@ export interface FormMigrationSettlement {
   /**
    * Settles how existing data moves into the design, before anything is
    * written: renames the designer can tell are proposed, and any change
-   * beyond added fields goes to the user through the dialog. Answers the
-   * conversion rules to deploy with (`DeployFlowParams.formMigration`), or
+   * beyond added or restored fields goes to the user through the dialog.
+   * Answers the rules to deploy with (`DeployFlowParams.formMigration`), or
    * undefined when the user backs out; rejects when a preview fails.
    */
-  settle: (request: FormMigrationRequest) => Promise<FieldMigration[] | undefined>;
+  settle: (request: FormMigrationRequest) => Promise<FormMigrationRules | undefined>;
   /**
    * The migration dialog while a settlement waits on the user; render it
    * anywhere in the designer.
@@ -60,7 +60,7 @@ interface PendingMigration {
   request: FormMigrationRequest;
   rows: MigrationRow[];
   preview: FormMigrationPreview;
-  resolve: (rules: FieldMigration[] | undefined) => void;
+  resolve: (rules: FormMigrationRules | undefined) => void;
 }
 
 /**
@@ -72,7 +72,7 @@ export function useFormMigration(): FormMigrationSettlement {
   const previewMigration = useMutation({ mutationFn: flowApi.previewFormMigration, meta: { shouldShowSuccessFeedback: false } });
   const [pending, setPending] = useState<PendingMigration | null>(null);
 
-  async function settle(request: FormMigrationRequest): Promise<FieldMigration[] | undefined> {
+  async function settle(request: FormMigrationRequest): Promise<FormMigrationRules | undefined> {
     const { flowId, baseSchema } = request;
     const formSchema = request.formSchema ?? undefined;
 
@@ -103,10 +103,10 @@ export function useFormMigration(): FormMigrationSettlement {
     }
 
     if (!needsMigrationDialog(preview)) {
-      return toFieldMigrations(rows, preview.changes);
+      return { fields: toFieldMigrations(rows, preview.changes) };
     }
 
-    const { promise, resolve } = Promise.withResolvers<FieldMigration[] | undefined>();
+    const { promise, resolve } = Promise.withResolvers<FormMigrationRules | undefined>();
 
     setPending({
       request,
@@ -118,7 +118,7 @@ export function useFormMigration(): FormMigrationSettlement {
     return promise;
   }
 
-  function finish(rules: FieldMigration[] | undefined): void {
+  function finish(rules: FormMigrationRules | undefined): void {
     pending?.resolve(rules);
     setPending(null);
   }

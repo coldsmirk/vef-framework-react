@@ -1,7 +1,7 @@
 import type { FlowDefinition } from "@vef-framework-react/approval-flow-editor";
 import type { FormSchema } from "@vef-framework-react/form-editor";
 
-import type { FieldMigration, Flow, InitiatorParams } from "../../../types";
+import type { Flow, FormMigrationRules, InitiatorParams } from "../../../types";
 import type { FlowDraft, FlowDraftBasic } from "./types";
 
 import { validateFlowDefinition } from "@vef-framework-react/approval-flow-editor";
@@ -326,10 +326,10 @@ function DesignerBody({
 
       // A redesign moves the data in the flow's storage tables, so the user
       // settles how before the chain writes anything.
-      let migrationRules: FieldMigration[] = [];
+      let formMigration: FormMigrationRules | undefined;
 
       if (currentDraft.flowId !== undefined && currentDraft.formStorage) {
-        const rules = await migration.settle({
+        formMigration = await migration.settle({
           flowId: currentDraft.flowId,
           tableName: currentDraft.formStorage.tableName,
           formSchema: currentDraft.formSchema,
@@ -338,11 +338,9 @@ function DesignerBody({
           draftFields: projection?.formFields
         });
 
-        if (rules === undefined) {
+        if (formMigration === undefined) {
           return;
         }
-
-        migrationRules = rules;
       }
 
       let flowId: string;
@@ -391,7 +389,7 @@ function DesignerBody({
         description: versionDescription.trim() || undefined,
         flowDefinition: currentDraft.flowDefinition,
         formSchema: businessKind ? undefined : currentDraft.formSchema ?? undefined,
-        formMigration: migrationRules.length > 0 ? { fields: migrationRules } : undefined
+        formMigration
       });
 
       if (publishNow) {

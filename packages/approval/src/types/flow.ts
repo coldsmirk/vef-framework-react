@@ -134,15 +134,29 @@ export interface FieldMigration {
 }
 
 /**
+ * What a design says about the existing data of a flow with storage tables,
+ * as `deploy` and `preview_form_migration` take it.
+ */
+export interface FormMigrationRules {
+  fields?: FieldMigration[];
+  /**
+   * The removed fields, or `<tableField>.<column>` for a detail-table column,
+   * whose column or table goes for good. A removed field otherwise keeps its
+   * column, retired, with the values it holds; one retired before may be named
+   * too.
+   */
+  dropped?: string[];
+}
+
+/**
  * The conversion recorded on a version of a flow with storage tables, mirroring the Go
  * `approval.FormMigration`.
  */
-export interface FormMigration {
+export interface FormMigration extends FormMigrationRules {
   /**
    * The version that was published when this one was deployed.
    */
   baseVersionId?: string;
-  fields?: FieldMigration[];
 }
 
 /**
@@ -184,7 +198,11 @@ export interface FormMigrationChange {
    * The field, or `<tableField>.<column>` for a detail-table column.
    */
   key: string;
-  change: "added" | "removed" | "renamed" | "retyped";
+  /**
+   * `restored` is a field back under the key of a retired one, whose column it
+   * continues.
+   */
+  change: "added" | "removed" | "restored" | "renamed" | "retyped";
   /**
    * The source a renamed field reads.
    */
@@ -203,6 +221,29 @@ export interface FormMigrationChange {
    * existing values convert (a rule with an expression).
    */
   isRuleRequired: boolean;
+  /**
+   * A removed field's column stays with its values. Absent when the rules drop
+   * it, or when a field of the design takes its key or column name.
+   */
+  isRetained?: boolean;
+}
+
+/**
+ * A field an earlier version had, whose column the storage tables still keep.
+ */
+export interface RetiredFormField {
+  /**
+   * The field, or `<tableField>.<column>` for a detail-table column.
+   */
+  key: string;
+  /**
+   * The field's or the column's own label.
+   */
+  label: string;
+  /**
+   * A detail table, kept as a child table.
+   */
+  isTable: boolean;
 }
 
 /**
@@ -226,7 +267,8 @@ export interface FormTableReport {
 
 /**
  * The answer of `approval/flow.preview_form_migration`: the changes against
- * the published version and the existing values the rules fail to convert.
+ * the published version, the fields retired before it, and the existing values
+ * the rules fail to convert.
  */
 export interface FormMigrationPreview extends FormTableReport {
   /**
@@ -234,6 +276,7 @@ export interface FormMigrationPreview extends FormTableReport {
    */
   baseVersionId?: string;
   changes: FormMigrationChange[];
+  retired: RetiredFormField[];
 }
 
 /**
@@ -242,7 +285,7 @@ export interface FormMigrationPreview extends FormTableReport {
 export interface PreviewFormMigrationParams {
   flowId: string;
   formSchema?: FormSchema;
-  formMigration?: { fields: FieldMigration[] };
+  formMigration?: FormMigrationRules;
 }
 
 /**
@@ -388,9 +431,10 @@ export interface DeployFlowParams {
   formSchema?: FormSchema;
   /**
    * How existing data converts into the design, for a flow with storage
-   * tables; required for every incompatible column change the preview reports.
+   * tables, and which removed fields' columns go; a rule is required for every
+   * incompatible column change the preview reports.
    */
-  formMigration?: { fields: FieldMigration[] };
+  formMigration?: FormMigrationRules;
 }
 
 /**

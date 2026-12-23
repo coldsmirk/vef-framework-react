@@ -1,15 +1,17 @@
 import type { FormFieldDefinition } from "@vef-framework-react/approval-flow-editor";
 import type { Block, FormSchema } from "@vef-framework-react/form-editor";
 
-import type { FormMigrationChange, FormMigrationPreview } from "../../../types";
+import type { FormMigrationChange, FormMigrationPreview, RetiredFormField } from "../../../types";
 
 import {
+  effectiveDrops,
   emptyRow,
   keysByNodeId,
   missingConversions,
   needsMigrationDialog,
   parseDefault,
   renameCandidates,
+  retiredLabel,
   rowExpression,
   suggestRenames,
   toFieldMigrations,
@@ -66,14 +68,16 @@ function removed(key: string): FormMigrationChange {
   return {
     key,
     change: "removed",
-    isRuleRequired: false
+    isRuleRequired: false,
+    isRetained: true
   };
 }
 
-function preview(changes: FormMigrationChange[]): FormMigrationPreview {
+function preview(changes: FormMigrationChange[], retired: RetiredFormField[] = []): FormMigrationPreview {
   return {
     baseVersionId: "v1",
     changes,
+    retired,
     instanceCount: 0,
     failures: []
   };
@@ -193,7 +197,7 @@ describe("renameCandidates", () => {
       label: "条目"
     }
   ] as FormFieldDefinition[];
-  const changes = [removed("reason"), removed("lines"), removed("items.amount"), removed("other.amount")];
+  const changes = preview([removed("reason"), removed("lines"), removed("items.amount"), removed("other.amount")]);
 
   it("offers removed fields of the same kind", () => {
     expect(renameCandidates("purpose", changes, baseFields, draftFields)).toEqual(["reason"]);
@@ -202,6 +206,68 @@ describe("renameCandidates", () => {
 
   it("offers a column the removed columns of its own table", () => {
     expect(renameCandidates("items.price", changes, baseFields, draftFields)).toEqual(["amount"]);
+  });
+
+  it("offers what was retired before as well", () => {
+    const retired = preview([removed("reason")], [
+      {
+        key: "note",
+        label: "备注",
+        isTable: false
+      },
+      {
+        key: "costs",
+        label: "费用",
+        isTable: true
+      },
+      {
+        key: "items.size",
+        label: "规格",
+        isTable: false
+      }
+    ]);
+
+    expect(renameCandidates("purpose", retired, baseFields, draftFields)).toEqual(["reason", "note"]);
+    expect(renameCandidates("items", retired, baseFields, draftFields)).toEqual(["costs"]);
+    expect(renameCandidates("items.price", retired, baseFields, draftFields)).toEqual(["size"]);
+  });
+});
+
+describe("effectiveDrops", () => {
+  const chosen = new Set(["reason", "note"]);
+  const note: RetiredFormField = {
+    key: "note",
+    label: "备注",
+    isTable: false
+  };
+
+  it("names the chosen columns that would stay", () => {
+    const current = preview([removed("reason"), removed("other")], [note]);
+
+    expect(effectiveDrops(chosen, current)).toEqual(["reason", "note"]);
+  });
+
+  it("forgets a choice a rename or a new field has overtaken", () => {
+    const taken = preview([{ ...removed("reason"), isRetained: undefined }]);
+
+    expect(effectiveDrops(chosen, taken)).toEqual([]);
+  });
+});
+
+describe("retiredLabel", () => {
+  const labels = new Map([["items", "条目"]]);
+
+  it("leads a detail-table column with its table", () => {
+    expect(retiredLabel({
+      key: "items.size",
+      label: "规格",
+      isTable: false
+    }, labels)).toBe("条目 / 规格");
+    expect(retiredLabel({
+      key: "note",
+      label: "备注",
+      isTable: false
+    }, labels)).toBe("备注");
   });
 });
 
@@ -217,6 +283,18 @@ describe("needsMigrationDialog", () => {
     const addition = preview([added("note")]);
 
     expect(needsMigrationDialog(addition)).toBe(false);
+  });
+
+  it("asks for a restored field only when its type changed", () => {
+    const restored: FormMigrationChange = {
+      key: "note",
+      change: "restored",
+      after: { type: "text" },
+      isRuleRequired: false
+    };
+
+    expect(needsMigrationDialog(preview([restored]))).toBe(false);
+    expect(needsMigrationDialog(preview([{ ...restored, isRuleRequired: true }]))).toBe(true);
   });
 
   it("does not ask before any version is published", () => {
@@ -312,6 +390,26 @@ describe("toFieldMigrations", () => {
         default: "2000-01-01"
       }
     ]);
+  });
+});
+
+describe("toFieldMigrations with a field replacing a removed one of the same key", () => {
+  it("reads the default in the new column's type", () => {
+    const row = {
+      ...emptyRow("amount"),
+      from: "price",
+      preset: "text_to_number" as const,
+      defaultText: "0"
+    };
+    const renamed: FormMigrationChange = {
+      key: "amount",
+      change: "renamed",
+      from: "price",
+      after: { type: "integer" },
+      isRuleRequired: true
+    };
+
+    expect(toFieldMigrations([row], [renamed, removed("amount")])[0]?.default).toBe(0);
   });
 });
 

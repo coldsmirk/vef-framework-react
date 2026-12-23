@@ -1,7 +1,7 @@
 import type { FormFieldDefinition } from "@vef-framework-react/approval-flow-editor";
 import type { FormSchema } from "@vef-framework-react/form-editor";
 
-import type { ColumnShape, FieldMigration, FormMigrationChange, FormMigrationPreview } from "../../../types";
+import type { ColumnShape, FieldMigration, FormMigrationChange, FormMigrationPreview, RetiredFormField } from "../../../types";
 
 import { walkNodes } from "@vef-framework-react/form-editor";
 
@@ -55,11 +55,12 @@ export function emptyRow(key: string): MigrationRow {
 
 /**
  * Whether saving a design needs the user's word on its data: a field is
- * removed (perhaps renamed) or a column changes type. Adding fields never
- * does.
+ * removed (perhaps renamed) or a column changes type. Adding a field, or
+ * restoring one in the type its column has, never does.
  */
 export function needsMigrationDialog(preview: FormMigrationPreview): boolean {
-  return Boolean(preview.baseVersionId) && preview.changes.some(change => change.change !== "added" || change.isRuleRequired);
+  return Boolean(preview.baseVersionId)
+    && preview.changes.some(change => (change.change !== "added" && change.change !== "restored") || change.isRuleRequired);
 }
 
 /**
@@ -144,27 +145,55 @@ export function initialRows(renames: Record<string, string>): MigrationRow[] {
 }
 
 /**
- * The removed keys an added one may take its values from: removed fields of
- * the same kind for a field (detail table for detail table), removed columns
- * of the same table for a column, by the key a rule's `from` names.
+ * The keys an added one may take its values from — removed now or retired
+ * before: fields of the same kind for a field (detail table for detail
+ * table), columns of the same table for a column, by the key a rule's `from`
+ * names.
  */
 export function renameCandidates(
   key: string,
-  changes: FormMigrationChange[],
+  { changes, retired }: Pick<FormMigrationPreview, "changes" | "retired">,
   baseFields: FormFieldDefinition[] | null | undefined,
   draftFields: FormFieldDefinition[] | null | undefined
 ): string[] {
+  const isTable = (fields: FormFieldDefinition[] | null | undefined, name: string) => fields?.find(field => field.key === name)?.kind === "table";
   const [table, column] = splitKey(key);
-  const removed = changes.filter(change => change.change === "removed").map(change => change.key);
+  const gone = [
+    ...changes
+      .filter(change => change.change === "removed")
+      .map(change => {
+        return { key: change.key, isTable: isTable(baseFields, change.key) };
+      }),
+    ...retired
+  ];
 
   if (column !== undefined) {
-    return removed.filter(other => other.startsWith(`${table}.`)).map(other => other.slice(table.length + 1));
+    return gone.filter(other => other.key.startsWith(`${table}.`)).map(other => other.key.slice(table.length + 1));
   }
 
-  const isTable = (fields: FormFieldDefinition[] | null | undefined, name: string) => fields?.find(field => field.key === name)?.kind === "table";
   const targetIsTable = isTable(draftFields, key);
 
-  return removed.filter(other => !other.includes(".") && isTable(baseFields, other) === targetIsTable);
+  return gone.filter(other => !other.key.includes(".") && other.isTable === targetIsTable).map(other => other.key);
+}
+
+/**
+ * The chosen drops that still name a column which would stay: a later rename
+ * may have taken the field up, or a new field its column.
+ */
+export function effectiveDrops(chosen: ReadonlySet<string>, { changes, retired }: Pick<FormMigrationPreview, "changes" | "retired">): string[] {
+  const kept = [...changes.filter(change => change.isRetained), ...retired];
+
+  return kept.map(item => item.key).filter(key => chosen.has(key));
+}
+
+/**
+ * A retired field's label: a detail-table column's is led by its table's, as
+ * the labels of the fields are.
+ */
+export function retiredLabel({ key, label }: RetiredFormField, labels: ReadonlyMap<string, string>): string {
+  const [table, column] = splitKey(key);
+
+  return column === undefined ? label : `${labels.get(table) ?? table} / ${label}`;
 }
 
 /**
@@ -285,7 +314,10 @@ export function parseDefault(text: string, after: ColumnShape | undefined): unkn
  * The rules the rows say, skipping rows that carry nothing.
  */
 export function toFieldMigrations(rows: MigrationRow[], changes: FormMigrationChange[]): FieldMigration[] {
-  const shapes = new Map(changes.map(change => [change.key, change.after]));
+  // A removed field may share its key with the field replacing it, whose
+  // column the rule fills.
+  const targets = changes.filter(change => change.change !== "removed");
+  const shapes = new Map(targets.map(change => [change.key, change.after]));
   const rules: FieldMigration[] = [];
 
   for (const row of rows) {
