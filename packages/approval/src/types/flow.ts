@@ -394,7 +394,7 @@ export interface CreateFlowParams {
   /**
    * Creates the flow with storage tables, built at its first publish and
    * named after this: lowercase words joined by single underscores, at most
-   * 24 characters, unique across flows.
+   * 32 characters, unique across flows.
    */
   formTableName?: string;
 }

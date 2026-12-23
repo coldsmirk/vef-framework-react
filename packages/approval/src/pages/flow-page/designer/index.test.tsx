@@ -617,6 +617,8 @@ describe("creating a flow with storage tables", () => {
     await user.click(toggle);
     const name = screen.getByLabelText("存储表名");
     expect(name).toHaveValue("leave_request");
+    expect(screen.getByText("13 / 32")).toBeInTheDocument();
+    expect(screen.getByText(/表名最长 32 个字符，数据库允许的其余长度留给明细表的表名。/)).toBeInTheDocument();
 
     await user.type(name, "__v2");
     // Beside the input it concerns, and in the footer once the step is reached.

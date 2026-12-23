@@ -7,7 +7,7 @@ import { useState } from "react";
 import { useFlowApi } from "../../../api";
 import { CappedModal } from "../../../components/capped-modal";
 import { ConversionFailureList, fieldLabels } from "./conversion-failures";
-import { formTableNameIssue, suggestFormTableName } from "./table-name";
+import { FORM_TABLE_NAME_HINT, formTableNameIssue, suggestFormTableName } from "./table-name";
 import { TableNameInput } from "./table-name-input";
 
 export interface EnableFormTableDialogProps {
@@ -86,7 +86,7 @@ export function EnableFormTableDialog({
       <Stack gap={16}>
         <Text type="secondary">表单数据仍保存在审批单中，另外写入独立的表（明细表各自成表），供报表直接查询。启用不产生新版本，之后发布新版本时，存储表随表单调整。</Text>
 
-        <Labeled required hint={issue && <Text type="danger">{issue}</Text>} label="存储表名">
+        <Labeled required hint={issue ? <Text type="danger">{issue}</Text> : FORM_TABLE_NAME_HINT} label="存储表名">
           <TableNameInput disabled={enable.isPending} invalid={issue !== undefined} value={name} onChange={setName} />
         </Labeled>
 

@@ -10,8 +10,12 @@ describe("suggestFormTableName", () => {
   });
 
   it("cuts to the length limit without a trailing underscore", () => {
-    expect(suggestFormTableName("purchase_requisition_form_x")).toBe("purchase_requisition_for");
-    expect(suggestFormTableName("purchase_requisition_ab_cd")).toBe("purchase_requisition_ab");
+    expect(suggestFormTableName("purchase_requisition_approval_form")).toBe("purchase_requisition_approval_fo");
+    expect(suggestFormTableName("technical_application_terminate_approval")).toBe("technical_application_terminate");
+  });
+
+  it("keeps a code of the greatest length whole", () => {
+    expect(suggestFormTableName("study_abort_application_approval")).toBe("study_abort_application_approval");
   });
 
   it("answers empty for a code without a usable character", () => {
@@ -22,6 +26,7 @@ describe("suggestFormTableName", () => {
 describe("formTableNameIssue", () => {
   it("accepts lowercase words joined by single underscores", () => {
     expect(formTableNameIssue("leave_request")).toBeUndefined();
+    expect(formTableNameIssue("a".repeat(32))).toBeUndefined();
   });
 
   it("requires a name", () => {
@@ -29,7 +34,7 @@ describe("formTableNameIssue", () => {
   });
 
   it("rejects a name over the length limit", () => {
-    expect(formTableNameIssue("a".repeat(25))).toBe("存储表名不能超过 24 个字符");
+    expect(formTableNameIssue("a".repeat(33))).toBe("存储表名不能超过 32 个字符");
   });
 
   it("rejects names the backend refuses", () => {

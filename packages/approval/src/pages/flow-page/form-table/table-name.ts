@@ -5,10 +5,16 @@
 const FORM_TABLE_NAME_PATTERN = /^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/;
 
 /**
- * The longest storage table name, so every detail table's name still fits
- * the database's identifier limit.
+ * The longest storage table name the backend takes: a detail table's name
+ * adds its field key to it, and the whole must fit the database's identifier
+ * limit.
  */
-export const FORM_TABLE_NAME_MAX_LENGTH = 24;
+export const FORM_TABLE_NAME_MAX_LENGTH = 32;
+
+/**
+ * Tells whoever names a storage table how long the name can be, and why.
+ */
+export const FORM_TABLE_NAME_HINT = `表名最长 ${FORM_TABLE_NAME_MAX_LENGTH} 个字符，数据库允许的其余长度留给明细表的表名。`;
 
 /**
  * What every storage table's physical name starts with.

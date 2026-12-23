@@ -128,6 +128,7 @@ describe("FormStoragePanel", () => {
 
     const name = screen.getByLabelText("存储表名");
     expect(name).toHaveValue("leave_request");
+    expect(screen.getByText("表名最长 32 个字符，数据库允许的其余长度留给明细表的表名。")).toBeVisible();
     await user.clear(name);
     expect(screen.getByText("请填写存储表名")).toBeVisible();
     await user.type(name, "leave");

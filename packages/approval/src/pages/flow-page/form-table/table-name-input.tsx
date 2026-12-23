@@ -27,6 +27,7 @@ export function TableNameInput({
 }: TableNameInputProps) {
   return (
     <Input
+      showCount
       aria-label="存储表名"
       disabled={disabled}
       maxLength={FORM_TABLE_NAME_MAX_LENGTH}

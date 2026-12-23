@@ -3,7 +3,7 @@ import type { FormStorage } from "../../../types";
 import { Flex, globalCssVars, Switch, Text } from "@vef-framework-react/components";
 import { useId } from "react";
 
-import { FORM_TABLE_PREFIX, suggestFormTableName } from "./table-name";
+import { FORM_TABLE_NAME_HINT, FORM_TABLE_PREFIX, suggestFormTableName } from "./table-name";
 import { TableNameInput } from "./table-name-input";
 
 // As tall as the name's input, so turning the switch on moves nothing below.
@@ -45,11 +45,11 @@ export function FormTableField({
     <Flex align="center" gap="small" style={rowStyle} wrap="wrap">
       <Text id={labelId} type="secondary">独立存储表</Text>
       <Switch aria-labelledby={labelId} checked={enabled} onChange={checked => onChange(checked ? suggestFormTableName(flowCode) : undefined)} />
-      {enabled && <TableNameInput invalid={issue !== undefined} style={{ width: 300 }} value={value} onChange={onChange} />}
+      {enabled && <TableNameInput invalid={issue !== undefined} style={{ width: 380 }} value={value} onChange={onChange} />}
 
       <Text style={{ fontSize: globalCssVars.fontSizeSm }} type={issue ? "danger" : "secondary"}>
         {issue ?? (enabled
-          ? "表单数据另存一份到独立的表（明细表各自成表），供报表直接查询；流程首次发布时建表。"
+          ? `表单数据另存一份到独立的表（明细表各自成表），供报表直接查询；流程首次发布时建表。${FORM_TABLE_NAME_HINT}`
           : "需要用报表或 SQL 直接查询表单数据时开启，流程发布后也可以随时启用。")}
       </Text>
     </Flex>
