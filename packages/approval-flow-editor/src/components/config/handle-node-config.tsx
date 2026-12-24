@@ -12,8 +12,8 @@ import { PrincipalPicker } from "./principal-picker";
 import { CheckboxList, ConfigSection, FormField } from "./shared";
 
 // Handle nodes perform work rather than decide, so auto_reject is excluded
-// from both execution and timeout options — backend deploy validation
-// enforces the same restriction.
+// from the execution, timeout and no-handler options — backend deploy
+// validation enforces the same restriction.
 const EXECUTION_TYPE_OPTIONS: Array<{ label: string; value: ExecutionType }> = [
   { label: "人工办理", value: "manual" },
   { label: "自动通过", value: "auto_pass" }

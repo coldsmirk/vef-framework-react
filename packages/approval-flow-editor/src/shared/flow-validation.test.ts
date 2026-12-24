@@ -135,7 +135,8 @@ describe("validateFlowDefinition node config rules", () => {
       data: {
         name: "办理",
         executionType: "auto_reject",
-        timeoutAction: "auto_reject"
+        timeoutAction: "auto_reject",
+        emptyAssigneeAction: "auto_reject"
       }
     });
 
@@ -143,6 +144,12 @@ describe("validateFlowDefinition node config rules", () => {
 
     expect(codes).toContain("handle_execution_auto_reject");
     expect(codes).toContain("handle_timeout_auto_reject");
+    expect(codes).toContain("handle_empty_assignee_auto_reject");
+  });
+
+  it("accepts rejecting when an approval node resolves nobody", () => {
+    expect(codesOf(flowWith({ data: { name: "审批", emptyAssigneeAction: "auto_reject" } })))
+      .toEqual([]);
   });
 
   it("rejects duplicate non-default branch priorities", () => {

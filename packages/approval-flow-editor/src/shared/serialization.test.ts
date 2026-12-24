@@ -90,7 +90,7 @@ describe("serialization", () => {
     }
 
     expect(approvalNode.data?.passRule).toBe("all");
-    expect(approvalNode.data?.emptyAssigneeAction).toBe("auto_pass");
+    expect(approvalNode.data?.emptyAssigneeAction).toBe("auto_reject");
     expect(serialized.edges).toHaveLength(2);
     expect(serialized.edges[0]).toMatchObject({
       id: "e1",

@@ -81,9 +81,10 @@ export type PassRule = "all" | "any" | "ratio" | "fixed_count";
 
 /**
  * Action when a task node resolves no assignee, aligned with backend
- * EmptyAssigneeAction enum
+ * EmptyAssigneeAction enum. "auto_reject" rejects the instance and belongs to
+ * approval nodes only: a handle node does work rather than decide.
  */
-export type EmptyAssigneeAction = "auto_pass" | "transfer_admin" | "transfer_superior" | "transfer_applicant" | "transfer_specified";
+export type EmptyAssigneeAction = "auto_pass" | "auto_reject" | "transfer_admin" | "transfer_superior" | "transfer_applicant" | "transfer_specified";
 
 /**
  * Principal kinds that need a host-provided picker to resolve concrete ids —

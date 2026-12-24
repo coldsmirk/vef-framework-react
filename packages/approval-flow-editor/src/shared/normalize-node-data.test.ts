@@ -14,7 +14,7 @@ describe("normalizeNodeData", () => {
     expect(normalized.passRatio).toBe(100);
     expect(normalized.passCount).toBe(1);
     expect(normalized.executionType).toBe("manual");
-    expect(normalized.emptyAssigneeAction).toBe("auto_pass");
+    expect(normalized.emptyAssigneeAction).toBe("auto_reject");
     expect(normalized.sameApplicantAction).toBe("self_approve");
     expect(normalized.consecutiveApproverAction).toBe("none");
     expect(normalized.rollbackType).toBe("previous");
@@ -47,6 +47,10 @@ describe("normalizeNodeData", () => {
     expect(normalized.isTransferAllowed).toBe(false);
     expect(normalized.isManualCcAllowed).toBe(false);
     expect(normalized.addAssigneeTypes).toEqual(["before"]);
+  });
+
+  it("keeps the no-approver action a stored definition carries", () => {
+    expect(normalizeNodeData("approval", { emptyAssigneeAction: "auto_pass" }).emptyAssigneeAction).toBe("auto_pass");
   });
 
   it("folds rollbackType none into the isRollbackAllowed switch", () => {
@@ -83,7 +87,7 @@ describe("normalizeNodeData", () => {
     expect(normalized.assignees?.[0]).not.toBe(assignees[0]);
   });
 
-  it("resolves handle defaults from the shared task defaults", () => {
+  it("resolves handle defaults, passing when nobody can handle", () => {
     const normalized: HandleNodeData = normalizeNodeData("handle", { name: "办理节点" });
 
     expect(normalized.executionType).toBe(TASK_NODE_DEFAULTS.executionType);

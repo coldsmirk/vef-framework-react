@@ -1,7 +1,7 @@
 import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
 
-import { render, screen } from "../../../../components/test-utils";
+import { render, screen, within } from "../../../../components/test-utils";
 import { EditorPluginsContext } from "../../plugins";
 import { EditorStoreProvider } from "../../store/editor";
 import { ApprovalNodeConfig } from "./approval-node-config";
@@ -70,4 +70,16 @@ it("searches the rollback targets by node name", async () => {
 
   expect(Array.from(document.querySelectorAll(".vef-select-item-option"), option => option.textContent))
     .toEqual(["科室审核", "护理部审核"]);
+});
+
+it("rejects by default when nobody can approve", async () => {
+  render(panel());
+  const field = screen.getByText("无审批人时").parentElement!;
+
+  expect(field).toHaveTextContent("自动拒绝");
+
+  await userEvent.click(within(field).getByRole("combobox"));
+
+  expect(Array.from(document.querySelectorAll(".vef-select-item-option"), option => option.textContent))
+    .toEqual(["自动通过", "自动拒绝", "转交管理员", "转交上级主管", "转交发起人", "转交指定人员"]);
 });

@@ -48,6 +48,7 @@ const PASS_RULE_OPTIONS: Array<{ label: string; value: PassRule }> = [
 
 const EMPTY_HANDLER_OPTIONS: Array<{ label: string; value: EmptyAssigneeAction }> = [
   { label: "自动通过", value: "auto_pass" },
+  { label: "自动拒绝", value: "auto_reject" },
   { label: "转交管理员", value: "transfer_admin" },
   { label: "转交上级主管", value: "transfer_superior" },
   { label: "转交发起人", value: "transfer_applicant" },
@@ -264,7 +265,7 @@ export const ApprovalNodeConfig: FC<ApprovalNodeConfigProps> = ({ nodeId }) => {
             disabled={readonly}
             options={EMPTY_HANDLER_OPTIONS}
             style={FULL_WIDTH_STYLE}
-            value={data.emptyAssigneeAction ?? "auto_pass"}
+            value={data.emptyAssigneeAction ?? "auto_reject"}
             onChange={value => update({ emptyAssigneeAction: value })}
           />
         </FormField>

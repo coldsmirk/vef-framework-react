@@ -8,14 +8,13 @@ import type {
 } from "../types";
 
 /**
- * Designer defaults for the fields shared by approval and handle nodes.
+ * Designer defaults approval and handle nodes have in common.
  * Mirrors the backend's `approval.Default*` constants (node_data.go) — the
  * two lists must stay in lockstep so "what the designer shows" and "what the
  * engine runs" are identical by construction.
  */
 export const TASK_NODE_DEFAULTS = {
   executionType: "manual",
-  emptyAssigneeAction: "auto_pass",
   isTransferAllowed: true,
   isOpinionRequired: false,
   timeoutHours: 0,
@@ -29,6 +28,7 @@ export const TASK_NODE_DEFAULTS = {
  */
 export const APPROVAL_NODE_DEFAULTS = {
   ...TASK_NODE_DEFAULTS,
+  emptyAssigneeAction: "auto_reject",
   approvalMethod: "parallel",
   passRule: "all",
   // Stored as a percentage in (0, 100] — the single convention shared with
@@ -45,6 +45,15 @@ export const APPROVAL_NODE_DEFAULTS = {
   isRemoveAssigneeAllowed: true,
   isManualCcAllowed: true
 } as const satisfies Partial<ApprovalNodeData>;
+
+/**
+ * Designer defaults specific to handle nodes. They cannot reject, so one that
+ * resolves nobody passes by default.
+ */
+export const HANDLE_NODE_DEFAULTS = {
+  ...TASK_NODE_DEFAULTS,
+  emptyAssigneeAction: "auto_pass"
+} as const satisfies Partial<HandleNodeData>;
 
 /**
  * Designer defaults specific to CC nodes.
@@ -104,7 +113,7 @@ export function normalizeNodeData<K extends NodeKind>(kind: K, data: NodeDataMap
     }
 
     case "handle": {
-      const handleData: HandleNodeData = { ...TASK_NODE_DEFAULTS, ...(data as HandleNodeData) };
+      const handleData: HandleNodeData = { ...HANDLE_NODE_DEFAULTS, ...(data as HandleNodeData) };
 
       return structuredClone(handleData) as NodeDataMap[K];
     }

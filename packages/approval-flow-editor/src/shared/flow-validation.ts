@@ -91,6 +91,7 @@ export type FlowValidationCode
     | "invalid_add_assignee_type"
     | "handle_execution_auto_reject"
     | "handle_timeout_auto_reject"
+    | "handle_empty_assignee_auto_reject"
     | "fallback_users_required"
     | "admin_users_required"
     | "timeout_admin_users_required"
@@ -170,6 +171,7 @@ const EXECUTION_TYPES = enumSet<ExecutionType>({
 });
 const EMPTY_ASSIGNEE_ACTIONS = enumSet<EmptyAssigneeAction>({
   auto_pass: null,
+  auto_reject: null,
   transfer_admin: null,
   transfer_superior: null,
   transfer_applicant: null,
@@ -827,8 +829,8 @@ function validateApprovalNodeConfig(
 
 /**
  * Validate the handle-specific restriction: a handle node performs work, it
- * is not a decision point, so neither its execution type nor its timeout
- * action may reject the whole instance. Mirrors the backend
+ * is not a decision point, so none of its execution type, timeout action and
+ * empty-assignee action may reject the whole instance. Mirrors the backend
  * `validateHandleNodeData`.
  */
 function validateHandleNodeConfig(
@@ -848,6 +850,14 @@ function validateHandleNodeConfig(
     errors.push({
       code: "handle_timeout_auto_reject",
       message: "办理节点不支持超时自动拒绝",
+      nodeId
+    });
+  }
+
+  if (data?.emptyAssigneeAction === "auto_reject") {
+    errors.push({
+      code: "handle_empty_assignee_auto_reject",
+      message: "办理节点不支持无办理人时自动拒绝",
       nodeId
     });
   }
