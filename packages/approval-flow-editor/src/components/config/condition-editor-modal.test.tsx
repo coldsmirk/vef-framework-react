@@ -34,7 +34,14 @@ const PLUGINS = {
 function renderModal(conditionGroups: ConditionGroup[], onOk = vi.fn()) {
   const view = render(
     <EditorPluginsContext value={PLUGINS}>
-      <ConditionEditorModal open conditionGroups={conditionGroups} readonly={false} onCancel={() => undefined} onOk={onOk} />
+      <ConditionEditorModal
+        open
+        branchName="大于1000"
+        conditionGroups={conditionGroups}
+        readonly={false}
+        onCancel={() => undefined}
+        onOk={onOk}
+      />
     </EditorPluginsContext>
   );
 
@@ -43,7 +50,14 @@ function renderModal(conditionGroups: ConditionGroup[], onOk = vi.fn()) {
     onOk,
     rerenderWith: (next: ConditionGroup[]) => view.rerender(
       <EditorPluginsContext value={PLUGINS}>
-        <ConditionEditorModal open conditionGroups={next} readonly={false} onCancel={() => undefined} onOk={onOk} />
+        <ConditionEditorModal
+          open
+          branchName="大于1000"
+          conditionGroups={next}
+          readonly={false}
+          onCancel={() => undefined}
+          onOk={onOk}
+        />
       </EditorPluginsContext>
     )
   };

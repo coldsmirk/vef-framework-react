@@ -28,12 +28,40 @@ const MODAL_WIDTH = 880;
 // can highlight it, and completion would only offer JS noise, so both stay off.
 const EXPRESSION_EDITOR_SETUP = { autocompletion: false } as const;
 
+// Leaves the corner to the modal's close button.
+const titleStyle = css({
+  display: "flex",
+  flexWrap: "wrap",
+  alignItems: "center",
+  gap: "4px 10px",
+  paddingInlineEnd: 32,
+  overflowWrap: "anywhere"
+});
+
+const titleBranchStyle = css({
+  minWidth: 0,
+  padding: "1px 10px",
+  borderRadius: globalCssVars.borderRadius,
+  background: globalCssVars.colorPrimaryBg,
+  color: globalCssVars.colorPrimaryText
+});
+
+const titleNodeStyle = css({
+  minWidth: 0,
+  fontSize: globalCssVars.fontSizeSm,
+  fontWeight: 400,
+  color: globalCssVars.colorTextTertiary
+});
+
+// The padding keeps focus rings clear of the scroll clip; the margin takes it
+// back, so the content lines up with the title and the footer.
 const modalBodyStyle = css({
   display: "flex",
   flexDirection: "column",
   gap: 10,
   maxHeight: "60vh",
   overflow: "auto",
+  margin: `0 calc(-1 * ${globalCssVars.spacingXs})`,
   padding: globalCssVars.spacingXs
 });
 
@@ -134,6 +162,15 @@ const EMPTY_CONDITION: ConditionDefinition = {
 
 interface ConditionEditorModalProps {
   open: boolean;
+  /**
+   * The edited branch's name, so the dialog says which branch it belongs to
+   * while it covers the list the author picked it from.
+   */
+  branchName: string;
+  /**
+   * The condition node's name: branch names repeat across nodes.
+   */
+  nodeName?: string;
   conditionGroups: ConditionGroup[];
   readonly: boolean;
   onOk: (conditionGroups: ConditionGroup[]) => void;
@@ -430,6 +467,8 @@ const ConditionEditorContent: FC<ConditionEditorContentProps> = ({
  */
 export const ConditionEditorModal: FC<ConditionEditorModalProps> = ({
   open,
+  branchName,
+  nodeName,
   conditionGroups,
   readonly,
   onOk,
@@ -439,8 +478,14 @@ export const ConditionEditorModal: FC<ConditionEditorModalProps> = ({
     destroyOnHidden
     footer={null}
     open={open}
-    title="编辑条件"
     width={MODAL_WIDTH}
+    title={(
+      <div css={titleStyle}>
+        <span>{readonly ? "查看条件" : "编辑条件"}</span>
+        <span css={titleBranchStyle}>{branchName}</span>
+        {nodeName && <span css={titleNodeStyle}>{`所属节点：${nodeName}`}</span>}
+      </div>
+    )}
     onCancel={onCancel}
   >
     <ConditionEditorContent conditionGroups={conditionGroups} readonly={readonly} onCancel={onCancel} onOk={onOk} />

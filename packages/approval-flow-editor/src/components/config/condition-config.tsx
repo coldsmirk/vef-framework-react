@@ -122,6 +122,8 @@ export const ConditionConfig: FC<ConditionConfigProps> = ({ nodeId }) => {
 
   const branches = data.branches ?? [];
   const nonDefaultCount = branches.filter(b => !b.isDefault).length;
+  const editingIndex = branches.findIndex(b => b.id === editingBranchId);
+  const editingBranch = branches[editingIndex];
 
   return (
     <>
@@ -169,12 +171,11 @@ export const ConditionConfig: FC<ConditionConfigProps> = ({ nodeId }) => {
                     </span>
 
                     <Button
-                      disabled={readonly}
                       size="small"
                       type="link"
                       onClick={() => setEditingBranchId(branch.id)}
                     >
-                      编辑条件
+                      {readonly ? "查看条件" : "编辑条件"}
                     </Button>
                   </div>
                 )}
@@ -236,11 +237,12 @@ export const ConditionConfig: FC<ConditionConfigProps> = ({ nodeId }) => {
       </ConfigSection>
 
       <ConditionEditorModal
-        open={editingBranchId !== null}
+        // An unnamed branch goes by its number in the list above.
+        branchName={editingBranch?.label.trim() || `分支 ${editingIndex + 1}`}
+        conditionGroups={editingBranch?.conditionGroups ?? []}
+        nodeName={data.name?.trim()}
+        open={editingBranch !== undefined}
         readonly={readonly}
-        conditionGroups={
-          branches.find(branch => branch.id === editingBranchId)?.conditionGroups ?? []
-        }
         onCancel={() => setEditingBranchId(null)}
         onOk={conditionGroups => {
           if (editingBranchId) {
