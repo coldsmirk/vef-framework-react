@@ -74,3 +74,31 @@ describe("FieldPermissionTable conditional-visibility hint", () => {
     expect(screen.queryByRole("img", { name: WARNING_LABEL })).not.toBeInTheDocument();
   });
 });
+
+it("says which device alone presents a field", () => {
+  renderTable({
+    formFields: [
+      {
+        key: "pcScores",
+        kind: "table",
+        label: "科室得分表",
+        device: "pc"
+      },
+      {
+        key: "mobileScores",
+        kind: "table",
+        label: "科室得分表",
+        device: "mobile"
+      },
+      {
+        key: "period",
+        kind: "input",
+        label: "考核周期"
+      }
+    ],
+    value: {}
+  });
+
+  expect(screen.getAllByRole("row").slice(1).map(row => row.firstElementChild?.textContent))
+    .toEqual(["科室得分表仅 PC 端", "科室得分表仅移动端", "考核周期"]);
+});

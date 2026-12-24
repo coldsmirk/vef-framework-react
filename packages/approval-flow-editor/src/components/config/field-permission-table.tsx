@@ -34,6 +34,18 @@ const emptyStyle = css({
   padding: "8px 0"
 });
 
+const deviceNoteStyle = css({
+  marginInlineStart: 6,
+  fontSize: 12,
+  fontWeight: 400,
+  color: globalCssVars.colorTextTertiary
+});
+
+const DEVICE_NOTES = {
+  pc: "仅 PC 端",
+  mobile: "仅移动端"
+} as const;
+
 const permissionCellStyle = css({
   display: "inline-flex",
   alignItems: "center",
@@ -82,7 +94,10 @@ export function FieldPermissionTable<T extends string>({
       <tbody>
         {formFields.map(field => (
           <tr key={field.key}>
-            <td>{field.label}</td>
+            <td>
+              {field.label}
+              {field.device && <span css={deviceNoteStyle}>{DEVICE_NOTES[field.device]}</span>}
+            </td>
 
             {permissions.map(permission => {
               const isChecked = (value[field.key] ?? permissions[0]?.value) === permission.value;

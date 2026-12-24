@@ -9,6 +9,7 @@ import type {
   FormField,
   FormSchema,
   KeyedNode,
+  PresentationDevice,
   PresentationLayer,
   SubformNode,
   Validatable
@@ -44,6 +45,7 @@ import {
 
 import { compareFieldContracts } from "./contract-compare";
 import {
+  issueCrossDeviceKeyMismatch,
   issueDecimalScaleMissing,
   issueLinkageNotProjected,
   issueNestedSubform,
@@ -169,6 +171,7 @@ export function projectFormSchema(schema: FormSchema): ProjectionResult {
   // device; cross-device contract comparison compares two successfully
   // projected sightings.
   const pcProjected = new Map<string, ProjectedApprovalField | null>();
+  const mobileSeen = new Set<string>();
 
   const projectNode = (
     node: Block & KeyedNode,
@@ -230,8 +233,6 @@ export function projectFormSchema(schema: FormSchema): ProjectionResult {
   const mobileLayer = schema.presentations.mobile;
 
   if (mobileLayer !== undefined) {
-    const mobileSeen = new Set<string>();
-
     walkNodes(mobileLayer, (node, scope) => {
       if (scope.length > 0 || !isKeyedNode(node)) {
         return;
@@ -297,12 +298,59 @@ export function projectFormSchema(schema: FormSchema): ProjectionResult {
     });
   }
 
+  // An empty layer was never designed (opening a device in the designer creates
+  // one) and nothing is submitted from it.
+  if (pcLayer !== undefined && pcLayer.children.length > 0 && mobileLayer !== undefined && mobileLayer.children.length > 0) {
+    for (const [index, field] of fields.entries()) {
+      const device = singleDevice(field.key, pcProjected, mobileSeen);
+
+      if (device !== undefined) {
+        field.device = device;
+        formFields[index]!.device = device;
+      }
+    }
+
+    warnOnDriftedKeys(fields, issues);
+  }
+
   return {
     fields,
     formFields,
     issues,
     valid: issues.every(issue => issue.severity !== "error")
   };
+}
+
+/**
+ * The one device holding `key`, or `undefined` when both do.
+ */
+function singleDevice(key: string, onPc: ReadonlyMap<string, unknown>, onMobile: ReadonlySet<string>): PresentationDevice | undefined {
+  if (!onMobile.has(key)) {
+    return "pc";
+  }
+
+  return onPc.has(key) ? undefined : "mobile";
+}
+
+/**
+ * Warn for each mobile-only field that has a PC-only namesake of the same kind.
+ * Each PC field answers for one mobile field, so repeated names pair in order.
+ */
+function warnOnDriftedKeys(fields: ApprovalFormField[], issues: ProjectionIssue[]): void {
+  const pcOnly = fields.filter(field => field.device === "pc");
+
+  for (const field of fields) {
+    if (field.device !== "mobile") {
+      continue;
+    }
+
+    const index = pcOnly.findIndex(candidate => candidate.kind === field.kind && candidate.label === field.label);
+
+    if (index !== -1) {
+      const [namesake] = pcOnly.splice(index, 1);
+      issues.push(issueCrossDeviceKeyMismatch(field.key, namesake!.key, field.label));
+    }
+  }
 }
 
 /**

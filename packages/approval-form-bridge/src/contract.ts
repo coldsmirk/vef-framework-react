@@ -1,4 +1,4 @@
-import type { ColumnDataType, DateGranularity, RemoteDataSourceRequest, RemoteOptionMapping } from "@vef-framework-react/form-editor";
+import type { ColumnDataType, DateGranularity, PresentationDevice, RemoteDataSourceRequest, RemoteOptionMapping } from "@vef-framework-react/form-editor";
 
 /**
  * Field kind stored by the approval backend (`approval/form_field.go`
@@ -148,6 +148,13 @@ export interface ApprovalFormField {
   placeholder?: string;
   defaultValue?: unknown;
   isRequired?: boolean;
+  /**
+   * The one device whose form presents this field, for a form designed for
+   * both; omitted when every designed device does. The backend cannot tell
+   * which device a submission came from, so it never requires such a field —
+   * that device's form does. Mirrors Go `approval.FormFieldDefinition.Device`.
+   */
+  device?: PresentationDevice;
   /**
    * `true` for multi-value selection fields (`checkbox-group`, `multi-select`),
    * mirroring Go `approval.FormFieldDefinition.IsMultiple`. Drives condition

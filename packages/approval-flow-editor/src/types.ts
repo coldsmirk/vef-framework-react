@@ -340,6 +340,13 @@ export interface FormFieldDefinition {
    * format and mirrors Go `approval.FormFieldDefinition.Granularity`.
    */
   granularity?: DateGranularity;
+  /**
+   * The one device whose form presents this field, for a form designed for
+   * both; omitted when every designed device does. The backend never requires
+   * such a field, a node's `required` permission included. Mirrors Go
+   * `approval.FormFieldDefinition.Device`.
+   */
+  device?: "pc" | "mobile";
   options?: FieldOptionDefinition[];
   /**
    * Row shape of a detail-table field (kind === "table"): the condition

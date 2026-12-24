@@ -23,6 +23,7 @@ export type ProjectionIssueCode
     | "pattern_unsupported"
     | "decimal_scale_missing"
     | "linkage_not_projected"
+    | "cross_device_key_mismatch"
     | "cross_device_kind_mismatch"
     | "cross_device_options_mismatch"
     | "cross_device_validation_mismatch"
@@ -205,6 +206,20 @@ export function issueLinkageNotProjected(path: string): ProjectionIssue {
     code: "linkage_not_projected",
     severity: "warning",
     message: `字段 "${path}" 配置了联动规则,审批服务端不理解联动(被联动隐藏的字段不提交值,可能与必填校验冲突)`
+  };
+}
+
+/**
+ * Two same-named fields of one kind, each on its own device under its own key:
+ * almost always one field whose keys drifted apart. A warning, since a form may
+ * mean them as two.
+ */
+export function issueCrossDeviceKeyMismatch(mobileKey: string, pcKey: string, label: string): ProjectionIssue {
+  return {
+    path: mobileKey,
+    code: "cross_device_key_mismatch",
+    severity: "warning",
+    message: `移动端的「${label}」("${mobileKey}")与 PC 端的同名字段("${pcKey}") Key 不同,会作为两个字段分别保存;若是同一个字段,请将两端的字段 Key 改成相同`
   };
 }
 
