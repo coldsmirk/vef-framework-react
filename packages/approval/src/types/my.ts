@@ -41,6 +41,12 @@ export interface StartForm {
   version: number;
   formSchema?: FormSchema;
   /**
+   * What the flow's start node lets the applicant do with each form field,
+   * every field named: applied verbatim, as the detail's are. The server
+   * enforces the same on submission.
+   */
+  fieldPermissions?: Record<string, FieldPermission>;
+  /**
    * The snapshot the instance will record if the caller starts it now — the
    * form's `$applicant`, resolved exactly as starting resolves it.
    */

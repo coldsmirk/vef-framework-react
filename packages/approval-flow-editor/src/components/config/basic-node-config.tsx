@@ -8,7 +8,7 @@ import { ConfigSection, FormField } from "./shared";
 const TEXT_AREA_AUTO_SIZE = { minRows: 2, maxRows: 4 } as const;
 
 /**
- * Basic info config for start/end nodes
+ * Basic info config: all an end node has, and the first section of a start node
  */
 export const BasicNodeConfig: FC<{ nodeId: string }> = ({ nodeId }) => {
   // Subscribe to the node's data, not the node object: dragging changes the

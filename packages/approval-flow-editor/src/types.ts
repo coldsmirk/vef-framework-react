@@ -274,7 +274,7 @@ export interface CcDefinition {
 }
 
 /**
- * Field permission for approval/handle nodes
+ * Field permission for start/approval/handle nodes
  */
 export type FieldPermission = "visible" | "editable" | "hidden" | "required";
 
@@ -364,6 +364,14 @@ export interface FormFieldDefinition {
    * when the inventory came from elsewhere.
    */
   hasConditionalVisibility?: boolean;
+  /**
+   * `true` when form linkage fills the field in: its own `assign` action, or a
+   * `set_fields` action naming it. The start node's field-permission table
+   * warns when the applicant may not write such a field, since the assignment
+   * does not run and the submission carries no value. Populated with
+   * `hasConditionalVisibility`.
+   */
+  isLinkageAssigned?: boolean;
 }
 
 /**
@@ -412,7 +420,12 @@ export interface BaseNodeData extends Record<string, unknown> {
  * Start node data
  */
 export interface StartNodeData extends BaseNodeData {
-  // Start nodes have minimal config
+  /**
+   * What the applicant may do with each form field when starting, when
+   * resubmitting and, read-only, afterwards; an omitted field is editable.
+   * Not for a business flow, whose business page collects what is submitted.
+   */
+  fieldPermissions?: Record<string, FieldPermission>;
 }
 
 /**

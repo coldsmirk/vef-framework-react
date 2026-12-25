@@ -1,27 +1,25 @@
 import type { EditorPlugins } from "../../plugins";
-import type { FormFieldDefinition } from "../../types";
+import type { FieldPermission, FormFieldDefinition } from "../../types";
 
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { EditorPluginsContext } from "../../plugins";
-import { FieldPermissionTable } from "./field-permission-table";
+import { FieldPermissionTable, FORM_FIELD_PERMISSIONS } from "./field-permission-table";
 
-const PERMISSIONS = [
-  { label: "可见", value: "visible" },
-  { label: "可编辑", value: "editable" },
-  { label: "隐藏", value: "hidden" },
-  { label: "必填", value: "required" }
-] as const;
+const WARNING_LABEL = /存在联动隐藏规则/;
 
-const WARNING_LABEL = "必填与联动隐藏冲突提示";
-
-function renderTable(input: { formFields: FormFieldDefinition[]; value: Record<string, string> }) {
+function renderTable(input: { formFields: FormFieldDefinition[]; value: Record<string, FieldPermission> }) {
   const plugins: EditorPlugins = { formFields: input.formFields };
 
   return render(
     <EditorPluginsContext value={plugins}>
-      <FieldPermissionTable permissions={[...PERMISSIONS]} value={input.value} onChange={() => undefined} />
+      <FieldPermissionTable
+        defaultPermission="visible"
+        permissions={FORM_FIELD_PERMISSIONS}
+        value={input.value}
+        onChange={() => undefined}
+      />
     </EditorPluginsContext>
   );
 }

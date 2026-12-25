@@ -4,6 +4,7 @@ import type {
   HandleNodeData,
   NodeDataMap,
   NodeKind,
+  StartNodeData,
   TaskNodeData
 } from "../types";
 
@@ -122,6 +123,16 @@ export function normalizeNodeData<K extends NodeKind>(kind: K, data: NodeDataMap
       const ccData: CcNodeData = { ...CC_NODE_DEFAULTS, ...(data as CcNodeData) };
 
       return structuredClone(ccData) as NodeDataMap[K];
+    }
+
+    case "start": {
+      const startData: StartNodeData = { ...(data as StartNodeData) };
+
+      if (businessKind) {
+        delete startData.fieldPermissions;
+      }
+
+      return structuredClone(startData) as NodeDataMap[K];
     }
 
     default: {

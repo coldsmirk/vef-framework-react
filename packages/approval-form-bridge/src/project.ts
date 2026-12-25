@@ -313,6 +313,14 @@ export function projectFormSchema(schema: FormSchema): ProjectionResult {
     warnOnDriftedKeys(fields, issues);
   }
 
+  const assignedKeys = linkageAssignedKeys(schema);
+
+  for (const field of formFields) {
+    if (assignedKeys.has(field.key)) {
+      field.isLinkageAssigned = true;
+    }
+  }
+
   return {
     fields,
     formFields,
@@ -953,6 +961,48 @@ function warnOnLinkage(node: { linkage?: FieldLinkage }, path: string, issues: P
   if (linkage !== undefined && (linkage.defaults !== undefined || (linkage.rules?.length ?? 0) > 0)) {
     issues.push(issueLinkageNotProjected(path));
   }
+}
+
+/**
+ * The keys of the root fields a linkage rule writes, on either device: a
+ * field's own `assign` action, and the targets of every `set_fields` action in
+ * the root scope or of the form itself. A rule inside a subform writes its own
+ * row, never a root field.
+ */
+function linkageAssignedKeys(schema: FormSchema): ReadonlySet<string> {
+  const keys = new Set<string>();
+
+  const collect = (linkage: FieldLinkage | undefined, ownKey?: string): void => {
+    const rules = linkage?.rules ?? [];
+
+    for (const rule of rules) {
+      for (const action of rule.actions) {
+        if (action.type === "assign" && ownKey !== undefined) {
+          keys.add(ownKey);
+        } else if (action.type === "set_fields") {
+          for (const assignment of action.assignments) {
+            keys.add(assignment.targetKey);
+          }
+        }
+      }
+    }
+  };
+
+  collect(schema.linkage);
+
+  for (const layer of [schema.presentations.pc, schema.presentations.mobile]) {
+    if (layer === undefined) {
+      continue;
+    }
+
+    walkNodes(layer, (node, scope) => {
+      if (scope.length === 0) {
+        collect(node.linkage, isKeyedNode(node) ? node.key : undefined);
+      }
+    });
+  }
+
+  return keys;
 }
 
 /**

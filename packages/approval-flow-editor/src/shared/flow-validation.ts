@@ -71,6 +71,7 @@ export type FlowValidationCode
     | "condition_branch_no_edge"
     | "invalid_assignee_kind"
     | "business_rollback_data_strategy"
+    | "business_start_field_permissions"
     | "unknown_catalog_field"
     | "invalid_aggregate_reference"
     | "assignee_ids_required"
@@ -371,6 +372,17 @@ export function validateFlowDefinition(
     if (node.kind === "start") {
       startCount++;
       startId = node.id;
+
+      if (context.businessKind && node.data?.fieldPermissions !== undefined) {
+        errors.push({
+          code: "business_start_field_permissions",
+          nodeId: node.id,
+          message: "业务流程的发起节点不支持表单权限"
+        });
+      } else {
+        validateFieldPermissions(node.id, node.data?.fieldPermissions, false, fieldsByKey, errors);
+      }
+
       continue;
     }
 

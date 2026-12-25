@@ -216,6 +216,7 @@ function StartDrawerBody({
             <InstanceFormPanel
               apiRef={formApiRef}
               applicant={startForm.applicant}
+              fieldPermissions={startForm.fieldPermissions}
               globals={startForm.globals}
               schema={schema}
               onSubmit={values => void submitStart(values)}

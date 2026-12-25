@@ -7,7 +7,6 @@ import type {
   ConsecutiveApproverAction,
   EmptyAssigneeAction,
   ExecutionType,
-  FieldPermission,
   FlowNode,
   PassRule,
   RollbackDataStrategy,
@@ -24,7 +23,7 @@ import { useEditorPlugins } from "../../plugins";
 import { useEditorStore } from "../../store";
 import { AssigneeList } from "./assignee-list";
 import { CcList } from "./cc-list";
-import { FieldPermissionTable } from "./field-permission-table";
+import { FieldPermissionTable, FORM_FIELD_PERMISSIONS } from "./field-permission-table";
 import { PrincipalPicker } from "./principal-picker";
 import { CheckboxList, ConfigSection, FormField } from "./shared";
 
@@ -91,13 +90,6 @@ const TIMEOUT_ACTION_OPTIONS: Array<{ label: string; value: TimeoutAction }> = [
   { label: "自动拒绝", value: "auto_reject" },
   { label: "仅发送通知", value: "notify" },
   { label: "转交管理员", value: "transfer_admin" }
-];
-
-const APPROVAL_FIELD_PERMISSIONS: Array<{ label: string; value: FieldPermission }> = [
-  { label: "可见", value: "visible" },
-  { label: "可编辑", value: "editable" },
-  { label: "隐藏", value: "hidden" },
-  { label: "必填", value: "required" }
 ];
 
 // Hoisted stable references to prevent re-renders
@@ -497,8 +489,9 @@ export const ApprovalNodeConfig: FC<ApprovalNodeConfigProps> = ({ nodeId }) => {
       {/* ── Field Permissions ── */}
       <ConfigSection defaultOpen={false} title="表单权限">
         <FieldPermissionTable
+          defaultPermission="visible"
           disabled={readonly}
-          permissions={APPROVAL_FIELD_PERMISSIONS}
+          permissions={FORM_FIELD_PERMISSIONS}
           value={data.fieldPermissions ?? {}}
           onChange={fieldPermissions => update({ fieldPermissions })}
         />

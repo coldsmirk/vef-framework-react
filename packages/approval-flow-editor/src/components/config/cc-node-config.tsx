@@ -89,6 +89,7 @@ export const CcNodeConfig: FC<CcNodeConfigProps> = ({ nodeId }) => {
       {/* ── Field Permissions ── */}
       <ConfigSection defaultOpen={false} title="表单权限">
         <FieldPermissionTable
+          defaultPermission="visible"
           disabled={readonly}
           permissions={CC_FIELD_PERMISSIONS}
           value={data.fieldPermissions ?? {}}

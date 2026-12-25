@@ -1,4 +1,4 @@
-import type { Block, FormDataSource, FormSchema, PresentationLayer, SubformNode } from "@vef-framework-react/form-editor";
+import type { Block, FieldLinkage, FormDataSource, FormSchema, PresentationLayer, SubformNode } from "@vef-framework-react/form-editor";
 
 import { describe, expect, it } from "vitest";
 
@@ -13,6 +13,16 @@ function schemaOf(children: Block[], extra?: { dataSources?: FormDataSource[]; m
       pc: { children },
       ...extra?.mobile && { mobile: extra.mobile }
     }
+  };
+}
+
+function textField(key: string, linkage?: FieldLinkage): Block {
+  return {
+    id: `F_${key}`,
+    type: "textfield",
+    key,
+    label: key,
+    ...linkage && { linkage }
   };
 }
 
@@ -2530,6 +2540,47 @@ describe("projectFormSchema", () => {
 
       expect(result.formFields[0]?.hasConditionalVisibility).toBeUndefined();
     });
+  });
+
+  it("flags the fields linkage fills in, wherever the rule sits", () => {
+    const assign = {
+      id: "R1",
+      trigger: {
+        kind: "condition" as const,
+        condition: {
+          kind: "group" as const,
+          logic: "all" as const,
+          children: []
+        }
+      },
+      actions: [{ type: "assign" as const, value: { kind: "reference" as const, path: "$applicant.departmentName" } }]
+    };
+
+    const setField = (targetKey: string) => {
+      return {
+        id: `R_${targetKey}`,
+        trigger: { kind: "load" as const },
+        actions: [{ type: "set_fields" as const, assignments: [{ targetKey, value: { kind: "literal" as const, value: "x" } }] }]
+      };
+    };
+
+    const schema: FormSchema = {
+      ...schemaOf([
+        textField("own", { rules: [assign] }),
+        textField("fromForm"),
+        textField("fromField"),
+        textField("trigger", { rules: [setField("fromField")] }),
+        {
+          ...deviceSubform("pc", [{ key: "trigger", type: "textfield" }]),
+          template: [textField("inRow", { rules: [setField("plain")] })]
+        },
+        textField("plain")
+      ]),
+      linkage: { rules: [setField("fromForm")] }
+    };
+
+    expect(projectFormSchema(schema).formFields.filter(item => item.isLinkageAssigned).map(item => item.key))
+      .toEqual(["own", "fromForm", "fromField"]);
   });
 
   describe("linkage", () => {

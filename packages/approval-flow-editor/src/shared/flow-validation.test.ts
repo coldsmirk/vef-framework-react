@@ -56,6 +56,22 @@ describe("validateFlowDefinition node config rules", () => {
     expect(validateFlowDefinition(flow, { businessKind: "meeting" }).map(issue => issue.code)).toContain("business_rollback_data_strategy");
   });
 
+  it("checks the start node's field permissions against the form, and refuses them on a business flow", () => {
+    const flow = flowWith({});
+    flow.nodes[0]!.data = { name: "开始", fieldPermissions: { reason: "hidden", ghost: "visible" } };
+    const formFields: FormFieldDefinition[] = [
+      {
+        key: "reason",
+        kind: "input",
+        label: "事由"
+      }
+    ];
+
+    expect(codesOf(flow, formFields)).toEqual(["field_permission_key_unknown"]);
+    expect(validateFlowDefinition(flow, { businessKind: "meeting", formFields }).map(issue => issue.code))
+      .toEqual(["business_start_field_permissions"]);
+  });
+
   it("accepts a bare designer-default approval node", () => {
     expect(codesOf(flowWith({}))).toEqual([]);
   });

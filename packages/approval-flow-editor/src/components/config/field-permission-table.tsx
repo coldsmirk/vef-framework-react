@@ -1,3 +1,5 @@
+import type { FieldPermission, FormFieldDefinition } from "../../types";
+
 import { css } from "@emotion/react";
 import { globalCssVars, Radio, Tooltip } from "@vef-framework-react/components";
 import { TriangleAlertIcon } from "lucide-react";
@@ -47,28 +49,75 @@ const DEVICE_NOTES = {
 } as const;
 
 const permissionCellStyle = css({
+  position: "relative",
   display: "inline-flex",
-  alignItems: "center",
-  gap: 4
+  alignItems: "center"
 });
 
+// The radio's own trailing margin and the warning beside it stay out of the
+// flow, so a warned radio keeps in line with its column.
+const RADIO_STYLE = { marginInlineEnd: 0 } as const;
+
 const warningIconStyle = css({
+  position: "absolute",
+  insetInlineStart: "100%",
+  marginInlineStart: 4,
   display: "inline-flex",
   color: globalCssVars.colorWarningText,
   cursor: "help"
 });
 
+/**
+ * Deadlock hint: a linkage-hideable field set to `required` can be hidden when
+ * the form is submitted, and the backend's linkage-blind required check would
+ * then refuse it forever. Non-blocking (the combination is legitimate when the
+ * person can edit the controlling field), so it stays a per-row tooltip and
+ * never enters validateFlowDefinition's publish gate.
+ */
+function fieldWarning(field: FormFieldDefinition, permission: string): string | undefined {
+  return permission === "required" && field.hasConditionalVisibility === true
+    ? `字段「${field.label}」存在联动隐藏规则，设为必填后若在提交时被隐藏将无法提交`
+    : undefined;
+}
+
+interface PermissionOption<T extends string> {
+  label: string;
+  value: T;
+}
+
+/**
+ * The permissions of a node whose people can fill the form in.
+ */
+export const FORM_FIELD_PERMISSIONS: ReadonlyArray<PermissionOption<FieldPermission>> = [
+  { label: "可见", value: "visible" },
+  { label: "可编辑", value: "editable" },
+  { label: "隐藏", value: "hidden" },
+  { label: "必填", value: "required" }
+];
+
 interface FieldPermissionTableProps<T extends string = string> {
-  permissions: Array<{ label: string; value: T }>;
+  permissions: ReadonlyArray<PermissionOption<T>>;
+  /**
+   * What a field the node leaves out may be done with, mirroring the backend's
+   * `approval.DefaultFieldPermission` / `DefaultStartFieldPermission`.
+   */
+  defaultPermission: T;
   value: Record<string, T>;
   onChange: (value: Record<string, T>) => void;
+  /**
+   * What the designer should know about a field under a permission, shown as a
+   * warning beside the chosen one.
+   */
+  getWarning?: (field: FormFieldDefinition, permission: T) => string | undefined;
   disabled?: boolean;
 }
 
 export function FieldPermissionTable<T extends string>({
   permissions,
+  defaultPermission,
   value,
   onChange,
+  getWarning,
   disabled
 }: FieldPermissionTableProps<T>) {
   const plugins = useEditorPlugins();
@@ -100,14 +149,8 @@ export function FieldPermissionTable<T extends string>({
             </td>
 
             {permissions.map(permission => {
-              const isChecked = (value[field.key] ?? permissions[0]?.value) === permission.value;
-              // Deadlock hint: a linkage-hideable field set to `required` can be
-              // hidden at approval time, and the backend's linkage-blind
-              // required check would then reject the approve forever. Non-
-              // blocking (the combination is legitimate when the approver can
-              // edit the controlling field), so it stays a per-row tooltip and
-              // never enters validateFlowDefinition's publish gate.
-              const warnRequiredHidden = permission.value === "required" && isChecked && field.hasConditionalVisibility === true;
+              const isChecked = (value[field.key] ?? defaultPermission) === permission.value;
+              const warning = isChecked ? fieldWarning(field, permission.value) ?? getWarning?.(field, permission.value) : undefined;
 
               return (
                 <td key={permission.value}>
@@ -116,12 +159,13 @@ export function FieldPermissionTable<T extends string>({
                       aria-label={`${field.label}：${permission.label}`}
                       checked={isChecked}
                       disabled={disabled}
+                      style={RADIO_STYLE}
                       onChange={() => handleChange(field.key, permission.value)}
                     />
 
-                    {warnRequiredHidden && (
-                      <Tooltip title={`字段「${field.label}」存在联动隐藏规则，设为必填后若在审批时被隐藏将无法通过审批`}>
-                        <span aria-label="必填与联动隐藏冲突提示" css={warningIconStyle} role="img">
+                    {warning !== undefined && (
+                      <Tooltip title={warning}>
+                        <span aria-label={warning} css={warningIconStyle} role="img">
                           <TriangleAlertIcon size={14} />
                         </span>
                       </Tooltip>

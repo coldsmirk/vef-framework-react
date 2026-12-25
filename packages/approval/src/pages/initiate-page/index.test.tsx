@@ -1,4 +1,7 @@
 import type { ApiRequest } from "@vef-framework-react/core";
+import type { FormSchema } from "@vef-framework-react/form-editor";
+
+import type { StartForm } from "../../types";
 
 import userEvent from "@testing-library/user-event";
 import { BusinessError, HTTP_CLIENT } from "@vef-framework-react/core";
@@ -37,7 +40,11 @@ const startForm = {
 };
 const reason = "发起时段已关闭，近期无开放时段";
 
-function setup(failAction?: "get_start_form" | "start", current: { startsAtUnixMs?: number; endsAtUnixMs?: number } = interval) {
+function setup(
+  failAction?: "get_start_form" | "start",
+  current: { startsAtUnixMs?: number; endsAtUnixMs?: number } = interval,
+  form: Partial<StartForm> = {}
+) {
   const apiClient = createTestApiClient();
   vi.setSystemTime(now);
   const post = vi.spyOn(Object.getPrototypeOf(apiClient[HTTP_CLIENT]), "post")
@@ -52,7 +59,13 @@ function setup(failAction?: "get_start_form" | "start", current: { startsAtUnixM
         return { data: { items: [open, closed, unrestricted], total: 3 } };
       }
 
-      return { data: { ...startForm, initiationWindow: { open: true, current } } };
+      return {
+        data: {
+          ...startForm,
+          ...form,
+          initiationWindow: { open: true, current }
+        }
+      };
     });
   render(<ApprovalInitiatePage />, { apiClient });
 
@@ -138,5 +151,46 @@ describe("ApprovalInitiatePage", () => {
     await user.click(await screen.findByRole("button", { name: "请假" }));
     expect(await screen.findByText(reason)).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("shows and submits only what the start node lets the applicant fill in", async () => {
+    const user = userEvent.setup();
+    const formSchema: FormSchema = {
+      id: "Form_1",
+      version: 2,
+      presentations: {
+        pc: {
+          children: ["事由", "核定金额", "风险等级"].map((label, index) => {
+            return {
+              id: `F${index}`,
+              type: "textfield" as const,
+              key: ["reason", "approved", "risk"][index]!,
+              label,
+              ...index > 0 && { validate: { required: true } }
+            };
+          })
+        }
+      }
+    };
+    const post = setup(undefined, interval, {
+      formSchema,
+      fieldPermissions: {
+        reason: "required",
+        approved: "visible",
+        risk: "hidden"
+      }
+    });
+
+    await user.click(await screen.findByRole("button", { name: "请假" }));
+
+    const input = await screen.findByRole("textbox", { name: /事由/ });
+    expect(screen.getByRole("textbox", { name: /核定金额/ })).toBeDisabled();
+    expect(screen.queryByText("风险等级")).not.toBeInTheDocument();
+
+    await user.type(input, "出差");
+    await user.click(screen.getByRole("button", { name: "提交审批" }));
+
+    await waitFor(() => expect(post.mock.calls.map(([, options]) => (options as { data: ApiRequest }).data).find(request => request.action === "start")?.params)
+      .toEqual(expect.objectContaining({ formData: { reason: "出差" } })));
   });
 });

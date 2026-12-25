@@ -107,7 +107,7 @@ function toFlowNode(node: NodeDefinition, businessKind?: string): FlowNode {
       type: "start",
       position: { ...node.position },
       deletable: NODE_RULES.start.deletable,
-      data: normalizeNodeData("start", node.data ?? {})
+      data: normalizeNodeData("start", node.data ?? {}, businessKind)
     }; }
 
     case "end": { return {

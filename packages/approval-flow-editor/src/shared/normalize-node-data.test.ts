@@ -125,6 +125,15 @@ describe("normalizeNodeData", () => {
   });
 });
 
+describe("normalizeNodeData start field permissions", () => {
+  const data = { name: "开始", fieldPermissions: { reason: "hidden" } } as const;
+
+  it("keeps them on a form flow and drops them once the flow serves a business", () => {
+    expect(normalizeNodeData("start", data)).toEqual(data);
+    expect(normalizeNodeData("start", data, "meeting")).toEqual({ name: "开始" });
+  });
+});
+
 describe("normalizeNodeData sequential add-assignee defaults", () => {
   it("excludes parallel from the expanded default on sequential nodes", () => {
     const data = normalizeNodeData("approval", { name: "审批", approvalMethod: "sequential" } as never);
