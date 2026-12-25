@@ -1,7 +1,6 @@
-import type { ReactElement, ReactNode } from "react";
+import type { ReactElement } from "react";
 
 import type { DynamicValue, FormDataSource, FormField } from "../../types";
-import type { ReferencePickerProps } from "./reference-scope";
 import type { PrimitiveLiteralType } from "./typed-literal-input";
 
 import { css } from "@emotion/react";
@@ -95,11 +94,6 @@ export interface DynamicValueEditorProps {
    * selection target fields.
    */
   dataSources?: readonly FormDataSource[];
-  /**
-   * Optional replacement for the reference input (defaults to
-   * {@link ReferencePicker}, which reads the surrounding form scope).
-   */
-  renderReference?: (props: ReferencePickerProps) => ReactNode;
   onChange: (next: DynamicValue) => void;
 }
 
@@ -117,7 +111,6 @@ export function DynamicValueEditor({
   literalType,
   onChange,
   referencePlaceholder,
-  renderReference,
   targetField,
   value
 }: DynamicValueEditorProps): ReactElement {
@@ -151,19 +144,11 @@ export function DynamicValueEditor({
           : value.kind === "reference"
             ? (
                 <div css={inputGrowCss}>
-                  {renderReference
-                    ? renderReference({
-                        placeholder: referencePlaceholder,
-                        value: value.path,
-                        onChange: path => onChange({ kind: "reference", path })
-                      })
-                    : (
-                        <ReferencePicker
-                          placeholder={referencePlaceholder}
-                          value={value.path}
-                          onChange={path => onChange({ kind: "reference", path })}
-                        />
-                      )}
+                  <ReferencePicker
+                    placeholder={referencePlaceholder}
+                    value={value.path}
+                    onChange={path => onChange({ kind: "reference", path })}
+                  />
                 </div>
               )
             : (

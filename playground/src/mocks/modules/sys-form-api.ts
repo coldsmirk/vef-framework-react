@@ -14,10 +14,16 @@ import type {
 } from "@vef-framework-react/form-api";
 import type { DataSourceApi } from "@vef-framework-react/form-editor";
 
-import { isValidContextReferencePath, normalizeOptionMapping } from "@vef-framework-react/form-editor";
+import { normalizeOptionMapping } from "@vef-framework-react/form-editor";
 
 import { defineMock, MockBusinessError } from "../define-mock";
 import { MOCK_USER } from "../helpers/audit";
+
+/**
+ * The reference paths the backend accepts as a parameter default (Go
+ * `internal/formapi`): a form-independent root and at least one segment.
+ */
+const CONTEXT_PATH_PATTERN = /^\$(?:user|applicant|globals|node)(?:\.[^.\s]+)+$/;
 
 interface StoredFormApiEntry {
   id: string;
@@ -564,7 +570,7 @@ function validateSave(body: FormApiSaveParams, excludeId?: string): FormApiOpera
     if (param.defaultValue) {
       const dv = param.defaultValue;
 
-      if (dv.kind === "reference" && !isValidContextReferencePath(dv.path.trim())) {
+      if (dv.kind === "reference" && !CONTEXT_PATH_PATTERN.test(dv.path)) {
         throw new MockBusinessError(2909, `参数 ${name} 的默认引用路径无效：${dv.path}`);
       }
 

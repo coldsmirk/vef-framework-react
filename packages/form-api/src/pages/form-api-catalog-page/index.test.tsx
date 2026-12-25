@@ -1,4 +1,5 @@
 import type { ApiRequest, PaginationResult } from "@vef-framework-react/core";
+import type { LinkageContextSource } from "@vef-framework-react/form-editor";
 
 import type {
   FormApiCandidate,
@@ -13,6 +14,8 @@ import { BusinessError, HTTP_CLIENT } from "@vef-framework-react/core";
 
 import { createTestApiClient, render, screen, waitFor, within } from "../../../test-utils";
 import { FormApiCatalogPage } from "./index";
+
+const CONTEXT_SOURCES: LinkageContextSource[] = [{ key: "$applicant.departmentId", label: "发起人部门 ID" }];
 
 interface RecordedRequest {
   data: ApiRequest;
@@ -401,7 +404,7 @@ function setupPage(options?: { canManage?: boolean; state?: FakeBackendState }) 
       }
     });
 
-  render(<FormApiCatalogPage />, {
+  render(<FormApiCatalogPage contextSources={CONTEXT_SOURCES} />, {
     apiClient,
     appContext: {
       hasPermission: token => token === "sys.form_api.manage" ? canManage : true
@@ -531,9 +534,8 @@ describe("FormApiCatalogPage", () => {
     const defaultBtns = within(drawer).getAllByRole("button", { name: /设置默认值/ });
     await user.click(defaultBtns[1]!);
     await user.click(within(drawer).getByText("引用"));
-    await user.type(within(drawer).getByLabelText("上下文属性路径"), "departmentId");
-    await user.click(within(drawer).getByRole("combobox", { name: "上下文根" }));
-    await user.click(await screen.findByText("$applicant（发起人）"));
+    await user.click(within(drawer).getByRole("combobox", { name: "引用数据" }));
+    await user.click(await screen.findByText("发起人部门 ID"));
 
     await user.click(within(drawer).getByRole("combobox", { name: "显示字段" }));
     await user.click(await screen.findByTitle("员工姓名 name"));
@@ -654,7 +656,7 @@ describe("FormApiCatalogPage", () => {
     expect(state.requests.some(req => req.action === "create")).toBe(false);
   });
 
-  it("blocks submit when a context reference default path contains whitespace inside a segment", async () => {
+  it("blocks submit while a reference default has nothing picked", async () => {
     const user = userEvent.setup();
     const { state } = setupPage();
 
@@ -667,10 +669,9 @@ describe("FormApiCatalogPage", () => {
     await user.click(within(drawer).getByLabelText("选择参数 meta.keyword"));
     await user.click(within(drawer).getByRole("button", { name: /设置默认值/ }));
     await user.click(within(drawer).getByText("引用"));
-    await user.type(within(drawer).getByLabelText("上下文属性路径"), "bad path");
     await user.click(within(drawer).getByRole("button", { name: /保\s*存/ }));
 
-    expect(await within(drawer).findByText("参数 keyword 的默认引用路径无效，请使用 $user / $applicant / $globals / $node 开头的属性路径")).toBeInTheDocument();
+    expect(await within(drawer).findByText("请选择参数 keyword 的默认值引用的数据")).toBeInTheDocument();
     expect(state.requests.some(req => req.action === "create")).toBe(false);
   });
 

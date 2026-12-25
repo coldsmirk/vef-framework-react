@@ -1,4 +1,4 @@
-import type { DataSourceApiField } from "@vef-framework-react/form-editor";
+import type { DataSourceApiField, LinkageContextSource } from "@vef-framework-react/form-editor";
 import type { ReactElement } from "react";
 
 import type { FormApiCandidate, FormApiEntry } from "../../types";
@@ -59,6 +59,7 @@ const SUBMIT_BUTTON_PROPS = {
 };
 
 export interface EntryDrawerProps {
+  contextSources: readonly LinkageContextSource[];
   open: boolean;
   entry: FormApiEntry | null;
   onClose: () => void;
@@ -90,10 +91,11 @@ function DerivedFieldsPreview({ fields, label }: DerivedFieldsPreviewProps): Rea
 }
 
 interface EntryFormBodyProps {
+  contextSources: readonly LinkageContextSource[];
   initialPickingCandidate: boolean;
 }
 
-function EntryFormBody({ initialPickingCandidate }: EntryFormBodyProps): ReactElement {
+function EntryFormBody({ contextSources, initialPickingCandidate }: EntryFormBodyProps): ReactElement {
   const api = useFormApi();
   const form = useFormContext<FormApiFormValues>();
   const [pickingCandidate, setPickingCandidate] = useState(initialPickingCandidate);
@@ -103,6 +105,7 @@ function EntryFormBody({ initialPickingCandidate }: EntryFormBodyProps): ReactEl
       {endpoint => (
         <EntryFormSections
           api={api}
+          contextSources={contextSources}
           endpoint={endpoint}
           pickingCandidate={pickingCandidate}
           onClosePickingCandidate={() => setPickingCandidate(false)}
@@ -115,6 +118,7 @@ function EntryFormBody({ initialPickingCandidate }: EntryFormBodyProps): ReactEl
 
 interface EntryFormSectionsProps {
   api: ReturnType<typeof useFormApi>;
+  contextSources: readonly LinkageContextSource[];
   endpoint: FormApiEndpoint | null;
   pickingCandidate: boolean;
   onTogglePickingCandidate: () => void;
@@ -123,6 +127,7 @@ interface EntryFormSectionsProps {
 
 function EntryFormSections({
   api,
+  contextSources,
   endpoint,
   onClosePickingCandidate,
   onTogglePickingCandidate,
@@ -365,6 +370,7 @@ function EntryFormSections({
               {hasEndpoint
                 ? (
                     <ParamsEditor
+                      contextSources={contextSources}
                       description={description}
                       value={field.state.value}
                       onChange={field.handleChange}
@@ -401,14 +407,11 @@ function EntryFormSections({
 }
 
 function EntryDrawerForm({
+  contextSources,
   entry,
   onClose,
   onSaved
-}: {
-  entry: FormApiEntry | null;
-  onClose: () => void;
-  onSaved: () => void;
-}): ReactElement {
+}: Omit<EntryDrawerProps, "open">): ReactElement {
   const api = useFormApi();
   const isEdit = entry !== null;
   const drawerTitle = isEdit ? "编辑表单接口" : "新增表单接口";
@@ -459,12 +462,13 @@ function EntryDrawerForm({
       onClose={onClose}
       onSubmit={handleSubmit}
     >
-      <EntryFormBody initialPickingCandidate={!isEdit} />
+      <EntryFormBody contextSources={contextSources} initialPickingCandidate={!isEdit} />
     </FormDrawer>
   );
 }
 
 export function EntryDrawer({
+  contextSources,
   entry,
   onClose,
   onSaved,
@@ -477,6 +481,7 @@ export function EntryDrawer({
   return (
     <EntryDrawerForm
       key={entry?.id ?? "create"}
+      contextSources={contextSources}
       entry={entry}
       onClose={onClose}
       onSaved={onSaved}

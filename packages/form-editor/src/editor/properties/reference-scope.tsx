@@ -317,6 +317,7 @@ export function ReferencePicker({
 
   const select = (
     <SearchableSelect
+      aria-label="引用数据"
       notFoundContent="暂无可引用的数据"
       options={options}
       placeholder={placeholder}

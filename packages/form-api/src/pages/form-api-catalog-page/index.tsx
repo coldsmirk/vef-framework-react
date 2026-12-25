@@ -1,4 +1,5 @@
 import type { ProTableRef } from "@vef-framework-react/components";
+import type { LinkageContextSource } from "@vef-framework-react/form-editor";
 import type { ReactElement } from "react";
 
 import type { FormApiEntry, FormApiSearch } from "../../types";
@@ -36,6 +37,8 @@ import {
 
 export type { FormApiCatalogPageProps } from "./props";
 
+const NO_CONTEXT_SOURCES: readonly LinkageContextSource[] = [];
+
 const ENABLED_OPTIONS = [
   { label: "已启用", value: "true" },
   { label: "已停用", value: "false" }
@@ -51,11 +54,13 @@ const CLOSED_DRAWER: DrawerState = { open: false, entry: null };
 function FormApiCatalogContent({
   canManage,
   columnStorageKey,
+  contextSources,
   managePermission,
   title
 }: {
   canManage: boolean;
   columnStorageKey: string;
+  contextSources: readonly LinkageContextSource[];
   managePermission: string;
   title?: FormApiCatalogPageProps["title"];
 }): ReactElement {
@@ -234,6 +239,7 @@ function FormApiCatalogContent({
       </FlexCard>
 
       <EntryDrawer
+        contextSources={contextSources}
         entry={drawer.entry}
         open={drawer.open}
         onClose={() => setDrawer(CLOSED_DRAWER)}
@@ -254,6 +260,7 @@ function FormApiCatalogContent({
  */
 export function FormApiCatalogPage({
   columnStorageKey = "sys.form_api",
+  contextSources = NO_CONTEXT_SOURCES,
   permissions,
   title
 }: FormApiCatalogPageProps): ReactElement {
@@ -266,6 +273,7 @@ export function FormApiCatalogPage({
           <FormApiCatalogContent
             canManage={canManage}
             columnStorageKey={columnStorageKey}
+            contextSources={contextSources}
             managePermission={managePermission}
             title={title}
           />

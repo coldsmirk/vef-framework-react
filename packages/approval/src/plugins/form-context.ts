@@ -31,8 +31,10 @@ const APPLICANT_CONTEXT_SOURCES: readonly LinkageContextSource[] = [
 ];
 
 /**
- * The system variables the approval form designer offers: the built-in
- * applicant attributes, then the host's declared form globals.
+ * The system variables an approval form can read: the built-in applicant
+ * attributes, then the host's declared form globals. The form designer offers
+ * them, and a host gives them to whatever else configures such a form, like the
+ * form API catalog's parameter defaults.
  */
 export function toFormContextSources(formGlobals: readonly FormGlobalDefinition[] | undefined): LinkageContextSource[] {
   return [

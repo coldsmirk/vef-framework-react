@@ -2,7 +2,7 @@ import type { DataSourceApiParamLocation, RemoteOptionMapping } from "@vef-frame
 
 import type { FormApiEntry, FormApiParamConfig, FormApiSaveParams } from "../../types";
 
-import { isValidContextReferencePath, normalizeOptionMapping } from "@vef-framework-react/form-editor";
+import { normalizeOptionMapping } from "@vef-framework-react/form-editor";
 
 export interface FormApiEndpoint {
   resource: string;
@@ -112,8 +112,8 @@ export function validateParams({ value }: { value: FormApiParamConfig[] }): stri
       continue;
     }
 
-    if (dv.kind === "reference" && !isValidContextReferencePath(dv.path.trim())) {
-      return `参数 ${param.name} 的默认引用路径无效，请使用 $user / $applicant / $globals / $node 开头的属性路径`;
+    if (dv.kind === "reference" && dv.path === "") {
+      return `请选择参数 ${param.name} 的默认值引用的数据`;
     }
 
     if (dv.kind === "expression" && dv.source.trim().length === 0) {

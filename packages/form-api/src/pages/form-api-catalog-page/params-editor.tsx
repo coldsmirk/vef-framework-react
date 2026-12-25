@@ -1,4 +1,4 @@
-import type { DataSourceApiParamLocation, DynamicValue } from "@vef-framework-react/form-editor";
+import type { DataSourceApiParamLocation, DynamicValue, LinkageContextSource } from "@vef-framework-react/form-editor";
 import type { ReactElement } from "react";
 
 import type {
@@ -30,12 +30,14 @@ import {
 const CHANNEL_STYLE = { width: 112, flexShrink: 0 } as const;
 
 export interface ParamsEditorProps {
+  contextSources: readonly LinkageContextSource[];
   description: FormApiOperationDescription | undefined;
   value: FormApiParamConfig[];
   onChange: (next: FormApiParamConfig[]) => void;
 }
 
 export function ParamsEditor({
+  contextSources,
   description,
   onChange,
   value
@@ -309,6 +311,7 @@ export function ParamsEditor({
 
                         {param.defaultValue && (
                           <ContextDynamicValueEditor
+                            contextSources={contextSources}
                             literalType={literalType}
                             value={param.defaultValue}
                             onChange={next => updateParamAt(index, current => {

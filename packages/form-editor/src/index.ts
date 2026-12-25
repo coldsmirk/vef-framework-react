@@ -83,11 +83,6 @@ export {
   validateLinkageSchema,
   type LinkageValidationResult
 } from "./engine/linkage";
-export {
-  CONTEXT_REFERENCE_ROOTS,
-  isValidContextReferencePath,
-  type ContextReferenceRoot
-} from "./engine/linkage/scope";
 export { normalizeOptionMapping } from "./engine/option-mapping";
 export {
   findDuplicateOptionValues,
