@@ -48,7 +48,8 @@ export function useColorSchemeUpdater() {
   });
 
   function updateColorScheme(nextColorScheme: ColorScheme, position: Position, isLoop = false) {
-    if (reducedMotion) {
+    // Chrome before 111 has no view transitions; the scheme then switches without one.
+    if (reducedMotion || !("startViewTransition" in document)) {
       updateColorSchemeInternal(nextColorScheme);
       return;
     }
