@@ -145,14 +145,15 @@ const EditorInner: FC<ApprovalFlowEditorProps> = ({
   // What validation is checked against: the form's top-level field inventory
   // (tri-state — undefined means "no inventory to check against", distinct
   // from an explicit empty array meaning "the form has zero fields"), the
-  // application's own assignee / CC vocabularies, so a host kind is not
+  // application's own assignee / CC / grouping vocabularies, so a host kind is not
   // reported as an unknown type.
   const {
     formFields,
     globalSubjects,
     businessKind,
     assigneeKinds,
-    ccKinds
+    ccKinds,
+    groupings
   } = useEditorPlugins();
   const validationContext = useMemo<FlowValidationContext>(
     () => {
@@ -161,10 +162,11 @@ const EditorInner: FC<ApprovalFlowEditorProps> = ({
         globalSubjects,
         businessKind,
         assigneeKinds,
-        ccKinds
+        ccKinds,
+        groupings
       };
     },
-    [formFields, globalSubjects, assigneeKinds, ccKinds, businessKind]
+    [formFields, globalSubjects, assigneeKinds, ccKinds, groupings, businessKind]
   );
   // What the host gets. The permissions of deleted fields stay in the store,
   // so a field that comes back (an undo in the form designer) finds them.

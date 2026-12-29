@@ -24,6 +24,7 @@ import { useEditorStore } from "../../store";
 import { AssigneeList } from "./assignee-list";
 import { CcList } from "./cc-list";
 import { FieldPermissionTable, FORM_FIELD_PERMISSIONS } from "./field-permission-table";
+import { GroupQuorumFields } from "./group-quorum-fields";
 import { PrincipalPicker } from "./principal-picker";
 import { CheckboxList, ConfigSection, FormField } from "./shared";
 
@@ -189,9 +190,9 @@ export const ApprovalNodeConfig: FC<ApprovalNodeConfigProps> = ({ nodeId }) => {
             options={APPROVAL_METHOD_OPTIONS}
             value={data.approvalMethod ?? "parallel"}
             onChange={(value: string | number) => {
-              // Dependent fields (passRule / passRatio / passCount) are retained, not
-              // cleared — the uniform policy across this panel: hidden config
-              // survives toggling so the user never loses work, and the backend
+              // Dependent fields (passRule / passRatio / passCount / groupQuorum) are
+              // retained, not cleared — the uniform policy across this panel: hidden
+              // config survives toggling so the user never loses work, and the backend
               // reads only the fields relevant to the selected method.
               if (value === "sequential" || value === "parallel") {
                 update({ approvalMethod: value });
@@ -237,6 +238,12 @@ export const ApprovalNodeConfig: FC<ApprovalNodeConfigProps> = ({ nodeId }) => {
                 />
               </FormField>
             )}
+
+            <GroupQuorumFields
+              disabled={readonly}
+              value={data.groupQuorum}
+              onChange={groupQuorum => update({ groupQuorum })}
+            />
           </>
         )}
       </ConfigSection>

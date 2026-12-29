@@ -11,6 +11,7 @@ export { InstanceFlowGraphViewer, type InstanceFlowGraphViewerProps } from "./fl
 export { ApprovalFormEditor, type ApprovalFormEditorProps } from "./form-editor";
 export { InstanceFormPanel, type InstanceFormPanelProps } from "./form-panel";
 export { formatDurationSeconds, formatTimestamp } from "./format";
+export { describeParticipantGroups, GroupQuorumSummary } from "./group-quorum";
 export { PrincipalSelect, type PrincipalSelectProps } from "./principal";
 export { InstanceStatusTag, NodeProgressTag, ProjectionStatusTag, TaskStatusTag, VersionStatusTag } from "./status";
 export {

@@ -1,6 +1,6 @@
 import type { FC } from "react";
 
-import type { AssigneeKind, CcKind, FormFieldDefinition, KindDescriptor } from "../types";
+import type { AssigneeKind, CcKind, FormFieldDefinition, GroupingKind, KindDescriptor } from "../types";
 
 /**
  * Props for an external principal picker component. The editor only stores ids;
@@ -68,6 +68,12 @@ export interface EditorPlugins {
    * {@link EditorPlugins.assigneeKinds}.
    */
   ccKinds?: ReadonlyArray<KindDescriptor<CcKind>>;
+  /**
+   * The groupings this application can require approvals from (departments, a
+   * host's specialties, …), with the same contract as
+   * {@link EditorPlugins.assigneeKinds}.
+   */
+  groupings?: ReadonlyArray<KindDescriptor<GroupingKind>>;
   /**
    * Form field definitions, consumed by the condition editor, the
    * field-permission table, and flow validation (fieldPermissions keys are

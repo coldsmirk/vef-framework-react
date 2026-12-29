@@ -53,6 +53,16 @@ describe("normalizeNodeData", () => {
     expect(normalizeNodeData("approval", { emptyAssigneeAction: "auto_pass" }).emptyAssigneeAction).toBe("auto_pass");
   });
 
+  it("completes a group quorum without adding one", () => {
+    expect(normalizeNodeData("approval", { name: "审批" }).groupQuorum).toBeUndefined();
+    expect(normalizeNodeData("approval", { groupQuorum: { groupBy: "department", groupRule: "all" } }).groupQuorum)
+      .toEqual({
+        groupBy: "department",
+        groupRule: "all",
+        minPerGroup: 1
+      });
+  });
+
   it("folds rollbackType none into the isRollbackAllowed switch", () => {
     // "none" is deny-by-configuration on the backend; the editor expresses
     // that as isRollbackAllowed=false and never renders "none" in its

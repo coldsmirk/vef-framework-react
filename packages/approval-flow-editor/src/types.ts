@@ -72,12 +72,46 @@ export const AGGREGATE_OPERATORS = ["eq", "ne", "gt", "gte", "lt", "lte"] as con
 export type ApprovalMethod = "sequential" | "parallel";
 
 /**
- * Pass rule for parallel approval. "all" implies veto power — any single
+ * Pass rule for parallel approval; in a sequential queue everyone approves in
+ * turn, whatever a node still carries from having been parallel. "all" implies veto power — any single
  * rejection fails the node. "fixed_count" passes once `passCount` assignees
  * approve — every assignee when fewer take part — and rejects once that count
  * is out of reach.
  */
 export type PassRule = "all" | "any" | "ratio" | "fixed_count";
+
+/**
+ * A way of dividing a node's approvers into groups. Open by design, like the
+ * assignee kinds: the backend accepts every kind with a registered
+ * `approval.GroupingResolver`.
+ */
+export type GroupingKind = string;
+
+/**
+ * How many groups a {@link GroupQuorum} needs: every one taking part, or a
+ * fixed number of them.
+ */
+export type GroupRule = "all" | "fixed_count";
+
+/**
+ * Where a parallel node's approvals must come from, beside the pass rule that
+ * decides how many are needed; the node passes only once both hold. Mirrors
+ * the backend's `approval.GroupQuorum`.
+ */
+export interface GroupQuorum {
+  groupBy: GroupingKind;
+  groupRule: GroupRule;
+  /**
+   * Groups the `fixed_count` rule requires — a positive integer. Approvers who
+   * form fewer groups cannot meet it: the node then falls to its
+   * `emptyAssigneeAction`.
+   */
+  groupCount?: number;
+  /**
+   * Approvals that represent a group. Defaults to 1.
+   */
+  minPerGroup?: number;
+}
 
 /**
  * Action when a task node resolves no assignee, aligned with backend
@@ -117,7 +151,7 @@ export function isPrincipalKind(kind: string): kind is PrincipalKind {
 export type SelectionMode = "none" | "user" | "role" | "department" | "form_field" | "custom";
 
 /**
- * One assignee / cc / initiator kind the running application accepts, as
+ * One assignee / cc / initiator / grouping kind the running application accepts, as
  * served by `approval/flow.list_kind_options`. The vocabularies are open
  * registries on the backend, so the deployable kinds are exactly the ones it
  * reports — never a union declared here.
@@ -176,6 +210,23 @@ export const BUILTIN_ASSIGNEE_KINDS: ReadonlyArray<KindDescriptor<AssigneeKind>>
     kind: "form_field",
     label: "表单字段",
     selection: "form_field"
+  }
+];
+
+/**
+ * The framework's own groupings, used when the host wires no descriptor list
+ * (see `EditorPlugins.groupings`).
+ */
+export const BUILTIN_GROUPINGS: ReadonlyArray<KindDescriptor<GroupingKind>> = [
+  {
+    kind: "department",
+    label: "部门",
+    selection: "none"
+  },
+  {
+    kind: "assignee_rule",
+    label: "审批人配置",
+    selection: "none"
   }
 ];
 
@@ -474,6 +525,7 @@ export interface ApprovalNodeData extends TaskNodeData {
    * run time by the number of participating assignees.
    */
   passCount?: number;
+  groupQuorum?: GroupQuorum;
   sameApplicantAction?: SameApplicantAction;
   consecutiveApproverAction?: ConsecutiveApproverAction;
   rollbackType?: RollbackType;

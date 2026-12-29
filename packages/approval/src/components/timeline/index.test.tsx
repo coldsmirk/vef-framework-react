@@ -38,6 +38,81 @@ describe("InstanceTimeline", () => {
     expect(screen.getByText("（受 李四 委托）")).toBeVisible();
   });
 
+  it("shows where the approvals must come from and how far each group has got", () => {
+    render(
+      <InstanceTimeline timeline={[
+        entry({
+          status: "active",
+          groupQuorum: {
+            groupBy: "department",
+            groupByLabel: "部门",
+            groupRule: "fixed_count",
+            groupCount: 2,
+            minPerGroup: 1,
+            groups: [
+              {
+                key: "s",
+                name: "外科",
+                approvedCount: 1,
+                pendingCount: 1,
+                isMet: true
+              },
+              {
+                key: "m",
+                name: "内科",
+                approvedCount: 0,
+                pendingCount: 1,
+                isMet: false
+              },
+              {
+                key: "r",
+                name: "放射科",
+                approvedCount: 0,
+                pendingCount: 0,
+                isMet: false
+              }
+            ]
+          },
+          participants: [
+            {
+              taskId: "t1",
+              user: {
+                id: "a",
+                name: "张三",
+                departmentName: "外科"
+              },
+              groups: [{ key: "s", name: "外科" }],
+              status: "approved"
+            },
+            {
+              taskId: "t2",
+              user: {
+                id: "b",
+                name: "李四",
+                departmentName: "外科"
+              },
+              delegator: {
+                id: "c",
+                name: "王五",
+                departmentName: "内科"
+              },
+              groups: [{ key: "m", name: "内科" }],
+              status: "pending"
+            }
+          ]
+        })
+      ]}
+      />
+    );
+
+    expect(screen.getByText("至少 2 个不同的部门有人同意")).toBeVisible();
+    expect(screen.getByText("外科 已同意")).toBeVisible();
+    expect(screen.getByText("内科 待同意")).toBeVisible();
+    expect(screen.getByText("放射科 未同意")).toBeVisible();
+    expect(screen.getByText("代表 内科")).toBeVisible();
+    expect(screen.queryByText("代表 外科")).not.toBeInTheDocument();
+  });
+
   it("groups a node header, its participants and its annotations in one column", () => {
     render(
       <InstanceTimeline

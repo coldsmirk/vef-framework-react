@@ -248,6 +248,7 @@ export function toEditorPlugins(
     globalSubjects: plugins.globalSubjects,
     assigneeKinds: kindOptions?.assignees,
     ccKinds: kindOptions?.ccs,
+    groupings: kindOptions?.groupings,
     formFields
   };
 }

@@ -1,4 +1,4 @@
-import type { FlowDefinition, FormFieldDefinition, NodeDefinition } from "../types";
+import type { ApprovalNodeData, FlowDefinition, FormFieldDefinition, NodeDefinition } from "../types";
 
 import { describe, expect, it } from "vitest";
 
@@ -48,6 +48,10 @@ function flowWith(approvalNode: Partial<Extract<NodeDefinition, { kind: "approva
 
 function codesOf(definition: FlowDefinition, formFields: FormFieldDefinition[] = []): string[] {
   return validateFlowDefinition(definition, { formFields }).map(e => e.code);
+}
+
+function quorumFlow(groupQuorum: ApprovalNodeData["groupQuorum"]): FlowDefinition {
+  return flowWith({ data: { name: "审批", groupQuorum } });
 }
 
 describe("validateFlowDefinition node config rules", () => {
@@ -121,6 +125,46 @@ describe("validateFlowDefinition node config rules", () => {
       }
     })))
       .toEqual([]);
+  });
+
+  it("checks a group quorum against the registered groupings and its thresholds", () => {
+    expect(codesOf(quorumFlow({
+      groupBy: "department",
+      groupRule: "fixed_count",
+      groupCount: 2
+    }))).toEqual([]);
+    expect(codesOf(quorumFlow({ groupBy: "assignee_rule", groupRule: "all" }))).toEqual([]);
+    expect(codesOf(quorumFlow({ groupBy: "department", groupRule: "fixed_count" }))).toEqual(["group_count_range"]);
+    expect(codesOf(quorumFlow({
+      groupBy: "department",
+      groupRule: "all",
+      minPerGroup: 0
+    }))).toEqual(["min_per_group_range"]);
+    expect(codesOf(quorumFlow({ groupBy: "department", groupRule: "some" as never }))).toEqual(["invalid_group_rule"]);
+
+    const specialty = quorumFlow({ groupBy: "specialty", groupRule: "all" });
+    expect(codesOf(specialty)).toEqual(["invalid_grouping"]);
+    expect(validateFlowDefinition(specialty, {
+      groupings: [
+        {
+          kind: "specialty",
+          label: "专业方向",
+          selection: "none"
+        }
+      ]
+    })).toEqual([]);
+  });
+
+  it("does not judge what a sequential node keeps from having been parallel", () => {
+    expect(codesOf(flowWith({
+      data: {
+        name: "审批",
+        approvalMethod: "sequential",
+        addAssigneeTypes: ["before"],
+        passRule: "ratio",
+        groupQuorum: { groupBy: "retired", groupRule: "fixed_count" }
+      }
+    }))).toEqual([]);
   });
 
   it("rejects out-of-vocabulary enum values", () => {

@@ -6,6 +6,7 @@ import { css } from "@emotion/react";
 import { Avatar, Divider, Flex, globalCssVars, Popover, Stack, Tag } from "@vef-framework-react/components";
 
 import { formatTimestamp } from "../format";
+import { describeParticipantGroups } from "../group-quorum";
 import { TaskStatusTag } from "../status";
 import { ACTIVITY_ACTION_LABELS } from "../status/labels";
 import { avatarColor, PredecessorLabel } from "../user";
@@ -133,6 +134,7 @@ function PersonCard({ person }: { person: NodePerson }) {
 
 function ParticipantDetail({ person }: { person: Extract<NodePerson, { kind: "participant" }> }) {
   const { participant } = person;
+  const groups = describeParticipantGroups(participant);
 
   return (
     <Stack gap={6}>
@@ -144,6 +146,7 @@ function ParticipantDetail({ person }: { person: Extract<NodePerson, { kind: "pa
       {participant.delegator
         && <span css={metaStyle}>{`受 ${participant.delegator.name || participant.delegator.id} 委托`}</span>}
 
+      {groups && <span css={metaStyle}>{groups}</span>}
       {participant.predecessor && <PredecessorLabel reason={participant.handoverReason} user={participant.predecessor} />}
 
       {participant.transferTo

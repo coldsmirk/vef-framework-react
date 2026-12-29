@@ -2,11 +2,11 @@ import type { NodeKind } from "@vef-framework-react/approval-flow-editor";
 import type { Node, NodeProps } from "@xyflow/react";
 import type { FC } from "react";
 
-import type { FlowGraphNodeData, NodeProgressStatus } from "../../types";
+import type { FlowGraphNodeData, GroupQuorumProgress, NodeProgressStatus } from "../../types";
 
 import { css } from "@emotion/react";
 import { NODE_KIND_COLORS } from "@vef-framework-react/approval-flow-editor";
-import { colorMix, globalCssVars, Icon, Tooltip } from "@vef-framework-react/components";
+import { colorMix, globalCssVars, Icon, Popover, Stack, Text, Tooltip } from "@vef-framework-react/components";
 import { Handle, Position } from "@xyflow/react";
 import {
   BadgeCheckIcon,
@@ -19,6 +19,7 @@ import {
 import { useMemo } from "react";
 
 import { formatTimestamp } from "../format";
+import { GroupQuorumSummary } from "../group-quorum";
 import { NODE_PROGRESS_LABELS } from "../status/labels";
 import { collectNodePeople } from "./people";
 import { NodePeopleOverlay } from "./people-overlay";
@@ -159,6 +160,21 @@ function timingTooltip(data: FlowGraphNodeData): string | undefined {
   return data.finishedAt ? `${started}｜结束 ${formatTimestamp(data.finishedAt)}` : started;
 }
 
+const quorumCardStyle = css({ maxWidth: 320 });
+
+/**
+ * The hover card of a node whose approvals must come from several groups: how
+ * far each has got, beneath the node's time span.
+ */
+function QuorumCard({ quorum, timing }: { quorum: GroupQuorumProgress; timing: string | undefined }) {
+  return (
+    <Stack css={quorumCardStyle} gap={6}>
+      {timing && <Text style={{ fontSize: globalCssVars.fontSizeSm }} type="secondary">{timing}</Text>}
+      <GroupQuorumSummary quorum={quorum} />
+    </Stack>
+  );
+}
+
 /**
  * One runtime node: the people involved float above the card, the kind badge
  * and name sit on top, and the progress status reads beneath. Per-person
@@ -171,6 +187,13 @@ export function ViewerNode({ data, type }: NodeProps<Node<FlowGraphNodeData & Re
   const accent = PROGRESS_ACCENTS[data.status];
   const people = useMemo(() => collectNodePeople(data), [data]);
   const timing = timingTooltip(data);
+
+  const status = (
+    <span className="vef-approval-node-status">
+      <span className="vef-approval-node-dot" />
+      {NODE_PROGRESS_LABELS[data.status]}
+    </span>
+  );
 
   const accentStyle: ViewerAccentStyle = {
     "--vef-approval-node-accent": accent,
@@ -199,12 +222,9 @@ export function ViewerNode({ data, type }: NodeProps<Node<FlowGraphNodeData & Re
         </Tooltip>
       </div>
 
-      <Tooltip title={timing}>
-        <span className="vef-approval-node-status">
-          <span className="vef-approval-node-dot" />
-          {NODE_PROGRESS_LABELS[data.status]}
-        </span>
-      </Tooltip>
+      {data.groupQuorum
+        ? <Popover content={<QuorumCard quorum={data.groupQuorum} timing={timing} />}>{status}</Popover>
+        : <Tooltip title={timing}>{status}</Tooltip>}
 
       {kind !== "start" && <Handle isConnectable={false} position={Position.Left} type="target" />}
       {kind !== "end" && <Handle isConnectable={false} position={Position.Right} type="source" />}

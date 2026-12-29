@@ -14,6 +14,8 @@ import type {
   FieldPermission,
   FlowDefinition,
   FormFieldDefinition,
+  GroupQuorum,
+  GroupRule,
   KindDescriptor,
   PassRule,
   RollbackDataStrategy,
@@ -30,6 +32,7 @@ import {
   AGGREGATE_OPERATORS,
   BUILTIN_ASSIGNEE_KINDS,
   BUILTIN_CC_KINDS,
+  BUILTIN_GROUPINGS,
   CONDITION_OPERATORS as CONDITION_OPERATOR_LIST
 } from "../types";
 import { isOperatorValidForField, OPERATOR_LABELS } from "./condition-operators";
@@ -98,6 +101,10 @@ export type FlowValidationCode
     | "timeout_admin_users_required"
     | "pass_ratio_range"
     | "pass_count_range"
+    | "invalid_grouping"
+    | "invalid_group_rule"
+    | "group_count_range"
+    | "min_per_group_range"
     | "rollback_targets_required"
     | "rollback_target_unknown"
     | "rollback_target_self"
@@ -145,6 +152,7 @@ const SELECTS_IDS = new Set<SelectionMode>(["user", "role", "department", "custo
 interface KindVocabulary {
   assignees: Map<string, SelectionMode>;
   ccs: Map<string, SelectionMode>;
+  groupings: Set<string>;
 }
 
 /**
@@ -193,6 +201,7 @@ const PASS_RULES = enumSet<PassRule>({
   ratio: null,
   fixed_count: null
 });
+const GROUP_RULES = enumSet<GroupRule>({ all: null, fixed_count: null });
 const SAME_APPLICANT_ACTIONS = enumSet<SameApplicantAction>({
   auto_pass: null,
   self_approve: null,
@@ -256,9 +265,9 @@ export interface FlowValidationError {
 /**
  * What a validation run is checked against, beyond the definition itself.
  *
- * Both kind catalogs are the running application's — served by
+ * The kind catalogs are the running application's — served by
  * `approval/flow.list_kind_options` and passed down from
- * `EditorPlugins.assigneeKinds` / `ccKinds`. Omitting one falls back to the
+ * `EditorPlugins.assigneeKinds` / `ccKinds` / `groupings`. Omitting one falls back to the
  * framework built-ins, which is right for a host that registers no kinds of
  * its own and wrong for one that does: its kinds would be reported as unknown
  * types. Pass the served catalog wherever it is available.
@@ -287,6 +296,10 @@ export interface FlowValidationContext {
    * The CC kinds this application accepts.
    */
   ccKinds?: readonly KindDescriptor[];
+  /**
+   * The groupings this application can require approvals from.
+   */
+  groupings?: readonly KindDescriptor[];
 }
 
 /**
@@ -324,7 +337,8 @@ export function validateFlowDefinition(
   };
   const vocabulary: KindVocabulary = {
     assignees: selectionIndex(context.assigneeKinds ?? BUILTIN_ASSIGNEE_KINDS),
-    ccs: selectionIndex(context.ccKinds ?? BUILTIN_CC_KINDS)
+    ccs: selectionIndex(context.ccKinds ?? BUILTIN_CC_KINDS),
+    groupings: new Set((context.groupings ?? BUILTIN_GROUPINGS).map(descriptor => descriptor.kind))
   };
 
   // --- Phase 1: node validation ---
@@ -403,7 +417,7 @@ export function validateFlowDefinition(
     if (node.kind === "approval") {
       taskNodeIds.add(node.id);
       validateTaskNodeConfig(node.id, node.data, fieldsByKey, vocabulary, errors);
-      validateApprovalNodeConfig(node.id, node.data, errors);
+      validateApprovalNodeConfig(node.id, node.data, vocabulary.groupings, errors);
 
       if (node.data?.rollbackTargetKeys?.length) {
         rollbackRefs.push({ nodeId: node.id, keys: node.data.rollbackTargetKeys });
@@ -722,23 +736,23 @@ function validateTaskNodeConfig(
 }
 
 /**
- * Validate approval-specific enums and dependent fields. Mirrors the backend
- * `validateApprovalNodeData`.
+ * Reports whether a threshold is a positive integer.
  */
-function validateApprovalNodeConfig(
+function isPositiveInteger(value: number | undefined): boolean {
+  return Number.isSafeInteger(value) && (value ?? 0) >= 1;
+}
+
+/**
+ * What a parallel node needs to pass: its pass rule with the threshold that
+ * rule reads, and the group quorum beside it.
+ */
+function validatePassCondition(
   nodeId: string,
-  data: ApprovalNodeData | undefined,
+  data: ApprovalNodeData,
+  groupings: ReadonlySet<string>,
   errors: FlowValidationError[]
 ): void {
-  if (data?.approvalMethod && !APPROVAL_METHODS.has(data.approvalMethod)) {
-    errors.push({
-      code: "invalid_approval_method",
-      message: `未知的审批方式：${data.approvalMethod}`,
-      nodeId
-    });
-  }
-
-  if (data?.passRule && !PASS_RULES.has(data.passRule)) {
+  if (data.passRule && !PASS_RULES.has(data.passRule)) {
     errors.push({
       code: "invalid_pass_rule",
       message: `未知的通过规则：${data.passRule}`,
@@ -746,7 +760,7 @@ function validateApprovalNodeConfig(
     });
   }
 
-  if (data?.passRule === "ratio") {
+  if (data.passRule === "ratio") {
     const ratio = data.passRatio ?? 0;
 
     // Single storage convention shared with the backend: a percentage in
@@ -762,16 +776,82 @@ function validateApprovalNodeConfig(
 
   // No upper bound: assignees resolve at run time, and the engine caps the
   // count by the number of participating assignees.
-  if (data?.passRule === "fixed_count") {
-    const count = data.passCount ?? 0;
+  if (data.passRule === "fixed_count" && !isPositiveInteger(data.passCount)) {
+    errors.push({
+      code: "pass_count_range",
+      message: "固定人数通过时必须设置不小于 1 的整数通过人数",
+      nodeId
+    });
+  }
 
-    if (!Number.isSafeInteger(count) || count < 1) {
-      errors.push({
-        code: "pass_count_range",
-        message: "固定人数通过时必须设置不小于 1 的整数通过人数",
-        nodeId
-      });
-    }
+  if (data.groupQuorum) {
+    validateGroupQuorum(nodeId, data.groupQuorum, groupings, errors);
+  }
+}
+
+function validateGroupQuorum(
+  nodeId: string,
+  quorum: GroupQuorum,
+  groupings: ReadonlySet<string>,
+  errors: FlowValidationError[]
+): void {
+  if (!groupings.has(quorum.groupBy)) {
+    errors.push({
+      code: "invalid_grouping",
+      message: `未知的同意人员来源：${quorum.groupBy}`,
+      nodeId
+    });
+  }
+
+  if (!GROUP_RULES.has(quorum.groupRule)) {
+    errors.push({
+      code: "invalid_group_rule",
+      message: `未知的来源要求：${quorum.groupRule}`,
+      nodeId
+    });
+  }
+
+  // No upper bound for the same reason: how many groups the approvers form is
+  // known at run time only.
+  if (quorum.groupRule === "fixed_count" && !isPositiveInteger(quorum.groupCount)) {
+    errors.push({
+      code: "group_count_range",
+      message: "限定同意人员来源时必须设置不小于 1 的整数来源数量",
+      nodeId
+    });
+  }
+
+  if (!isPositiveInteger(quorum.minPerGroup ?? 1)) {
+    errors.push({
+      code: "min_per_group_range",
+      message: "每个来源的同意人数必须是不小于 1 的整数",
+      nodeId
+    });
+  }
+}
+
+/**
+ * Validate approval-specific enums and dependent fields. Mirrors the backend
+ * `validateApprovalNodeData`.
+ */
+function validateApprovalNodeConfig(
+  nodeId: string,
+  data: ApprovalNodeData | undefined,
+  groupings: ReadonlySet<string>,
+  errors: FlowValidationError[]
+): void {
+  if (data?.approvalMethod && !APPROVAL_METHODS.has(data.approvalMethod)) {
+    errors.push({
+      code: "invalid_approval_method",
+      message: `未知的审批方式：${data.approvalMethod}`,
+      nodeId
+    });
+  }
+
+  // A sequential node runs no pass rule of its own, so what it keeps from
+  // having been parallel is not judged either — mirrors the backend.
+  if (data && data.approvalMethod !== "sequential") {
+    validatePassCondition(nodeId, data, groupings, errors);
   }
 
   if (data?.sameApplicantAction && !SAME_APPLICANT_ACTIONS.has(data.sameApplicantAction)) {

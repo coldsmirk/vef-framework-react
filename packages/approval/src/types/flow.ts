@@ -1,4 +1,4 @@
-import type { AssigneeKind, CcKind, FlowDefinition, FormFieldDefinition, KindDescriptor } from "@vef-framework-react/approval-flow-editor";
+import type { AssigneeKind, CcKind, FlowDefinition, FormFieldDefinition, GroupingKind, KindDescriptor } from "@vef-framework-react/approval-flow-editor";
 import type { ApprovalFormField } from "@vef-framework-react/approval-form-bridge";
 import type { WindowRule } from "@vef-framework-react/calendar";
 import type { FormSchema } from "@vef-framework-react/form-editor";
@@ -307,7 +307,7 @@ export interface FlowVersionSummary {
 }
 
 /**
- * The assignee / CC / initiator kinds the running application accepts, as
+ * The assignee / CC / initiator / grouping kinds the running application accepts, as
  * served by `approval/flow.list_kind_options`. Each vocabulary is an open
  * registry on the backend — a host adds a kind by registering a resolver — so
  * this catalog, not a union in the client, is what the designer offers and
@@ -317,6 +317,7 @@ export interface KindOptions {
   assignees: Array<KindDescriptor<AssigneeKind>>;
   ccs: Array<KindDescriptor<CcKind>>;
   initiators: Array<KindDescriptor<InitiatorKind>>;
+  groupings: Array<KindDescriptor<GroupingKind>>;
 }
 
 /**

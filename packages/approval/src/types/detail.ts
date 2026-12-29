@@ -1,4 +1,4 @@
-import type { NodeKind } from "@vef-framework-react/approval-flow-editor";
+import type { GroupQuorum, NodeKind } from "@vef-framework-react/approval-flow-editor";
 
 import type { AdminInstanceDetail } from "./admin";
 import type { UserInfo } from "./base";
@@ -30,6 +30,43 @@ export interface NodeParticipant {
   transferTo?: UserInfo;
   predecessor?: UserInfo;
   handoverReason?: string;
+  /**
+   * The groups this approval counts for under the node's group quorum.
+   */
+  groups?: ApproverGroup[];
+}
+
+/**
+ * One group of a node's approvers, mirroring the Go `approval.ApproverGroup`.
+ */
+export interface ApproverGroup {
+  key: string;
+  name: string;
+}
+
+/**
+ * One group's share in a node's group quorum.
+ */
+export interface ApproverGroupProgress extends ApproverGroup {
+  approvedCount: number;
+  pendingCount: number;
+  /**
+   * Enough of its members approved to represent it.
+   */
+  isMet: boolean;
+}
+
+/**
+ * How far one traversal of an approval node has met its group quorum,
+ * mirroring the Go `approval.GroupQuorumProgress`. Absent where the node has
+ * none, and where people called in for want of approvers decide instead.
+ */
+export interface GroupQuorumProgress extends GroupQuorum {
+  groupByLabel: string;
+  /**
+   * The groups taking part, empty before the node is reached.
+   */
+  groups: ApproverGroupProgress[];
 }
 
 /**
@@ -93,6 +130,7 @@ export interface TimelineEntry {
    * Approvals the `fixed_count` rule requires; present only under that rule.
    */
   passCount?: number;
+  groupQuorum?: GroupQuorumProgress;
   participants?: NodeParticipant[];
   ccRecipients?: CCRecipient[];
   activities?: Activity[];
@@ -132,6 +170,7 @@ export interface FlowGraphNodeData {
    * Approvals the `fixed_count` rule requires; present only under that rule.
    */
   passCount?: number;
+  groupQuorum?: GroupQuorumProgress;
   participants?: NodeParticipant[];
   ccRecipients?: CCRecipient[];
   activities?: Activity[];

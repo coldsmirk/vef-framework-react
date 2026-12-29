@@ -209,7 +209,8 @@ function DesignerBody({
           globalSubjects: plugins.globalSubjects,
           businessKind: draft.basic.businessKind,
           assigneeKinds: kindOptions?.assignees,
-          ccKinds: kindOptions?.ccs
+          ccKinds: kindOptions?.ccs,
+          groupings: kindOptions?.groupings
         })
       : [],
     [draft, fields, plugins.globalSubjects, kindOptions]

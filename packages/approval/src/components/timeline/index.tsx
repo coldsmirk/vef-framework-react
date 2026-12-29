@@ -6,6 +6,7 @@ import type { Activity, CCRecipient, NodeParticipant, NodeVisitStatus, TimelineE
 import { Empty, Flex, globalCssVars, Stack, Tag, Text, Timeline, Tooltip } from "@vef-framework-react/components";
 
 import { formatTimestamp } from "../format";
+import { describeParticipantGroups, GroupQuorumSummary } from "../group-quorum";
 import { TaskStatusTag } from "../status";
 import { ACTIVITY_ACTION_LABELS } from "../status/labels";
 import { PredecessorLabel, UserLabel } from "../user";
@@ -38,6 +39,8 @@ function OpinionQuote({ opinion }: { opinion: string }) {
 }
 
 function ParticipantRow({ participant }: { participant: NodeParticipant }) {
+  const groups = describeParticipantGroups(participant);
+
   return (
     <Stack gap={4}>
       <Flex align="center" gap="small" wrap="wrap">
@@ -52,6 +55,7 @@ function ParticipantRow({ participant }: { participant: NodeParticipant }) {
 
         <TaskStatusTag status={participant.status} />
         {participant.isTimeout && <Tag color="error">已超时</Tag>}
+        {groups && <Text style={{ fontSize: globalCssVars.fontSizeSm }} type="secondary">{groups}</Text>}
 
         {participant.transferTo && (
           <Text style={{ fontSize: globalCssVars.fontSizeSm }} type="secondary">
@@ -209,6 +213,7 @@ function EntryBody({ entry }: { entry: TimelineEntry }) {
 
   return (
     <Stack gap={8}>
+      {entry.groupQuorum && <GroupQuorumSummary quorum={entry.groupQuorum} />}
       {participants.map(participant => <ParticipantRow key={participant.taskId} participant={participant} />)}
       {ccRecipients.length > 0 && <CCRecipientsRow recipients={ccRecipients} />}
       {/* Activities carry no id; index within one immutable entry is stable. */}

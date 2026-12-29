@@ -21,6 +21,9 @@ export {
   type FlowValidationError
 } from "./shared/flow-validation";
 
+// The sentence a group quorum reads as, shared with the instance views.
+export { describeGroupQuorum } from "./shared/group-quorum";
+
 // Utilities
 export { fromFlowDefinition, toFlowDefinition } from "./shared/serialization";
 // Specifications
@@ -43,10 +46,10 @@ export { NODE_KIND_COLORS } from "./styles/node-colors";
 // or settings UI without re-hardcoding the kind list.
 export { isPrincipalKind, PRINCIPAL_KINDS } from "./types";
 
-// The framework's own assignee / CC vocabularies — the fallback the editor
+// The framework's own assignee / CC / grouping vocabularies — the fallback the editor
 // offers when a host wires no catalog, exported so a host can extend rather
 // than replace them.
-export { BUILTIN_ASSIGNEE_KINDS, BUILTIN_CC_KINDS } from "./types";
+export { BUILTIN_ASSIGNEE_KINDS, BUILTIN_CC_KINDS, BUILTIN_GROUPINGS } from "./types";
 
 // Closed condition-operator vocabulary mirroring Go approval.ConditionOperator.
 export { CONDITION_OPERATORS } from "./types";
@@ -85,6 +88,9 @@ export type {
   FlowEdge,
   FlowNode,
   FormFieldDefinition,
+  GroupingKind,
+  GroupQuorum,
+  GroupRule,
   HandleNode,
   HandleNodeData,
   KindDescriptor,

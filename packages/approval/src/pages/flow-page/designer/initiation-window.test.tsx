@@ -48,7 +48,8 @@ async function setup(initiationWindow: WindowRule) {
         data: {
           assignees: [],
           ccs: [],
-          initiators: []
+          initiators: [],
+          groupings: []
         }
       };
     }

@@ -140,7 +140,8 @@ function renderBusinessDesigner(initialFlow: Flow | undefined) {
       case "list_kind_options": { return {
         assignees: [],
         ccs: [],
-        initiators: []
+        initiators: [],
+        groupings: []
       }; }
 
       default: { return []; }
@@ -164,7 +165,8 @@ describe("business kind design", () => {
         ? {
             assignees: [],
             ccs: [],
-            initiators: []
+            initiators: [],
+            groupings: []
           }
         : [];
     });
@@ -229,7 +231,8 @@ describe("business kind design", () => {
         case "list_kind_options": { return {
           assignees: [],
           ccs: [],
-          initiators: []
+          initiators: [],
+          groupings: []
         }; }
 
         default: { return []; }
@@ -425,7 +428,8 @@ function renderTableDesigner(changes: unknown[], retired: unknown[] = []) {
       case "list_kind_options": { return {
         assignees: [],
         ccs: [],
-        initiators: []
+        initiators: [],
+        groupings: []
       }; }
 
       default: { return []; }
@@ -594,7 +598,8 @@ function renderCreateDesigner() {
     ? {
         assignees: [],
         ccs: [],
-        initiators: []
+        initiators: [],
+        groupings: []
       }
     : []);
   render(<FlowDesignerDrawer open tenantId="t" onClose={vi.fn()} />, { apiClient });

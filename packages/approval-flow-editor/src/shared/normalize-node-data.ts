@@ -1,6 +1,7 @@
 import type {
   ApprovalNodeData,
   CcNodeData,
+  GroupQuorum,
   HandleNodeData,
   NodeDataMap,
   NodeKind,
@@ -46,6 +47,13 @@ export const APPROVAL_NODE_DEFAULTS = {
   isRemoveAssigneeAllowed: true,
   isManualCcAllowed: true
 } as const satisfies Partial<ApprovalNodeData>;
+
+/**
+ * Defaults of a configured group quorum. A node without one requires none.
+ */
+export const GROUP_QUORUM_DEFAULTS = {
+  minPerGroup: 1
+} as const satisfies Partial<GroupQuorum>;
 
 /**
  * Designer defaults specific to handle nodes. They cannot reject, so one that
@@ -94,6 +102,10 @@ export function normalizeNodeData<K extends NodeKind>(kind: K, data: NodeDataMap
         addAssigneeTypes:
           (data as ApprovalNodeData).addAssigneeTypes ?? defaultAddAssigneeTypes
       };
+
+      if (approvalData.groupQuorum) {
+        approvalData.groupQuorum = { ...GROUP_QUORUM_DEFAULTS, ...approvalData.groupQuorum };
+      }
 
       // The engine treats rollbackType "none" as deny-by-configuration
       // (ValidateRollbackTarget refuses every target), which the editor models
