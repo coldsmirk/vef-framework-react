@@ -16,8 +16,10 @@ import { useConnectionValidation } from "../hooks/use-connection-validation";
 import { useDrop } from "../hooks/use-drag-drop";
 import { useHistoryShortcuts } from "../hooks/use-history-shortcuts";
 import { EditorPluginsContext, useEditorPlugins } from "../plugins";
+import { contextSubjectKeys } from "../shared/condition-subjects";
 import { explainConnectionRejection } from "../shared/connection-rules";
 import { validateFlowDefinition } from "../shared/flow-validation";
+import { describeMissingFieldPermissions, findRenamedFields, omitMissingFieldPermissions } from "../shared/form-field-references";
 import { createSeedFlow } from "../shared/seed-flow";
 import { fromFlowDefinition, toFlowDefinition } from "../shared/serialization";
 import { EditorStoreProvider, useEditorStore, useEditorStoreApi } from "../store";
@@ -137,6 +139,7 @@ const EditorInner: FC<ApprovalFlowEditorProps> = ({
   const changeVersion = useEditorStore(s => s.changeVersion);
   const toDefinition = useEditorStore(s => s.toDefinition);
   const loadDefinition = useEditorStore(s => s.loadDefinition);
+  const renameFormFields = useEditorStore(s => s.renameFormFields);
   const setValidationIssues = useEditorStore(s => s.setValidationIssues);
   const storeApi = useEditorStoreApi();
   // What validation is checked against: the form's top-level field inventory
@@ -146,6 +149,7 @@ const EditorInner: FC<ApprovalFlowEditorProps> = ({
   // reported as an unknown type.
   const {
     formFields,
+    globalSubjects,
     businessKind,
     assigneeKinds,
     ccKinds
@@ -154,12 +158,19 @@ const EditorInner: FC<ApprovalFlowEditorProps> = ({
     () => {
       return {
         formFields,
+        globalSubjects,
         businessKind,
         assigneeKinds,
         ccKinds
       };
     },
-    [formFields, assigneeKinds, ccKinds, businessKind]
+    [formFields, globalSubjects, assigneeKinds, ccKinds, businessKind]
+  );
+  // What the host gets. The permissions of deleted fields stay in the store,
+  // so a field that comes back (an undo in the form designer) finds them.
+  const readDefinition = useCallback(
+    () => omitMissingFieldPermissions(toDefinition(), formFields),
+    [toDefinition, formFields]
   );
 
   const { onDragOver, onDrop } = useDrop();
@@ -176,7 +187,8 @@ const EditorInner: FC<ApprovalFlowEditorProps> = ({
   // toolbar indicator subscribe to their own slices.
   useEffect(() => {
     const timer = setTimeout(() => {
-      setValidationIssues(validateFlowDefinition(toFlowDefinition(nodes, edges), validationContext));
+      const definition = omitMissingFieldPermissions(toFlowDefinition(nodes, edges), validationContext.formFields);
+      setValidationIssues(validateFlowDefinition(definition, validationContext));
     }, VALIDATION_DEBOUNCE_MS);
 
     return () => {
@@ -243,6 +255,24 @@ const EditorInner: FC<ApprovalFlowEditorProps> = ({
     setReadonly(readonly);
   }, [readonly, setReadonly]);
 
+  // Follow the fields whose key changed in the form.
+  const formFieldsRef = useRef(formFields);
+
+  useEffect(() => {
+    const previous = formFieldsRef.current;
+    formFieldsRef.current = formFields;
+
+    if (!previous || !formFields || previous === formFields) {
+      return;
+    }
+
+    const renames = findRenamedFields(previous, formFields);
+
+    if (renames.size > 0) {
+      renameFormFields(renames, contextSubjectKeys(globalSubjects));
+    }
+  }, [formFields, globalSubjects, renameFormFields]);
+
   // Reload the canvas when `value` changes after mount (async load / record
   // switch). The initial value is already seeded into the store's initialState,
   // so skip the first run. A definition this editor itself emitted through
@@ -251,6 +281,8 @@ const EditorInner: FC<ApprovalFlowEditorProps> = ({
   // reload, which would wipe the selection and remount every node mid-edit.
   const isInitialValueRef = useRef(true);
   const lastEmittedRef = useRef<FlowDefinition | null>(null);
+  // The permissions left out of the definition the host holds.
+  const omittedRef = useRef("");
 
   useEffect(() => {
     if (isInitialValueRef.current) {
@@ -263,6 +295,7 @@ const EditorInner: FC<ApprovalFlowEditorProps> = ({
     if (kindChanged) {
       storeApi.setState({ businessKind });
       loadDefinition(value ?? toDefinition());
+      omittedRef.current = "";
       return;
     }
 
@@ -271,23 +304,31 @@ const EditorInner: FC<ApprovalFlowEditorProps> = ({
     }
 
     loadDefinition(value ?? EMPTY_DEFINITION);
+    omittedRef.current = "";
   }, [value, loadDefinition, storeApi, businessKind, toDefinition]);
 
-  // Notify parent of meaningful data changes via version counter.
+  // Notify the parent of meaningful changes: an edit of the graph (via the
+  // version counter), or a form change that alters which permissions the
+  // definition leaves out.
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
   const prevVersionRef = useRef(changeVersion);
 
   useEffect(() => {
-    if (changeVersion === prevVersionRef.current) {
+    // Read live: the effects above may have changed the store since this render.
+    const state = storeApi.getState();
+    const omitted = describeMissingFieldPermissions(state.nodes, formFields);
+
+    if (state.changeVersion === prevVersionRef.current && omitted === omittedRef.current) {
       return;
     }
 
-    prevVersionRef.current = changeVersion;
-    const definition = toDefinition();
+    prevVersionRef.current = state.changeVersion;
+    omittedRef.current = omitted;
+    const definition = readDefinition();
     lastEmittedRef.current = definition;
     onChangeRef.current?.(definition);
-  }, [changeVersion, toDefinition]);
+  }, [changeVersion, nodes, formFields, readDefinition, storeApi]);
 
   const onNodeClick: NodeMouseHandler = useCallback(
     (_event, node) => {
@@ -360,7 +401,7 @@ const EditorInner: FC<ApprovalFlowEditorProps> = ({
       return;
     }
 
-    const definition = toDefinition();
+    const definition = readDefinition();
     const issues = validateFlowDefinition(definition, validationContext);
 
     if (issues.length > 0) {
@@ -369,7 +410,7 @@ const EditorInner: FC<ApprovalFlowEditorProps> = ({
     }
 
     onPublish(definition);
-  }, [onPublish, toDefinition, validationContext]);
+  }, [onPublish, readDefinition, validationContext]);
 
   return (
     // tabIndex makes the shell focusable, so the history shortcuts only fire

@@ -52,6 +52,13 @@ describe("fields one device presents alone", () => {
     expect(devicesOf(schema)).toEqual([["a", undefined]]);
   });
 
+  it("identifies each field by the block presenting it, PC's where both devices do", () => {
+    const schema = formOf([["shared", "共用"]], [["shared", "共用"], ["mobileOnly", "手机"]]);
+    schema.presentations.mobile!.children[0]!.id = "Field_mobile_copy";
+
+    expect(projectFormSchema(schema).formFields.map(field => field.id)).toEqual(["Field_shared", "Field_mobileOnly"]);
+  });
+
   it("warns when a namesake waits on the other device under another key", () => {
     const { issues, valid } = projectFormSchema(formOf(
       [["note", "备注"], ["note2", "备注"], ["reason", "事由"]],

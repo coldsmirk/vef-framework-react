@@ -972,6 +972,21 @@ describe("validateFlowDefinition field condition operator compatibility", () => 
     expect(codesForScalar("skills", "is_not_empty", fields)).toEqual([]);
   });
 
+  it("reports a condition on a field neither the form nor the globals have, once both are known", () => {
+    const flow = scalarFieldFlow("deletedField", "eq", "1");
+    const codesWith = (globalSubjects?: FormFieldDefinition[]) => validateFlowDefinition(flow, { formFields: fields, globalSubjects }).map(issue => issue.code);
+
+    expect(codesWith([])).toEqual(["condition_subject_unknown"]);
+    expect(codesWith([
+      {
+        key: "deletedField",
+        kind: "input",
+        label: "流程变量"
+      }
+    ])).toEqual([]);
+    expect(codesWith(undefined)).toEqual([]);
+  });
+
   it("rejects contains on a single-value select field", () => {
     expect(codesForScalar("category", "contains", fields))
       .toContain("condition_operator_not_allowed");

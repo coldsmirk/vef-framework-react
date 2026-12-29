@@ -72,6 +72,12 @@ export interface EditorPlugins {
    * Form field definitions, consumed by the condition editor, the
    * field-permission table, and flow validation (fieldPermissions keys are
    * cross-checked against this inventory).
+   *
+   * The nodes keep up with it: a field whose key changed (same `id`) takes its
+   * permissions and the rules naming it along, and the permissions of a field
+   * that is gone are left out of the emitted definition, coming back if the
+   * field does. So omit an inventory that is unavailable, one still loading
+   * included; an empty array says the form has no fields.
    */
   formFields?: FormFieldDefinition[];
   /**

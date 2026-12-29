@@ -266,6 +266,7 @@ describe("projectFormSchema", () => {
       ]);
       expect(result.fields[3]).not.toHaveProperty("isMultiple");
       expect(result.formFields).toContainEqual({
+        id: "F9",
         key: "skills",
         kind: "select",
         label: "技能",
@@ -273,12 +274,14 @@ describe("projectFormSchema", () => {
         options: [{ label: "Go", value: "go" }]
       });
       expect(result.formFields).toContainEqual({
+        id: "F4Q",
         key: "fiscalQuarter",
         kind: "date",
         label: "季度",
         granularity: "quarter"
       });
       expect(result.formFields).toContainEqual({
+        id: "F5RQ",
         key: "quarterSpan",
         kind: "daterange",
         label: "季度区间",
@@ -729,6 +732,7 @@ describe("projectFormSchema", () => {
         }
       ]);
       expect(result.formFields[1]).toEqual({
+        id: "T2",
         key: "leafRegions",
         kind: "select",
         label: "末级区域",
@@ -864,6 +868,7 @@ describe("projectFormSchema", () => {
       ]);
       expect(result.formFields).toEqual([
         {
+          id: "Sub",
           key: "items",
           kind: "table",
           label: "明细",

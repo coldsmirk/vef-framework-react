@@ -323,6 +323,13 @@ export interface FieldOptionDefinition {
  * Form field metadata for condition editor
  */
 export interface FormFieldDefinition {
+  /**
+   * Identifies the field across an edit of its key, so the flow editor points
+   * what the nodes say about it at the new key. Populated by
+   * `@vef-framework-react/approval-form-bridge`'s `projectFormSchema` with the
+   * designer block's id; without it an edited key reads as another field.
+   */
+  id?: string;
   key: string;
   kind: FieldKind;
   label: string;

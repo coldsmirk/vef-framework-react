@@ -185,11 +185,11 @@ export function projectFormSchema(schema: FormSchema): ProjectionResult {
     // hasConditionalVisibility is a designer-side hint on the flow field
     // (the FlowFormFieldDefinition the permission table reads), orthogonal
     // to the linkage_not_projected warning warnOnLinkage already raised.
-    formFields.push(
-      hasConditionalVisibility(layer, node)
-        ? { ...projected.flow, hasConditionalVisibility: true }
-        : projected.flow
-    );
+    formFields.push({
+      id: node.id,
+      ...projected.flow,
+      ...hasConditionalVisibility(layer, node) && { hasConditionalVisibility: true }
+    });
   };
 
   const pcLayer = schema.presentations.pc;

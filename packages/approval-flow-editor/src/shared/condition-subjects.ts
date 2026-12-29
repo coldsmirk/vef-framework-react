@@ -24,6 +24,18 @@ export const BUILT_IN_SUBJECT_FIELDS: FormFieldDefinition[] = [
 ];
 
 /**
+ * The subjects a scalar condition resolves before form data: the applicant
+ * attributes and the host's scalar globals. A form field with the same key is
+ * shadowed.
+ */
+export function contextSubjectKeys(globals: readonly FormFieldDefinition[] = []): ReadonlySet<string> {
+  return new Set([
+    ...BUILT_IN_SUBJECT_FIELDS.map(field => field.key),
+    ...globals.filter(field => field.kind !== "table").map(field => field.key)
+  ]);
+}
+
+/**
  * A scalar and a table aggregate can share a wire subject but select different sources.
  */
 export function subjectOptionValue(key: string, aggregate: boolean): string {

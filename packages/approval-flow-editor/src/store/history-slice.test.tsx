@@ -294,4 +294,15 @@ describe("history slice", () => {
       expect(api.getState().past).toHaveLength(100);
     });
   });
+
+  it("never undoes back to the old key of a renamed form field", () => {
+    const api = setup();
+
+    api.getState().updateNodeData("a1", { fieldPermissions: { phone: "required" } });
+    api.getState().removeNode("a1");
+    api.getState().renameFormFields(new Map([["phone", "mobile"]]), new Set());
+    api.getState().undo();
+
+    expect(api.getState().nodes.find(node => node.id === "a1")?.data.fieldPermissions).toEqual({ mobile: "required" });
+  });
 });

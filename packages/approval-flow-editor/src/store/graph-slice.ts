@@ -8,6 +8,7 @@ import { addEdge, applyEdgeChanges, applyNodeChanges } from "@xyflow/react";
 
 import { DEFAULT_NODE_DATA, NODE_RULES } from "../constants";
 import { validateConnection } from "../shared/connection-rules";
+import { renameFieldReferences } from "../shared/form-field-references";
 import { normalizeNodeData } from "../shared/normalize-node-data";
 
 /**
@@ -263,6 +264,19 @@ export const createGraphSlice: EditorSliceCreator<GraphSlice> = (set, get) => {
 
         if (node) {
           Object.assign(node.data, data);
+          state.isDirty = true;
+          state.changeVersion++;
+        }
+      });
+    },
+
+    renameFormFields: (renames, contextSubjects) => {
+      set(state => {
+        for (const entry of [...state.past, ...state.future]) {
+          renameFieldReferences(entry.nodes, renames, contextSubjects);
+        }
+
+        if (renameFieldReferences(state.nodes, renames, contextSubjects)) {
           state.isDirty = true;
           state.changeVersion++;
         }

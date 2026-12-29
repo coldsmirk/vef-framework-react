@@ -29,6 +29,12 @@ export interface GraphSlice {
   removeEdge: (edgeId: string) => void;
   updateNodeData: (nodeId: string, data: Partial<NodeData>) => void;
   /**
+   * Point every node's references to renamed form fields (old key → new key) at
+   * their new keys. The undo timeline is rewritten too, so undoing a flow edit
+   * never brings a key back that the form no longer has.
+   */
+  renameFormFields: (renames: ReadonlyMap<string, string>, contextSubjects: ReadonlySet<string>) => void;
+  /**
    * Batch-update node positions for a committed layout (e.g. auto-layout). Marks
    * the flow dirty and bumps changeVersion so the new positions reach onChange.
    */

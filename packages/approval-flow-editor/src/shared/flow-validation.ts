@@ -33,7 +33,7 @@ import {
   CONDITION_OPERATORS as CONDITION_OPERATOR_LIST
 } from "../types";
 import { isOperatorValidForField, OPERATOR_LABELS } from "./condition-operators";
-import { BUILT_IN_SUBJECT_FIELDS } from "./condition-subjects";
+import { contextSubjectKeys } from "./condition-subjects";
 
 /**
  * Stable codes for structural validation problems. Each mirrors a rule enforced
@@ -103,6 +103,7 @@ export type FlowValidationCode
     | "rollback_target_self"
     | "duplicate_branch_priority"
     | "condition_subject_required"
+    | "condition_subject_unknown"
     | "invalid_condition_operator"
     | "condition_operator_not_allowed"
     | "condition_value_not_boolean"
@@ -272,7 +273,10 @@ export interface FlowValidationContext {
    */
   formFields?: FormFieldDefinition[];
   /**
-   * Host globals resolve at runtime and are never part of the deploy-time field inventory.
+   * Host globals resolve at runtime and are never part of the deploy-time field
+   * inventory. With both lists given, a condition naming neither a global nor a
+   * form field is reported; omit this one while it is unavailable, and pass an
+   * empty array for an application without globals.
    */
   globalSubjects?: FormFieldDefinition[];
   /**
@@ -315,10 +319,8 @@ export function validateFlowDefinition(
   const fieldsByKey = formFields && new Map(formFields.map(field => [field.key, field]));
   const conditionFields: ConditionFieldScope = {
     fieldsByKey,
-    contextSubjectKeys: new Set([
-      ...BUILT_IN_SUBJECT_FIELDS.map(field => field.key),
-      ...(context.globalSubjects ?? []).filter(field => field.kind !== "table").map(field => field.key)
-    ])
+    contextSubjectKeys: contextSubjectKeys(context.globalSubjects),
+    areGlobalsKnown: context.globalSubjects !== undefined
   };
   const vocabulary: KindVocabulary = {
     assignees: selectionIndex(context.assigneeKinds ?? BUILTIN_ASSIGNEE_KINDS),
@@ -1026,6 +1028,11 @@ interface ConditionFieldScope {
    * scalar field-condition operator checks skip them.
    */
   contextSubjectKeys: ReadonlySet<string>;
+  /**
+   * Whether the globals are all listed, so a subject that is neither one of
+   * them nor a form field names nothing.
+   */
+  areGlobalsKnown: boolean;
 }
 
 /**
@@ -1175,7 +1182,11 @@ function validateBranchCondition(
   errors: FlowValidationError[],
   scope: ConditionFieldScope
 ): void {
-  const { contextSubjectKeys, fieldsByKey } = scope;
+  const {
+    areGlobalsKnown,
+    contextSubjectKeys,
+    fieldsByKey
+  } = scope;
 
   switch (condition.kind) {
     case "field": {
@@ -1204,7 +1215,16 @@ function validateBranchCondition(
         // globals are not form fields and are skipped.
         const field = fieldsByKey.get(condition.subject);
 
-        if (field && !isOperatorValidForField(field, condition.operator)) {
+        if (!field && areGlobalsKnown) {
+          // Only the designer can tell: the backend knows no global by name,
+          // so it takes the subject and the branch never matches.
+          errors.push({
+            code: "condition_subject_unknown",
+            message: `分支「${branch.label || branch.id}」的条件引用了不存在的字段：${condition.subject}`,
+            nodeId,
+            branchId: branch.id
+          });
+        } else if (field && !isOperatorValidForField(field, condition.operator)) {
           errors.push({
             code: "condition_operator_not_allowed",
             message: `分支「${branch.label || branch.id}」的条件字段「${field.label || field.key}」不支持运算符「${OPERATOR_LABELS[condition.operator as ConditionOperator] ?? condition.operator}」`,
