@@ -1,7 +1,7 @@
 import { IconButton, showSuccessMessage, showWarningMessage } from "@vef-framework-react/components";
+import { copyText } from "@vef-framework-react/shared";
 import { CopyIcon } from "lucide-react";
 
-import { copyText } from "./model";
 import { codeChipCss, codeChipLabelCss, codeChipValueCss } from "./styles";
 
 /**

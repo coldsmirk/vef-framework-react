@@ -692,6 +692,9 @@ importers:
       '@vef-framework-react/core':
         specifier: workspace:*
         version: link:../core
+      '@vef-framework-react/shared':
+        specifier: workspace:*
+        version: link:../shared
       dayjs:
         specifier: ^1.11.0
         version: 1.11.21
@@ -2990,6 +2993,7 @@ packages:
   '@stylistic/stylelint-plugin@5.1.0':
     resolution: {integrity: sha512-TFvKCbJUEWUYCD+rDv45qhnStO6nRtbBngaCblS2JGh8c95S3jJi3fIotfF6EDo4IVM15UPa65WP+kp6GNvXRA==}
     engines: {node: '>=20.19.0'}
+    deprecated: Please upgrade to v5.3.1 or later.
     peerDependencies:
       stylelint: ^17.6.0
 

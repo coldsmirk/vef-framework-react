@@ -1,5 +1,6 @@
 export * from "./cache";
 export * from "./chrono";
+export * from "./clipboard";
 export * from "./equal";
 export * from "./error";
 export * from "./event";

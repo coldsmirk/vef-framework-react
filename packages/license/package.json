@@ -52,6 +52,7 @@
     "@emotion/react": "^11.14.0",
     "@vef-framework-react/components": "workspace:*",
     "@vef-framework-react/core": "workspace:*",
+    "@vef-framework-react/shared": "workspace:*",
     "dayjs": "^1.11.0",
     "lucide-react": "^1.23.0"
   },

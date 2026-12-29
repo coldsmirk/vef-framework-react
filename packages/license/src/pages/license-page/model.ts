@@ -208,32 +208,3 @@ export function headlineOf(status: LicenseStatus, license: License): LicenseHead
     }
   }
 }
-
-/**
- * Copies text to the clipboard. The asynchronous clipboard exists only in
- * secure contexts, and deployments are often served over plain HTTP inside a
- * hospital network, so a selected text area and the copy command stand in
- * there.
- */
-export async function copyText(text: string): Promise<void> {
-  if (globalThis.isSecureContext && navigator.clipboard) {
-    await navigator.clipboard.writeText(text);
-    return;
-  }
-
-  const area = document.createElement("textarea");
-  area.value = text;
-  area.setAttribute("readonly", "");
-  area.style.position = "fixed";
-  area.style.opacity = "0";
-  document.body.append(area);
-  area.select();
-
-  try {
-    if (!document.execCommand("copy")) {
-      throw new Error("copy command refused");
-    }
-  } finally {
-    area.remove();
-  }
-}

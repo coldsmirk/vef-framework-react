@@ -5,6 +5,7 @@ import type { PreviewRuntime } from "../preview-runtime-context";
 
 import { css } from "@emotion/react";
 import { Button, CodeEditor, globalCssVars } from "@vef-framework-react/components";
+import { copyText } from "@vef-framework-react/shared";
 import { useMemo, useState } from "react";
 
 import { EditorIcon } from "../../icons";
@@ -91,7 +92,7 @@ export function JsonSplitView({
 
   const handleCopy = async (): Promise<void> => {
     try {
-      await navigator.clipboard.writeText(draft);
+      await copyText(draft);
       notify("success", "已复制到剪贴板");
     } catch (error) {
       notify("error", error instanceof Error ? error.message : "复制失败");

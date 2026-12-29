@@ -2,6 +2,7 @@ import type { ChangeEvent, ReactElement } from "react";
 
 import { css } from "@emotion/react";
 import { Button, globalCssVars, Input, Modal, ScrollArea } from "@vef-framework-react/components";
+import { copyText } from "@vef-framework-react/shared";
 import { useEffect, useState } from "react";
 
 import { useDeviceRegistries } from "../../store/engine-provider";
@@ -100,7 +101,7 @@ export function SchemaIoModal({ mode, onClose }: SchemaIoModalProps): ReactEleme
 
   const handleCopy = async (): Promise<void> => {
     try {
-      await navigator.clipboard.writeText(exportedJson);
+      await copyText(exportedJson);
       notify("success", "已复制到剪贴板");
     } catch (error) {
       notify("error", error instanceof Error ? error.message : "复制失败");
