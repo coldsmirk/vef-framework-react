@@ -3,7 +3,6 @@ import type { ReactNode } from "react";
 import type { ConfigProviderProps } from "./props";
 
 import { StyleProvider } from "@ant-design/cssinjs";
-import createCache from "@emotion/cache";
 import { CacheProvider, Global } from "@emotion/react";
 import { App, ConfigProvider as ConfigProviderInternal } from "antd";
 import locale from "antd/es/locale/zh_CN";
@@ -11,14 +10,16 @@ import { useMemo } from "react";
 import { ErrorBoundary } from "react-error-boundary";
 
 import AppComponent from "./app";
+import ColorMixSync from "./color-mix-sync";
 import { ComponentDefaultsProvider, resolveComponentDefaults } from "./component-defaults";
 import ContextHolder from "./context-holder";
 import { DarkModeProvider } from "./dark-mode-context";
+import { createEmotionCache } from "./emotion-cache";
 import ErrorFallback from "./error-fallback";
 import { globalStyle } from "./global-style";
 import { useConfigProvider } from "./use-config-provider";
 
-const emotionCache = createCache({ key: "vef" });
+const emotionCache = createEmotionCache();
 
 export function ConfigProvider({
   theme,
@@ -71,6 +72,8 @@ export function ConfigProvider({
                 ...componentDefaults.Notification
               }}
             >
+              <ColorMixSync theme={themeConfig} variables={globalCssVars} />
+
               <DarkModeProvider value={isDarkMode}>
                 <ComponentDefaultsProvider value={componentDefaults}>
                   <ContextHolder>

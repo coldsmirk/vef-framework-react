@@ -3,7 +3,7 @@ import type { LucideIcon } from "lucide-react";
 import type { LicenseTone } from "../../components/license-state";
 import type { License, LicenseState, LicenseStatus } from "../../types";
 
-import { globalCssVars } from "@vef-framework-react/components";
+import { colorMix, globalCssVars } from "@vef-framework-react/components";
 import dayjs from "dayjs";
 import {
   CalendarClockIcon,
@@ -31,11 +31,11 @@ export interface ToneColors {
 /**
  * A state color made readable as text: the theme's text tokens for these
  * colors are the colors themselves, too light for running text on a light
- * surface, so it is taken towards the ink the page sets (`--vef-license-ink`,
- * black in light mode, white in dark).
+ * surface, so it is taken towards the theme's text base (black in light mode,
+ * white in dark).
  */
 function inkOf(color: string): string {
-  return `color-mix(in srgb, ${color} 65%, var(--vef-license-ink, #000))`;
+  return colorMix(color, 65, globalCssVars.colorTextBase);
 }
 
 const TONE_COLORS: Readonly<Record<LicenseTone, ToneColors>> = {

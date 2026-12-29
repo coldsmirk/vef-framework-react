@@ -18,15 +18,6 @@ const surface = {
 const narrow = "@media (max-width: 640px)";
 
 /**
- * The ink state colors are taken towards to read as text (see `inkOf`).
- */
-const inkScope = {
-  "html.dark &": {
-    "--vef-license-ink": "#fff"
-  }
-} as const;
-
-/**
  * Keeps unwrapping content (the deployment code, the product name) from
  * widening the scroll area's table-layout wrapper past the viewport: the page
  * takes the wrapper's width instead of contributing its own.
@@ -36,7 +27,7 @@ export const scrollFitCss = css({
   minWidth: "100%"
 });
 
-export const pageCss = css(inkScope, {
+export const pageCss = css({
   display: "flex",
   flexDirection: "column",
   gap: 20,
@@ -438,7 +429,7 @@ export const fillCss = css({
   overflowY: "auto"
 });
 
-export const emptyCss = css(inkScope, {
+export const emptyCss = css({
   display: "flex",
   alignItems: "center",
   justifyContent: "center",

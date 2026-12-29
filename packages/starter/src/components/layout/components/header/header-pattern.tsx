@@ -24,7 +24,8 @@ const patternStyle = css({
 const shapeStyle = css({
   position: "absolute",
   borderRadius: "50%",
-  backgroundColor: "color-mix(in srgb, currentColor 6%, transparent)"
+  backgroundColor: "currentColor",
+  opacity: 0.06
 });
 
 // size = circle diameter; offset pushes most of the circle past the edge so only a shallow cap

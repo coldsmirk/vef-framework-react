@@ -7,7 +7,7 @@ import type { FlowValidationContext } from "../shared/flow-validation";
 import type { FlowDefinition, NodeKind } from "../types";
 
 import { Global } from "@emotion/react";
-import { Button, globalCssVars, showWarningMessage } from "@vef-framework-react/components";
+import { Button, colorMix, globalCssVars, showWarningMessage } from "@vef-framework-react/components";
 import { Background, BackgroundVariant, MiniMap, Panel, ReactFlow, ReactFlowProvider, useStore, useUpdateNodeInternals } from "@xyflow/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -96,7 +96,7 @@ const MINIMAP_STYLE = {
 // neutral fill for unknown kinds.
 function minimapNodeColor(node: { type?: string }): string {
   return isNodeKind(node.type ?? "")
-    ? `color-mix(in srgb, ${NODE_KIND_COLORS[node.type as NodeKind]} 30%, transparent)`
+    ? colorMix(NODE_KIND_COLORS[node.type as NodeKind], 30)
     : globalCssVars.colorFill;
 }
 

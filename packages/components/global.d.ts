@@ -10,6 +10,11 @@
  * in their own `env.d.ts`, and the built `globals.d.ts` carries it to published
  * consumers the same way. Nothing outside this package needs to reference it
  * directly — imperative call sites use the `showXxxMessage` helpers instead.
+ *
+ * `__VEF_COLOR_MIXES__` lists the color mixes in the application's stylesheets.
+ * A build with a `browserTarget` (`defineViteConfig` of the dev package) sets
+ * it, and `./src/_base/helpers/color-mix.ts` computes them where the browser
+ * cannot.
  */
 
 import type { MessageInstance } from "antd/es/message/interface";
@@ -25,6 +30,9 @@ declare global {
 
   // `undefined` until `<ConfigProvider>` registers it via `setVefGlobal`.
   var $vef: VefGlobal | undefined;
+
+  // eslint-disable-next-line @typescript-eslint/naming-convention -- a global shared with the build, named like its other ones
+  var __VEF_COLOR_MIXES__: ReadonlyArray<{ selector: string; variable: string; expression: string }> | undefined;
 
   interface Window {
     $vef?: VefGlobal;

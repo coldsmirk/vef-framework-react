@@ -4,6 +4,7 @@ import type { AliasToken } from "antd/es/theme/interface";
 
 import type { PresetColor, SemanticColor } from "../_base";
 
+import { computeColorMix } from "@vef-framework-react/shared";
 import { theme as themeInternal } from "antd";
 
 import {
@@ -30,7 +31,9 @@ function getColor(color: LiteralUnion<PresetColor, string>) {
  * lifted towards white in dark mode, where the primary reads at barely 2:1
  * against both the elevated surfaces and its own tint (`colorPrimaryBg`).
  */
-const darkPrimaryText = "color-mix(in srgb, var(--vef-color-primary) 55%, #fff)";
+function getDarkPrimaryText(primary: string): string {
+  return computeColorMix(`color-mix(in srgb, ${primary} 55%, #fff)`) ?? primary;
+}
 
 /**
  * Global token configuration
@@ -40,9 +43,11 @@ function buildGlobalTokens(
   colors: Record<SemanticColor, LiteralUnion<PresetColor, string>>,
   isMotionEnabled: boolean
 ): Partial<AliasToken> {
+  const colorPrimary = getColor(colors.primary);
+
   return {
-    colorPrimary: getColor(colors.primary),
-    ...isDarkMode && { colorPrimaryText: darkPrimaryText },
+    colorPrimary,
+    ...isDarkMode && { colorPrimaryText: getDarkPrimaryText(colorPrimary) },
     colorSuccess: getColor(colors.success),
     colorInfo: getColor(colors.info),
     colorWarning: getColor(colors.warning),

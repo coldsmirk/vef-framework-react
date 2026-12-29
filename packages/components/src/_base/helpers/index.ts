@@ -1,5 +1,6 @@
 export * from "./breakpoints";
 export * from "./color";
+export * from "./color-mix";
 export * from "./common";
 export * from "./event";
 export * from "./message";

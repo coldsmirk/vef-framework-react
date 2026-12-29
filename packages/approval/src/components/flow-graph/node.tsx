@@ -6,7 +6,7 @@ import type { FlowGraphNodeData, NodeProgressStatus } from "../../types";
 
 import { css } from "@emotion/react";
 import { NODE_KIND_COLORS } from "@vef-framework-react/approval-flow-editor";
-import { globalCssVars, Icon, Tooltip } from "@vef-framework-react/components";
+import { colorMix, globalCssVars, Icon, Tooltip } from "@vef-framework-react/components";
 import { Handle, Position } from "@xyflow/react";
 import {
   BadgeCheckIcon,
@@ -83,7 +83,7 @@ const nodeCardStyle = css({
     borderRadius: 7,
     flexShrink: 0,
     color: "var(--vef-approval-node-kind)",
-    background: "color-mix(in srgb, var(--vef-approval-node-kind) 13%, transparent)",
+    background: "var(--vef-approval-node-kind-tint)",
     fontSize: 14
   },
 
@@ -134,8 +134,8 @@ const nodeCardStyle = css({
   },
 
   "@keyframes vef-approval-node-pulse": {
-    "0%, 100%": { boxShadow: "0 0 0 0 color-mix(in srgb, var(--vef-approval-node-accent) 32%, transparent)" },
-    "50%": { boxShadow: "0 0 0 6px color-mix(in srgb, var(--vef-approval-node-accent) 8%, transparent)" }
+    "0%, 100%": { boxShadow: "0 0 0 0 var(--vef-approval-node-pulse-start)" },
+    "50%": { boxShadow: "0 0 0 6px var(--vef-approval-node-pulse-end)" }
   }
 });
 
@@ -174,7 +174,10 @@ export function ViewerNode({ data, type }: NodeProps<Node<FlowGraphNodeData & Re
 
   const accentStyle: ViewerAccentStyle = {
     "--vef-approval-node-accent": accent,
-    "--vef-approval-node-kind": NODE_KIND_COLORS[kind]
+    "--vef-approval-node-pulse-start": colorMix(accent, 32),
+    "--vef-approval-node-pulse-end": colorMix(accent, 8),
+    "--vef-approval-node-kind": NODE_KIND_COLORS[kind],
+    "--vef-approval-node-kind-tint": colorMix(NODE_KIND_COLORS[kind], 13)
   };
 
   return (

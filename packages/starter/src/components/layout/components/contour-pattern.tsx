@@ -1,6 +1,7 @@
 import type { JSX } from "react";
 
 import { css } from "@emotion/react";
+import { colorMix, globalCssVars } from "@vef-framework-react/components";
 
 interface ContourPatternProps {
   isSidebarCollapsed?: boolean;
@@ -121,8 +122,8 @@ const collapsedStyle = css({
 // Tints derive from the primary so the artwork tracks the theme color on the
 // dark surface; pure thin linework at whisper alpha keeps it a texture, never
 // an object competing for attention.
-const LINE_COLOR = "color-mix(in srgb, var(--vef-color-primary) 55%, #a8c7ff)";
-const GLOW_FILL = "color-mix(in srgb, var(--vef-color-primary) 8%, transparent)";
+const LINE_COLOR = colorMix(globalCssVars.colorPrimary, 55, "#a8c7ff");
+const GLOW_FILL = colorMix(globalCssVars.colorPrimary, 8);
 
 export function ContourPattern({ isSidebarCollapsed = false }: ContourPatternProps): JSX.Element {
   return (

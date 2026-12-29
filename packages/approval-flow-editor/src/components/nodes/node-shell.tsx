@@ -3,7 +3,7 @@ import type { CSSProperties, ReactNode, RefObject } from "react";
 import type { NodeKind } from "../../types";
 
 import { css } from "@emotion/react";
-import { globalCssVars } from "@vef-framework-react/components";
+import { colorMix, globalCssVars } from "@vef-framework-react/components";
 import { useNodeId } from "@xyflow/react";
 
 import { getSpecification } from "../../specifications";
@@ -64,14 +64,14 @@ export function NodeShell({
   // while the kind identity stays on the icon badge.
   const color = invalid ? globalCssVars.colorError : spec.color;
 
-  // Derive the translucent glow with color-mix rather than appending a hex alpha
+  // Derive the translucent glow by mixing rather than appending a hex alpha
   // suffix: the accent color may be a CSS variable reference (e.g. approval's
   // globalCssVars.colorPrimary -> "var(--vef-color-primary)") and `${varRef}20`
   // is invalid CSS, which would silently drop the selection glow. The accent
-  // badge tint lives in AccentIconBadge, which derives its own color-mix.
+  // badge tint lives in AccentIconBadge, which mixes its own.
   const accentStyle: NodeAccentStyle = {
     "--vef-node-accent-color": color,
-    "--vef-node-accent-glow": `color-mix(in srgb, ${color} 13%, transparent)`
+    "--vef-node-accent-glow": colorMix(color, 13)
   };
 
   return (

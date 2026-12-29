@@ -2,6 +2,7 @@ export {
   breakpoints,
   closeAllMessages,
   closeAllNotifications,
+  colorMix,
   colors,
   emitReloadPage,
   fullSizes,

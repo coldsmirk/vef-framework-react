@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import { css } from "@emotion/react";
-import { globalCssVars } from "@vef-framework-react/components";
+import { colorMix, globalCssVars } from "@vef-framework-react/components";
 
 const accentIconBadgeStyle = css({
   width: 24,
@@ -42,7 +42,7 @@ export function AccentIconBadge({
 }: AccentIconBadgeProps) {
   const style = variant === "solid"
     ? { background: color, color: globalCssVars.colorWhite }
-    : { background: `color-mix(in srgb, ${color} 10%, transparent)`, color };
+    : { background: colorMix(color, 10), color };
 
   return (
     <span css={accentIconBadgeStyle} style={style}>
