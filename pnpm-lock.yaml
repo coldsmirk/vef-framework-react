@@ -501,6 +501,9 @@ importers:
       consola:
         specifier: ^3.4.2
         version: 3.4.2
+      core-js-bundle:
+        specifier: ^3.52.0
+        version: 3.52.0
       dotenv:
         specifier: ^17.4.2
         version: 17.4.2
@@ -522,6 +525,12 @@ importers:
       ora:
         specifier: ^9.4.1
         version: 9.4.1
+      postcss:
+        specifier: '>=8.5.10'
+        version: 8.5.16
+      postcss-value-parser:
+        specifier: ^4.2.0
+        version: 4.2.0
       prompts:
         specifier: ^2.4.2
         version: 2.4.2
@@ -3985,6 +3994,9 @@ packages:
   cookie@1.1.1:
     resolution: {integrity: sha512-ei8Aos7ja0weRpFzJnEA9UHJ/7XQmqglbRwnf2ATjcB9Wq874VKH9kfjjirM6UhU2/E5fFYadylyhFldcqSidQ==}
     engines: {node: '>=18'}
+
+  core-js-bundle@3.52.0:
+    resolution: {integrity: sha512-CpRVSKeAS9nNrhzbEtu5md0Djqw5DdguGO3nOdio6YCPTJ++ex0e8d7eBY29we10dXThtdBiGnW6Os4tCF0Wdg==}
 
   core-js-compat@3.49.0:
     resolution: {integrity: sha512-VQXt1jr9cBz03b331DFDCCP90b3fanciLkgiOoy8SBHy06gNf+vQ1A3WFLqG7I8TipYIKeYK9wxd0tUrvHcOZA==}
@@ -10402,6 +10414,8 @@ snapshots:
   cookie-es@3.1.1: {}
 
   cookie@1.1.1: {}
+
+  core-js-bundle@3.52.0: {}
 
   core-js-compat@3.49.0:
     dependencies:

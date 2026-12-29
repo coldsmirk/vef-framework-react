@@ -13,6 +13,7 @@ import { defineConfig, loadEnv } from "vite";
 import { ENV_APP_PREFIX, ENV_BUILD_PREFIX, ENV_DIR } from "./constants";
 import { createAppConfigPlugin } from "./plugin-app-config";
 import { createAutoEnhancePlugin, operationColumnWidthPlugin } from "./plugin-auto-enhance";
+import { createBrowserSupportPlugin } from "./plugin-browser-support";
 import { createConventionalConfigPlugin } from "./plugin-conventional-config";
 import { createEslintPlugin } from "./plugin-eslint";
 import { createHtmlPlugin } from "./plugin-html";
@@ -31,6 +32,13 @@ export interface DefineConfigOptions {
   autoEnhancePlugins?: AutoEnhancePlugin[];
   routerHistory?: "hash" | "browser";
   react?: ReactPluginOptions;
+  /**
+   * The oldest browser a production build has to run in, as Vite's
+   * `build.target` names it: `"chrome109"` for Windows 7. The build then
+   * lowers its syntax to that browser and brings what else it lacks, and an
+   * older one is told to upgrade. Unset, the build is for current browsers.
+   */
+  browserTarget?: string | string[];
   proxies?: Record<string, string | ProxyOptions>;
 }
 
@@ -46,6 +54,7 @@ export function defineViteConfig(options: DefineConfigOptions = {}): UserConfigE
     autoEnhancePlugins = [],
     routerHistory = "browser",
     react,
+    browserTarget,
     proxies
   } = options;
 
@@ -71,6 +80,7 @@ export function defineViteConfig(options: DefineConfigOptions = {}): UserConfigE
         basePublicPath: env.VEF_BUILD_BASE_PUBLIC_PATH,
         outputDir: env.VEF_BUILD_OUTPUT_DIR,
         serverPort: Number(env.VEF_BUILD_SERVER_PORT),
+        browserTarget,
         proxies
       }),
       createAutoEnhancePlugin({
@@ -80,6 +90,7 @@ export function defineViteConfig(options: DefineConfigOptions = {}): UserConfigE
       createReactPlugin(react),
       createHtmlPlugin(),
       createInjectionPlugin(),
+      createBrowserSupportPlugin(browserTarget),
       createAppConfigPlugin({
         basePublicPath: env.VEF_BUILD_BASE_PUBLIC_PATH,
         outputDir: env.VEF_BUILD_OUTPUT_DIR,

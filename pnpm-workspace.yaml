@@ -4,6 +4,8 @@ packages:
 
 allowBuilds:
   '@parcel/watcher': true
+  # Its postinstall only prints a message.
+  core-js-bundle: false
   esbuild: true
   msw: true
 

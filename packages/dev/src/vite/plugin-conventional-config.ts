@@ -40,6 +40,10 @@ export interface PluginConventionalConfigOptions {
    */
   serverPort?: number;
   /**
+   * The oldest browsers a production build has to run in
+   */
+  browserTarget?: string | string[];
+  /**
    * The proxies of the server
    */
   proxies?: Record<string, string | ProxyOptions>;
@@ -63,6 +67,7 @@ export function createConventionalConfigPlugin({
   projectDir,
   outputDir,
   serverPort,
+  browserTarget,
   proxies
 }: PluginConventionalConfigOptions): Plugin {
   return {
@@ -88,7 +93,7 @@ export function createConventionalConfigPlugin({
             exportGlobals: true,
             hashPrefix: "vef"
           },
-          postcss: createPostcssConfig(),
+          postcss: createPostcssConfig(!isDev && browserTarget !== undefined),
           preprocessorOptions: {
             scss: {}
           }
@@ -99,7 +104,7 @@ export function createConventionalConfigPlugin({
         optimizeDeps: {},
         build: {
           outDir: finalOutputDir,
-          target: "es2024",
+          target: browserTarget ?? "es2024",
           assetsDir: ASSETS_DIR,
           assetsInlineLimit: 10_240,
           reportCompressedSize: false,

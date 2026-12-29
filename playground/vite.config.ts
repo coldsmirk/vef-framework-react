@@ -17,6 +17,7 @@ export default defineViteConfig({
       copyAssets: true
     })
   ],
+  browserTarget: "chrome109",
   react: {
     useEmotion: true,
     useCompiler: false
