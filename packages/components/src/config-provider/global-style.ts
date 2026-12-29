@@ -38,6 +38,28 @@ export const globalStyle = css`
     scrollbar-color: rgba(255, 255, 255, 0.1) transparent;
   }
 
+  /* The same thin scrollbars where the standard properties are missing (Chrome before 121). */
+  @supports not (scrollbar-width: thin) {
+    ::-webkit-scrollbar {
+      width: 10px;
+      height: 10px;
+    }
+
+    ::-webkit-scrollbar-thumb {
+      border: 2px solid transparent;
+      border-radius: 5px;
+      background: rgba(0, 0, 0, 0.15) content-box;
+    }
+
+    ::-webkit-scrollbar-corner {
+      background: transparent;
+    }
+
+    .dark ::-webkit-scrollbar-thumb {
+      background-color: rgba(255, 255, 255, 0.1);
+    }
+  }
+
   button:focus {
     outline: none;
     -webkit-focus-ring-color: transparent;
