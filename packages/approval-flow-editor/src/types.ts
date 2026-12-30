@@ -81,6 +81,14 @@ export type ApprovalMethod = "sequential" | "parallel";
 export type PassRule = "all" | "any" | "ratio" | "fixed_count";
 
 /**
+ * When rejections fail a parallel node, beside the pass rule deciding when its
+ * approvals pass it. "unreachable" waits until the undecided approvers can no
+ * longer make it pass, "any" fails it on the first rejection. Under the "all"
+ * pass rule the two are the same.
+ */
+export type RejectRule = "unreachable" | "any";
+
+/**
  * A way of dividing a node's approvers into groups. Open by design, like the
  * assignee kinds: the backend accepts every kind with a registered
  * `approval.GroupingResolver`.
@@ -526,6 +534,7 @@ export interface ApprovalNodeData extends TaskNodeData {
    */
   passCount?: number;
   groupQuorum?: GroupQuorum;
+  rejectRule?: RejectRule;
   sameApplicantAction?: SameApplicantAction;
   consecutiveApproverAction?: ConsecutiveApproverAction;
   rollbackType?: RollbackType;

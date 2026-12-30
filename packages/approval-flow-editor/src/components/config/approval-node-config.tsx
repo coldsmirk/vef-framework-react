@@ -9,6 +9,7 @@ import type {
   ExecutionType,
   FlowNode,
   PassRule,
+  RejectRule,
   RollbackDataStrategy,
   RollbackType,
   SameApplicantAction,
@@ -21,6 +22,7 @@ import { useMemo } from "react";
 
 import { useEditorPlugins } from "../../plugins";
 import { useEditorStore } from "../../store";
+import { formFieldHintStyle } from "../../styles";
 import { AssigneeList } from "./assignee-list";
 import { CcList } from "./cc-list";
 import { FieldPermissionTable, FORM_FIELD_PERMISSIONS } from "./field-permission-table";
@@ -44,6 +46,11 @@ const PASS_RULE_OPTIONS: Array<{ label: string; value: PassRule }> = [
   { label: "任一人通过", value: "any" },
   { label: "按比例通过", value: "ratio" },
   { label: "固定人数通过", value: "fixed_count" }
+];
+
+const REJECT_RULE_OPTIONS: Array<{ label: string; value: RejectRule }> = [
+  { label: "无法满足通过规则时拒绝", value: "unreachable" },
+  { label: "任一人拒绝就拒绝", value: "any" }
 ];
 
 const EMPTY_HANDLER_OPTIONS: Array<{ label: string; value: EmptyAssigneeAction }> = [
@@ -190,10 +197,10 @@ export const ApprovalNodeConfig: FC<ApprovalNodeConfigProps> = ({ nodeId }) => {
             options={APPROVAL_METHOD_OPTIONS}
             value={data.approvalMethod ?? "parallel"}
             onChange={(value: string | number) => {
-              // Dependent fields (passRule / passRatio / passCount / groupQuorum) are
-              // retained, not cleared — the uniform policy across this panel: hidden
-              // config survives toggling so the user never loses work, and the backend
-              // reads only the fields relevant to the selected method.
+              // Dependent fields (passRule / passRatio / passCount / groupQuorum /
+              // rejectRule) are retained, not cleared — the uniform policy across this
+              // panel: hidden config survives toggling so the user never loses work, and
+              // the backend reads only the fields relevant to the selected method.
               if (value === "sequential" || value === "parallel") {
                 update({ approvalMethod: value });
               }
@@ -244,6 +251,23 @@ export const ApprovalNodeConfig: FC<ApprovalNodeConfigProps> = ({ nodeId }) => {
               value={data.groupQuorum}
               onChange={groupQuorum => update({ groupQuorum })}
             />
+
+            {/* Under "all" one rejection already leaves nothing to wait for. */}
+            {(data.passRule ?? "all") !== "all" && (
+              <FormField label="拒绝规则">
+                <SearchableSelect
+                  aria-label="拒绝规则"
+                  disabled={readonly}
+                  options={REJECT_RULE_OPTIONS}
+                  style={FULL_WIDTH_STYLE}
+                  value={data.rejectRule ?? "unreachable"}
+                  onChange={value => update({ rejectRule: value })}
+                />
+
+                {data.rejectRule !== "any"
+                  && <div css={formFieldHintStyle}>有人拒绝后仍等其他人处理，剩下的人都同意也无法通过时，节点才拒绝。</div>}
+              </FormField>
+            )}
           </>
         )}
       </ConfigSection>

@@ -13,6 +13,7 @@ export {
   configSectionStyle,
   editorLayoutStyle,
   editorThemeStyle,
+  formFieldHintStyle,
   formFieldLabelStyle,
   formFieldStyle,
   fullWidthStyle,

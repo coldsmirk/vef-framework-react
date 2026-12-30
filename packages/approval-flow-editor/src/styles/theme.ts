@@ -305,6 +305,15 @@ export const formFieldLabelStyle = css({
   lineHeight: 1
 });
 
+/**
+ * A sentence under a form field saying what its setting leads to
+ */
+export const formFieldHintStyle = css({
+  fontSize: globalCssVars.fontSizeSm,
+  lineHeight: globalCssVars.lineHeightSm,
+  color: globalCssVars.colorTextTertiary
+});
+
 /* -- Shared Node Styles ---------------------------------------------------- */
 
 /**

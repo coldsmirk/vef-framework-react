@@ -13,6 +13,7 @@ describe("normalizeNodeData", () => {
     expect(normalized.passRule).toBe("all");
     expect(normalized.passRatio).toBe(100);
     expect(normalized.passCount).toBe(1);
+    expect(normalized.rejectRule).toBe("unreachable");
     expect(normalized.executionType).toBe("manual");
     expect(normalized.emptyAssigneeAction).toBe("auto_reject");
     expect(normalized.sameApplicantAction).toBe("self_approve");

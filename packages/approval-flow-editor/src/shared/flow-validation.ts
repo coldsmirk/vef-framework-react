@@ -18,6 +18,7 @@ import type {
   GroupRule,
   KindDescriptor,
   PassRule,
+  RejectRule,
   RollbackDataStrategy,
   RollbackType,
   SameApplicantAction,
@@ -88,6 +89,7 @@ export type FlowValidationCode
     | "invalid_timeout_action"
     | "invalid_approval_method"
     | "invalid_pass_rule"
+    | "invalid_reject_rule"
     | "invalid_same_applicant_action"
     | "invalid_consecutive_approver_action"
     | "invalid_rollback_type"
@@ -201,6 +203,7 @@ const PASS_RULES = enumSet<PassRule>({
   ratio: null,
   fixed_count: null
 });
+const REJECT_RULES = enumSet<RejectRule>({ unreachable: null, any: null });
 const GROUP_RULES = enumSet<GroupRule>({ all: null, fixed_count: null });
 const SAME_APPLICANT_ACTIONS = enumSet<SameApplicantAction>({
   auto_pass: null,
@@ -743,10 +746,10 @@ function isPositiveInteger(value: number | undefined): boolean {
 }
 
 /**
- * What a parallel node needs to pass: its pass rule with the threshold that
- * rule reads, and the group quorum beside it.
+ * What decides a parallel node: its pass rule with the threshold that rule
+ * reads and the group quorum beside it, and its reject rule.
  */
-function validatePassCondition(
+function validateDecisionRules(
   nodeId: string,
   data: ApprovalNodeData,
   groupings: ReadonlySet<string>,
@@ -780,6 +783,14 @@ function validatePassCondition(
     errors.push({
       code: "pass_count_range",
       message: "固定人数通过时必须设置不小于 1 的整数通过人数",
+      nodeId
+    });
+  }
+
+  if (data.rejectRule && !REJECT_RULES.has(data.rejectRule)) {
+    errors.push({
+      code: "invalid_reject_rule",
+      message: `未知的拒绝规则：${data.rejectRule}`,
       nodeId
     });
   }
@@ -848,10 +859,10 @@ function validateApprovalNodeConfig(
     });
   }
 
-  // A sequential node runs no pass rule of its own, so what it keeps from
+  // A sequential node runs no rules of its own, so what it keeps from
   // having been parallel is not judged either — mirrors the backend.
   if (data && data.approvalMethod !== "sequential") {
-    validatePassCondition(nodeId, data, groupings, errors);
+    validateDecisionRules(nodeId, data, groupings, errors);
   }
 
   if (data?.sameApplicantAction && !SAME_APPLICANT_ACTIONS.has(data.sameApplicantAction)) {

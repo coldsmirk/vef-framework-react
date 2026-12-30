@@ -127,6 +127,20 @@ describe("validateFlowDefinition node config rules", () => {
       .toEqual([]);
   });
 
+  it("rejects an unknown reject rule, which a sequential node does not read", () => {
+    const data: ApprovalNodeData = { name: "审批", passRule: "any" };
+
+    expect(codesOf(flowWith({ data: { ...data, rejectRule: "any" } }))).toEqual([]);
+    expect(codesOf(flowWith({ data: { ...data, rejectRule: "majority" as never } }))).toContain("invalid_reject_rule");
+    expect(codesOf(flowWith({
+      data: {
+        ...data,
+        approvalMethod: "sequential",
+        rejectRule: "majority" as never
+      }
+    }))).toEqual([]);
+  });
+
   it("checks a group quorum against the registered groupings and its thresholds", () => {
     expect(codesOf(quorumFlow({
       groupBy: "department",

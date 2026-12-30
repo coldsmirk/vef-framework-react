@@ -99,6 +99,7 @@ export type {
   NodeKind,
   PassRule,
   PrincipalKind,
+  RejectRule,
   RollbackDataStrategy,
   RollbackType,
   SameApplicantAction,

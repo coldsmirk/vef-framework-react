@@ -2,13 +2,12 @@ import type { FC } from "react";
 
 import type { GroupingKind, GroupQuorum, GroupRule } from "../../types";
 
-import { css } from "@emotion/react";
-import { globalCssVars, InputNumber, SearchableSelect } from "@vef-framework-react/components";
+import { InputNumber, SearchableSelect } from "@vef-framework-react/components";
 
 import { useEditorPlugins } from "../../plugins";
 import { describeGroupQuorum } from "../../shared/group-quorum";
 import { GROUP_QUORUM_DEFAULTS } from "../../shared/normalize-node-data";
-import { fullWidthStyle } from "../../styles";
+import { formFieldHintStyle, fullWidthStyle } from "../../styles";
 import { BUILTIN_GROUPINGS } from "../../types";
 import { FormField } from "./shared";
 
@@ -16,12 +15,6 @@ import { FormField } from "./shared";
  * The select value standing for no quorum, which is no grouping's kind.
  */
 const UNRESTRICTED = "";
-
-const hintStyle = css({
-  fontSize: globalCssVars.fontSizeSm,
-  lineHeight: globalCssVars.lineHeightSm,
-  color: globalCssVars.colorTextTertiary
-});
 
 /**
  * What choosing a grouping starts from: every configured rule has to agree,
@@ -119,7 +112,7 @@ export const GroupQuorumFields: FC<GroupQuorumFieldsProps> = ({
             />
           </FormField>
 
-          <div css={hintStyle}>
+          <div css={formFieldHintStyle}>
             {`${describeGroupQuorum(value, label)}，并满足通过规则，节点才会通过。审批人达不到这个要求时，按“无审批人时”处理。`}
           </div>
         </>

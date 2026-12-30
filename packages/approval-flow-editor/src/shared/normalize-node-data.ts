@@ -37,6 +37,7 @@ export const APPROVAL_NODE_DEFAULTS = {
   // the backend engine, which consumes the value verbatim.
   passRatio: 100,
   passCount: 1,
+  rejectRule: "unreachable",
   sameApplicantAction: "self_approve",
   consecutiveApproverAction: "none",
   rollbackType: "previous",

@@ -131,6 +131,11 @@ export interface TimelineEntry {
    */
   passCount?: number;
   groupQuorum?: GroupQuorumProgress;
+  /**
+   * When rejections fail the node: `unreachable` once it can no longer pass,
+   * `any` on the first one.
+   */
+  rejectRule?: string;
   participants?: NodeParticipant[];
   ccRecipients?: CCRecipient[];
   activities?: Activity[];
@@ -171,6 +176,11 @@ export interface FlowGraphNodeData {
    */
   passCount?: number;
   groupQuorum?: GroupQuorumProgress;
+  /**
+   * When rejections fail the node: `unreachable` once it can no longer pass,
+   * `any` on the first one.
+   */
+  rejectRule?: string;
   participants?: NodeParticipant[];
   ccRecipients?: CCRecipient[];
   activities?: Activity[];
